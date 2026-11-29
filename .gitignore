@@ -41,3 +41,5 @@ lerna-debug.log*
 
 # AI Code backup
 .aicode-backup/
+.aider-backup/
+.aicode-session.json
