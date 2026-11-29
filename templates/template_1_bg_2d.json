@@ -1,0 +1,427 @@
+{
+  "_template": "Template 1 - Background 2D otomatis (papan presentasi untuk video explainer)",
+  "_catatan": "Upload di tab Cerita. Ganti theme, intro_text, dan teks scene. Font ada di assets/fonts (salin ke folder assets/fonts proyek). BGM: pilih file BGM milikmu lewat tab Audio.",
+  "_petunjuk": {
+    "cara_pakai_di_meta_ai": [
+      "Tempel SELURUH isi file JSON ini ke Meta AI, lalu tulis tema/ide ceritamu di bawahnya. Contoh: 'Buatkan naskah dan prompt gambar dengan template ini. Tema: kisah petani yang sabar, 4 scene.'",
+      "Meta AI diminta membalas SATU JSON saja, strukturnya persis seperti template ini, lalu simpan jadi file .json dan upload di tab Cerita."
+    ],
+    "tugas_ai": "Anda penulis naskah video pendek vertikal (9:16, narasi suara + teks karaoke). Isi ulang template ini: ganti `theme`, `intro_text`, `title`, `text` tiap scene sesuai tema pengguna, pilih efek yang cocok dengan suasana tiap scene memakai daftar di `daftar_efek`. Boleh menambah atau mengurangi jumlah scene (salin satu blok scene lalu ubah isinya).",
+    "aturan_output": [
+      "Balas HANYA JSON valid (tanpa markdown, tanpa komentar, tanpa teks lain). Pakai tanda kutip ganda dan tanpa koma di akhir.",
+      "Pertahankan semua kunci yang ada. Ubah hanya nilainya. Nilai pilihan WAJIB persis salah satu dari `daftar_efek` (huruf kecil, tanpa spasi).",
+      "Kunci yang diawali garis bawah (`_template`, `_catatan`, `_petunjuk`) diabaikan aplikasi; `_petunjuk` boleh dihapus dari hasil.",
+      "Angka ditulis sebagai angka (bukan string). `true`/`false` tanpa kutip."
+    ],
+    "aturan_naskah": [
+      "Satu scene = satu adegan/ide, 2-5 kalimat pendek (sekitar 10-20 kata per kalimat). Kalimat dibaca suara dan jadi unit animasi.",
+      "Tiap kalimat sebutkan SATU benda/tokoh konkret yang bisa digambar (mis. 'petani', 'kucing', 'secangkir kopi', 'rumah', 'sungai'). Hindari kalimat abstrak tanpa benda.",
+      "Boleh menandai kata penting dengan **tebal** (maks 1-2 per scene) dan satu kalimat kutipan dengan tanda kutip ganda yang di-escape (\\\"...\\\").",
+      "`title` pendek (2-5 kata). `intro_text` 1-2 kalimat pembuka yang menarik.",
+      "Waktu/cuaca/suasana yang disebut di teks (pagi, malam, hujan, salju, kantor, kafe) ikut menentukan warna latar 2D dan mood efek."
+    ],
+    "daftar_efek": {
+      "title_effect (animasi judul scene, per scene)": {
+        "none": "judul langsung tampil",
+        "fade": "muncul perlahan; aman, elegan, serba guna",
+        "slide_up": "naik dari bawah; energik, informatif",
+        "zoom": "membesar dari kecil; dramatis, penekanan",
+        "blur_in": "dari buram jadi tajam; misteri, kenangan, nostalgia",
+        "typewriter": "diketik huruf demi huruf; cerita personal, catatan",
+        "glow_pulse": "bercahaya berdenyut; malam, neon, teknologi"
+      },
+      "title_style (gaya judul, per scene)": {
+        "elegant_white": "putih bersih, formal/umum",
+        "gold_luxury": "emas mewah; sejarah, bisnis premium, kisah klasik",
+        "neon_cyan": "neon biru; malam, teknologi, futuristik",
+        "sunset_gradient": "gradasi senja; hangat, romantis, perjalanan",
+        "soft_pastel": "pastel lembut; ringan, anak, keseharian",
+        "mono_bold": "monokrom tebal; tegas, modern, berita",
+        "horor_blood": "merah darah; horor, thriller, misteri gelap"
+      },
+      "highlight_style (sorotan kata karaoke, global di pengaturan_video)": {
+        "gold_on_black": "kata aktif emas di latar hitam",
+        "white_on_dark": "kata aktif putih di latar gelap",
+        "neon_cyan": "kata aktif biru neon",
+        "sunset": "kata aktif oranye senja"
+      },
+      "narasi_display (tampilan teks narasi, global di pengaturan_video; boleh juga per scene)": {
+        "full": "semua kata narasi tampil (bawaan)",
+        "highlight": "hanya kata di dalam \"kutipan\" dan **penegasan** yang tampil; suara TTS tetap membaca narasi penuh"
+      },
+      "quote_style / emphasis_style / intro_quote": {
+        "quote_style": "left-border (garis kiri) | bg-shade (blok bayangan) | italic-quote (miring)",
+        "emphasis_style": "bold (tebal) | underline (garis bawah) | bg-highlight (stabilo)",
+        "narasi_display": "full",
+        "intro_quote": "daftar gaya kutipan intro, isi dari: bg-shade, left-border, italic-quote"
+      },
+      "transisi (transition_in, title_transition, frame_transition, open_transition, intro_transition)": {
+        "fade": "memudar halus; umum",
+        "slide": "dorong ke samping; pindah lokasi/waktu",
+        "cover": "menutup layar; bab baru",
+        "wipe": "menyapu cepat; energik, daftar/poin",
+        "zoom": "masuk ke detail; fokus, kejutan kecil",
+        "blur": "buram; mimpi, kilas balik",
+        "flash": "kilat putih; kejutan, ledakan, momen kunci",
+        "dip": "meredup ke hitam; akhir bab, sedih, jeda panjang",
+        "circle": "iris lingkaran; awal/akhir cerita, gaya klasik",
+        "none": "potong langsung"
+      },
+      "transition_dir (arah slide/cover/wipe)": [
+        "left",
+        "right",
+        "up",
+        "down"
+      ],
+      "sfx bawaan (transition_sfx, title_transition_sfx, open_sfx, frame_sfx; kosong = tanpa suara)": {
+        "bawaan-whoosh": "desir cepat; transisi slide/wipe",
+        "bawaan-swipe": "geser; pergantian scene biasa",
+        "bawaan-pop": "letupan kecil; objek/judul muncul",
+        "bawaan-ding": "denting; poin penting, jawaban",
+        "bawaan-click": "klik; ketikan, daftar",
+        "bawaan-thud": "dentum rendah; zoom, dip, kesan berat",
+        "bawaan-sparkle": "kerlip; sihir, harapan",
+        "bawaan-rise": "naik menegang; sebelum judul/klimaks"
+      },
+      "anim (animasi teks narasi, per scene)": {
+        "karaoke": "seluruh kalimat tampil, kata menyala mengikuti suara (bawaan)",
+        "popin": "kata muncul membesar satu per satu",
+        "typewriter": "kata diketik satu per satu mengikuti suara"
+      },
+      "text_pos (posisi teks narasi, per scene)": [
+        "top-left",
+        "top-center",
+        "top-right",
+        "middle-left",
+        "middle-center",
+        "middle-right",
+        "bottom-left",
+        "bottom-center (bawaan)",
+        "bottom-right"
+      ],
+      "area_effect (efek lokal pada bagian gambar yang sedang dibahas kalimat, per scene)": {
+        "auto": "AI memilih efek tiap kalimat sesuai isi (disarankan)",
+        "zoom": "semua kalimat memakai zoom",
+        "none": "mati"
+      },
+      "efek area yang dipilih AI (otomatis, jangan ditulis di JSON)": {
+        "zoom": "bagian itu diperbesar untuk fokus (laptop, wajah, benda penting). Efek bawaan bila tidak ada yang lebih cocok",
+        "sway": "bergoyang tertiup angin: daun, pohon, rumput, bunga, bendera, rambut, tirai",
+        "ripple": "permukaan air beriak: laut, danau, sungai, kolam, genangan, pantulan air",
+        "pulse": "cahaya berdenyut: lampu, api, lilin, layar menyala, bintang, neon",
+        "steam": "uap atau asap naik dari benda itu: kopi atau teh panas, makanan hangat, cerobong, kereta uap",
+        "rain": "hujan turun di area itu: jendela saat hujan, langit mendung",
+        "snow": "salju turun di area itu",
+        "sparkle": "percikan atau kerlip cahaya: kunang-kunang, bintang, api unggun, sihir, debu bercahaya",
+        "fire": "api berkobar dan berkedip: lilin, obor, api unggun, kompor, perapian, lampu minyak (kotak = benda yang menyala)",
+        "smoke": "asap kelabu pekat naik pelan: cerobong pabrik, knalpot, kebakaran, rokok, puing, kereta uap hitam",
+        "fog": "kabut atau awan tipis bergeser pelan: pagi berkabut, hutan misterius, pegunungan, suasana seram",
+        "leaves": "daun berguguran: musim gugur, pohon, hutan, taman, angin kencang",
+        "petals": "kelopak bunga berguguran: taman bunga, sakura, pernikahan, suasana romantis",
+        "bubbles": "gelembung naik: bawah air, akuarium, busa sabun, minuman bersoda, laut dalam",
+        "lightning": "kilat dan petir menyambar: badai, langit gelap, suasana tegang atau menakutkan",
+        "embers": "bara dan percikan api beterbangan naik: api unggun, bengkel las, kebakaran, ledakan kecil",
+        "dust": "debu halus melayang tertimpa cahaya: ruang tua, gudang, perpustakaan, sinar matahari masuk, gurun",
+        "confetti": "konfeti berjatuhan: perayaan, kemenangan, ulang tahun, pesta, pencapaian",
+        "flutter": "berkibar: bendera, spanduk, kain, jemuran, jubah, layar perahu (tiang/pangkal di sisi kiri kotak)",
+        "shake": "bergetar: gempa, mesin menyala, ledakan, kendaraan melaju kencang, benda berat jatuh",
+        "glitch": "gangguan digital: layar komputer, peretas, TV rusak, sinyal buruk, robot, teknologi canggih",
+        "shine": "kilau cahaya menyapu benda: emas, pedang, kaca, perhiasan, mobil baru, harta karun",
+        "blink": "berkedip tidak stabil: lampu neon rusak, lampu darurat, layar rusak, senter, suasana horor",
+        "spotlight": "sorotan: sekitar objek menggelap supaya objek jadi pusat perhatian (orang, benda penting, momen dramatis)"
+      },
+      "effects (sinematik, per scene; semua di dalam objek `effects`)": {
+        "kenburns": "none | zoom_in (masuk pelan, fokus/ketegangan) | zoom_out (menjauh, lega/akhir) | pan_left | pan_right (menyusuri pemandangan)",
+        "kb_amount": "kekuatan Ken Burns 0.05-0.15 (bawaan 0.08)",
+        "grade": "none | warm (hangat, nostalgia) | cold (dingin, sepi) | teal_orange (sinematik) | sepia (kuno) | bw (hitam putih, dramatis) | vintage (pudar, retro)",
+        "grade_amount": "kekuatan grade 0-1",
+        "grain": "butiran film 0-0.3",
+        "letterbox": "bar hitam sinematik 0-0.12 (rasio tinggi layar)",
+        "bloom": "cahaya lembut 0-0.4",
+        "vignette": "tepi gelap 0-0.6",
+        "glow": "true/false: teks bercahaya"
+      },
+      "bg_frame_mode (hanya sumber frame animasi)": {
+        "fps": "frame berganti terus mengikuti `bg_fps` (loop)",
+        "sentence": "frame berganti per kalimat (satu frame per kalimat)",
+        "lipsync": "frame berganti mengikuti suara (mulut bergerak)"
+      },
+      "tts_engine / tts_voice (pengaturan_video)": {
+        "edge": "suara bagus + sinkron kata akurat; mis. id-ID-GadisNeural (wanita), id-ID-ArdiNeural (pria)",
+        "gtts": "Google TTS sederhana",
+        "espeak": "offline, robotik"
+      },
+      "bgm": "nama file musik latar milikmu (kosong = pilih sendiri di tab Audio). bgm_volume 0.1-0.25, bgm_ducking true = musik mengecil saat narasi."
+    },
+    "panduan_memilih_efek": [
+      "Cocokkan efek dengan mood scene: tenang/pagi -> fade, warm, zoom_in pelan; tegang/gelap -> cold atau bw, glow_pulse, zoom_in, bloom kecil; sedih -> dip, sepia/cold, zoom_out; ajaib -> sparkle, blur_in, bloom; kejutan -> flash, bawaan-thud.",
+      "Variasikan: jangan memakai transition_in, title_effect, title_style, dan kenburns yang sama di semua scene. Scene pertama biasanya fade/circle, scene terakhir zoom_out/dip.",
+      "`transition_duration` 0.4-1.0 detik; `title_duration` 2-4 detik; `title_pause_before/after` 0.2-0.5.",
+      "Pasangkan transition_sfx dengan jenis transisi (slide/wipe -> bawaan-whoosh/swipe, flash/zoom -> bawaan-thud, cover/dip -> bawaan-rise).",
+      "Efek area dipilih otomatis oleh AI aplikasi dan TIDAK ditulis di JSON. Agar efek yang cocok terpilih, sebut bendanya/suasananya secara eksplisit di `text`: lilin/obor/api unggun -> fire; cerobong/kebakaran -> smoke; pagi berkabut/hutan misterius -> fog; musim gugur -> leaves; sakura/taman bunga -> petals; bawah air/akuarium -> bubbles; badai/langit gelap -> lightning; bengkel las/percikan api -> embers; gudang tua/sinar matahari -> dust; pesta/kemenangan/ulang tahun -> confetti; bendera/kain/layar perahu -> flutter; gempa/mesin/ledakan -> shake; komputer/peretas/layar rusak -> glitch; emas/pedang/perhiasan -> shine; neon rusak/horor -> blink; momen dramatis/tokoh utama -> spotlight. Variasikan: usahakan kalimat berurutan tidak memakai efek yang sama."
+    ],
+    "aturan_makhluk_hidup": [
+      "Orang dan hewan TIDAK pernah di-crop zoom (tubuh terpotong). Pada gambar/frame, zoom untuk mereka berupa zoom penuh seluruh frame; efek yang menekuk atau menimpa tubuh (goyang, riak, denyut, kerlip, berkibar, getar, glitch, kilau, berkedip, api, bara, kilat) dimatikan untuk mereka; efek overlay (hujan, salju, daun gugur, kelopak, konfeti, kabut, gelembung, debu, spotlight) tetap boleh; pohon/tanaman boleh goyang.",
+      "Sumber VIDEO: semua efek animasi mati otomatis (efek area dan Ken Burns). Untuk video isi `area_effect` \"none\" dan `kenburns` \"none\".",
+      "Latar 2D: orang/hewan digambar tanpa efek area; benda (laptop, cangkir, lampu, air, pohon) boleh berefek."
+    ],
+    "sumber_background_template_ini": {
+      "sumber": "bg_source = \"2d\" : latar digambar otomatis dari isi teks sebagai papan presentasi (gaya 2D tunggal, khusus video explainer/presentasi, tanpa pohon atau pemandangan). Tidak perlu gambar/video; biarkan `bg` dan `title_image` kosong.",
+      "elemen_papan": {
+        "title": "judul besar",
+        "box": "kotak teks (id, text, color)",
+        "text": "teks bebas pendek",
+        "list": "poin-poin (items)",
+        "table": "tabel (cols, rows)",
+        "arrow": "panah alur antar kotak (from, to; label opsional)",
+        "highlight": "sorotan (target; shape: circle|underline|rect|mark)"
+      },
+      "tips_teks_untuk_2d": [
+        "AI menyusun papan dari narasi: urutan/sebab-akibat jadi kotak + panah, perbandingan/data jadi tabel, poin jadi daftar, penekanan jadi sorotan.",
+        "Tulis narasi yang terstruktur (langkah 1, 2, 3; perbandingan A vs B; daftar alasan) supaya papan rapi.",
+        "`bg2d_board_theme`: kosong (dari cerita) | chalk | paper | slide | dark.",
+        "Untuk mengatur papan sendiri, isi `scene2d` per scene seperti di template 4."
+      ]
+    },
+    "petunjuk_nama_gambar": {
+      "aturan_nama": [
+        "Isi nama gambar TANPA folder dan boleh tanpa ekstensi (mis. `judul_scene_1`, bukan `assets/bg/judul_scene_1.png`). Awalan `title_`, huruf besar/kecil, dan ekstensi (png/jpg/jpeg/webp) disamakan otomatis dengan file yang ada.",
+        "Tanpa spasi; pakai huruf kecil, angka, dan garis bawah. Nama yang tidak ada filenya hanya memunculkan peringatan di form scene (render tetap jalan memakai gambar cadangan).",
+        "Gambar title intro dan title scene HANYA gambar diam (png/jpg/jpeg/webp). Video dan folder frame animasi tidak didukung untuk judul. Gerak judul datang dari efek cinematic dan animasi area AI, jadi tidak perlu membuat video judul.",
+        "Gambar disimpan lewat tab Aset (gambar judul) atau tombol Upload di form scene dengan nama yang SAMA persis dengan isi JSON ini."
+      ],
+      "title_intro": "Template ini memakai 2D otomatis: background intro digambar dari kata kunci `intro_text`, jadi `title_media` dan `title_images` dikosongkan.",
+      "title_scene": "Kartu judul scene digambar otomatis dari kata kunci `title`; `title_image` dikosongkan. Buat `title` yang menyebut benda/suasana konkret (mis. 'Kopi di Pagi Hari').",
+      "background_scene": "`bg` dikosongkan: latar tiap scene digambar 2D dari isi `text`."
+    },
+    "animasi_ai_dan_suara": [
+      "`area_effect` per scene: auto (AI memilih efek per kalimat) | zoom | none. Berlaku juga untuk gambar title scene. Intro memakai `pengaturan_video.intro_area_effect` dan `intro_effects` (cinematic: kenburns, grade, grain, letterbox, bloom, vignette).",
+      "`pengaturan_video.area_sfx` true = suara efek otomatis sesuai efek AI (uap: desis, hujan: gemericik, goyang/salju: angin, riak: air, denyut: dengung, kerlip: kerlip, zoom: naik, api/bara: api, asap: desis, kabut/daun gugur/berkibar: angin, kelopak: lonceng angin, gelembung: gelembung, kilat: guntur, konfeti: pop, getar: dentum, glitch: glitch, kilau: kerlip, berkedip: dengung, sorotan: naik; debu tanpa suara). false = tanpa suara itu.",
+      "Suara suasana otomatis dari kata di `text` tiap kalimat (satu per kalimat): hujan/gerimis, ombak/pantai, api/perapian, burung/pagi hari/hutan, jangkrik/tengah malam, angin/salju, petir/badai, ledakan, jantung/berdebar, foto/kamera, buku/surat, komputer/robot, gelembung, kecewa/gagal/sedih, ajaib/sihir/bintang. Sebut benda/suasana itu secara eksplisit di naskah bila ingin suaranya muncul. Pilihan manual: nama SFX bawaan-thunder, bawaan-birds, bawaan-crickets, bawaan-fire, bawaan-waves, bawaan-boom, bawaan-glitch, bawaan-shutter, bawaan-page, bawaan-heartbeat, bawaan-bubble, bawaan-chime, bawaan-fall (selain whoosh, swipe, pop, ding, click, thud, sparkle, rise)."
+    ],
+    "ilustrasi_judul_dinamis": {
+      "cara_kerja": "Kartu judul scene dan background intro menampilkan ilustrasi yang dipilih otomatis dari kata kunci judul/teks intro, lalu digambar bertahap (garis tepi menyapu, warna menyusul).",
+      "jenis": {
+        "growth (grafik naik)": "uang, bisnis, untung, modal, investasi, penjualan, pasar",
+        "idea (bola lampu)": "ide, kreatif, inovasi, belajar, tips, rahasia",
+        "target": "tujuan, target, fokus, strategi, sukses, karier",
+        "process (roda gigi)": "teknologi, sistem, mesin, otomatis, digital, aplikasi",
+        "steps (daftar centang)": "langkah, cara, panduan, tahap, checklist, tutorial",
+        "compare (dua panel)": "perbedaan, vs, perbandingan, kelebihan, kekurangan",
+        "chat (balon obrolan)": "percakapan, podcast, wawancara, dialog, diskusi",
+        "flow (alur kotak)": "bawaan bila teks kosong"
+      },
+      "tips": "Tanpa kata kunci, ilustrasi dipilih stabil dari teks (judul sama = ilustrasi sama). Tulis kata kunci tema di judul scene atau teks intro untuk mengarahkan pilihan.",
+      "animasi": "Selesai sekitar 80% durasi fase judul (maks 4 detik); intro sekitar 75% durasi intro (maks 4 detik)."
+    },
+    "zoom_latar_2d": "Latar 2D tidak memakai zoom: efek area dan Ken Burns dilewati otomatis, jadi `area_effect` dan `kenburns` diisi none.",
+    "objek_grafik_diagram": "Objek edukasi 2D: type chart (kind bar|hbar|histogram|line|area|pie|donut|scatter|gauge; labels, values, series, data, points, unit, caption) dan diagram (kind venn|cycle|pyramid|funnel|timeline|tree|mindmap|stat|versus; items, center, root, overlap). Pilih chart untuk data/angka dan diagram untuk konsep; jangan hanya box dan tabel. Detail: storyvid/board_charts.py.",
+    "variasi_konsep": {
+      "hook": "Opsional. Satu kalimat paling menarik (5-24 kata, berdiri sendiri, tidak diawali 'Itu/Karena/Lalu'). Dibacakan dan tampil sebagai kartu quote SEBELUM intro bila pengaturan_video.hook_mode = auto/text. Kosong = dipilih otomatis dari narasi.",
+      "open_mode": "Per scene: 'quote' = kartu quote besar menggantikan banner judul (judul scene jadi label kecil); 'title' = banner judul; kosong = ikut pengaturan_video.open_mode.",
+      "open_quote": "Per scene, hanya bila open_mode quote: teks quote (maks ~140 karakter, tanpa **). Kosong = otomatis dari narasi (kutipan, kalimat bold, atau kalimat pertama).",
+      "cold_open": "pengaturan_video.cold_open true = scene langsung mulai (tanpa intro dan kartu judul); judul scene tampil sebagai label kecil di pojok kiri atas (open_mode chip).",
+      "recap": "Opsional: list 2-6 poin ringkasan (maks ~90 karakter per poin) yang dibacakan dan tampil bernomor di akhir video bila pengaturan_video.recap_mode = auto/text. Kosong + mode auto = satu poin per scene (frasa **bold** atau kalimat pertama). recap_title = judul kartu (default Ringkasan)."
+    }
+  },
+  "theme": "Pagi yang Tenang di Desa",
+  "intro_text": "Setiap pagi punya cerita kecil yang layak didengar.",
+  "title_images": [],
+  "pengaturan_video": {
+    "size": "540x960",
+    "fps": 24,
+    "out_name": "template_bg_2d.mp4",
+    "narasi_font": "Poppins-Bold.ttf",
+    "intro_font": "CrimsonText-Bold.ttf",
+    "intro_style": "gold_luxury",
+    "intro_anim": "typewriter",
+    "intro_quote": [
+      "bg-shade",
+      "left-border",
+      "italic-quote"
+    ],
+    "intro_font_pct": null,
+    "highlight_style": "gold_on_black",
+    "quote_style": "left-border",
+    "emphasis_style": "bg-highlight",
+    "intro_pause_before": 1.0,
+    "intro_pause_after": 2.5,
+    "end_pause": 1.5,
+    "intro_transition": "fade",
+    "open_transition": "fade",
+    "open_transition_duration": 0.8,
+    "open_sfx": "bawaan-whoosh",
+    "sfx_volume": 0.8,
+    "typing_sound": true,
+    "typing_sound_volume": 0.5,
+    "tts_engine": "edge",
+    "tts_voice": "id-ID-GadisNeural",
+    "bgm": "",
+    "bgm_volume": 0.18,
+    "bgm_fade_in": 1.0,
+    "bgm_fade_out": 2.5,
+    "bgm_ducking": true,
+    "title_duration": 6,
+    "bg_source": "2d",
+    "title_media": "",
+    "intro_area_effect": "none",
+    "area_sfx": true,
+    "intro_effects": {
+      "kenburns": "none",
+      "kb_amount": 0.08,
+      "grade": "none",
+      "grade_amount": 0.7,
+      "grain": 0.1,
+      "letterbox": 0,
+      "bloom": 0.15,
+      "vignette": 0.25
+    },
+    "bg2d_style": "board",
+    "hook_mode": "off",
+    "hook_text": "",
+    "hook_anim": "word",
+    "open_mode": "title",
+    "open_anim": "fade",
+    "cold_open": false,
+    "recap_mode": "off",
+    "recap_title": "",
+    "recap_points": ""
+  },
+  "scenes": [
+    {
+      "bg": "",
+      "text": "Matahari terbit di balik bukit. Seorang petani berjalan menuju kebunnya sambil melihat pohon-pohon yang mulai berbuah. Rumah kecilnya berdiri di dekat sungai.",
+      "title": "Pagi di Desa",
+      "title_image": "",
+      "bgm": "",
+      "title_font": "Poppins-Bold.ttf",
+      "title_effect": "slide_up",
+      "title_pos": "top",
+      "title_size": "auto",
+      "title_style": "elegant_white",
+      "title_duration": 3,
+      "title_pause_before": 0.3,
+      "title_pause_after": 0.3,
+      "title_transition": "fade",
+      "title_transition_duration": 0.5,
+      "title_transition_sfx": "bawaan-whoosh",
+      "transition_in": "fade",
+      "transition_dir": "left",
+      "transition_duration": 0.6,
+      "transition_sfx": "bawaan-swipe",
+      "anim": "karaoke",
+      "text_pos": "bottom-center",
+      "area_effect": "none",
+      "bg_fps": 8,
+      "bg_frame_mode": "fps",
+      "frame_transition": "fade",
+      "frame_transition_duration": 0.3,
+      "frame_sfx": "",
+      "effects": {
+        "kenburns": "none",
+        "kb_amount": 0.08,
+        "grade": "warm",
+        "grade_amount": 0.6,
+        "grain": 0.1,
+        "letterbox": 0,
+        "bloom": 0,
+        "vignette": 0.3,
+        "glow": false
+      },
+      "_nama_gambar": "kosongkan title_image dan bg (otomatis 2D)",
+      "open_mode": "",
+      "open_quote": ""
+    },
+    {
+      "bg": "",
+      "text": "Di dalam rumah, ia menyeduh secangkir kopi hangat. Uap tipis naik dari cangkir di atas meja, ditemani sebuah buku tua.",
+      "title": "Secangkir Kopi",
+      "title_image": "",
+      "bgm": "",
+      "title_font": "CrimsonText-Bold.ttf",
+      "title_effect": "fade",
+      "title_pos": "top",
+      "title_size": "auto",
+      "title_style": "gold_luxury",
+      "title_duration": 3,
+      "title_pause_before": 0.3,
+      "title_pause_after": 0.3,
+      "title_transition": "fade",
+      "title_transition_duration": 0.5,
+      "title_transition_sfx": "bawaan-whoosh",
+      "transition_in": "slide",
+      "transition_dir": "left",
+      "transition_duration": 0.6,
+      "transition_sfx": "bawaan-swipe",
+      "anim": "karaoke",
+      "text_pos": "bottom-center",
+      "area_effect": "none",
+      "bg_fps": 8,
+      "bg_frame_mode": "fps",
+      "frame_transition": "fade",
+      "frame_transition_duration": 0.3,
+      "frame_sfx": "",
+      "effects": {
+        "kenburns": "none",
+        "kb_amount": 0.08,
+        "grade": "warm",
+        "grade_amount": 0.6,
+        "grain": 0.1,
+        "letterbox": 0,
+        "bloom": 0,
+        "vignette": 0.3,
+        "glow": true
+      },
+      "_nama_gambar": "kosongkan title_image dan bg (otomatis 2D)",
+      "open_mode": "",
+      "open_quote": ""
+    },
+    {
+      "bg": "",
+      "text": "Malam datang dengan bulan dan bintang. Lampu menyala dan sang petani menutup hari dengan tenang.",
+      "title": "Malam Tiba",
+      "title_image": "",
+      "bgm": "",
+      "title_font": "Cardo-Bold.ttf",
+      "title_effect": "glow_pulse",
+      "title_pos": "top",
+      "title_size": "auto",
+      "title_style": "neon_cyan",
+      "title_duration": 3,
+      "title_pause_before": 0.3,
+      "title_pause_after": 0.3,
+      "title_transition": "fade",
+      "title_transition_duration": 0.5,
+      "title_transition_sfx": "bawaan-whoosh",
+      "transition_in": "circle",
+      "transition_dir": "left",
+      "transition_duration": 0.8,
+      "transition_sfx": "bawaan-swipe",
+      "anim": "karaoke",
+      "text_pos": "bottom-center",
+      "area_effect": "none",
+      "bg_fps": 8,
+      "bg_frame_mode": "fps",
+      "frame_transition": "fade",
+      "frame_transition_duration": 0.3,
+      "frame_sfx": "",
+      "effects": {
+        "kenburns": "none",
+        "kb_amount": 0.08,
+        "grade": "cold",
+        "grade_amount": 0.5,
+        "grain": 0.12,
+        "letterbox": 0,
+        "bloom": 0.2,
+        "vignette": 0.4,
+        "glow": false
+      },
+      "_nama_gambar": "kosongkan title_image dan bg (otomatis 2D)",
+      "open_mode": "",
+      "open_quote": ""
+    }
+  ],
+  "hook": "",
+  "recap": [],
+  "recap_title": ""
+}

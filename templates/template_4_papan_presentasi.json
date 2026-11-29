@@ -1,0 +1,179 @@
+{
+  "_template": "Template 4 - 2D Papan presentasi (kotak, tabel, panah, sorotan)",
+  "_catatan": "Pilih Sumber background = 2D otomatis (gaya 2D hanya papan presentasi; di JSON isi bg_source=2d). Papan disusun AI dari narasi; untuk mengatur sendiri, isi scene2d seperti contoh di bawah.",
+  "_petunjuk": {
+    "jenis_elemen": {
+      "title": "judul besar (text)",
+      "box": "kotak teks (id, text, color)",
+      "text": "teks bebas pendek",
+      "list": "poin-poin (items)",
+      "table": "tabel (cols, rows)",
+      "arrow": "panah alur (from, to = id kotak; label opsional)",
+      "highlight": "sorotan (target; shape: circle|underline|rect|mark)"
+    },
+    "umum": "sentence = kalimat yang memunculkan elemen. slide = nomor layar; layar baru menghapus papan sebelumnya. x,y,w,h opsional (0-1); tanpa posisi, elemen ditumpuk otomatis.",
+    "tema": [
+      "chalk",
+      "paper",
+      "slide",
+      "dark"
+    ],
+    "warna": [
+      "blue",
+      "green",
+      "orange",
+      "red",
+      "purple",
+      "teal",
+      "yellow",
+      "gray"
+    ],
+    "ilustrasi_judul_dinamis": {
+      "cara_kerja": "Kartu judul scene dan background intro menampilkan ilustrasi yang dipilih otomatis dari kata kunci judul/teks intro, lalu digambar bertahap (garis tepi menyapu, warna menyusul).",
+      "jenis": {
+        "growth (grafik naik)": "uang, bisnis, untung, modal, investasi, penjualan, pasar",
+        "idea (bola lampu)": "ide, kreatif, inovasi, belajar, tips, rahasia",
+        "target": "tujuan, target, fokus, strategi, sukses, karier",
+        "process (roda gigi)": "teknologi, sistem, mesin, otomatis, digital, aplikasi",
+        "steps (daftar centang)": "langkah, cara, panduan, tahap, checklist, tutorial",
+        "compare (dua panel)": "perbedaan, vs, perbandingan, kelebihan, kekurangan",
+        "chat (balon obrolan)": "percakapan, podcast, wawancara, dialog, diskusi",
+        "flow (alur kotak)": "bawaan bila teks kosong"
+      },
+      "tips": "Tanpa kata kunci, ilustrasi dipilih stabil dari teks (judul sama = ilustrasi sama). Tulis kata kunci tema di judul scene atau teks intro untuk mengarahkan pilihan.",
+      "animasi": "Selesai sekitar 80% durasi fase judul (maks 4 detik); intro sekitar 75% durasi intro (maks 4 detik)."
+    },
+    "zoom_latar_2d": "Latar 2D tidak memakai zoom: efek area dan Ken Burns dilewati otomatis, jadi `area_effect` dan `kenburns` diisi none.",
+    "objek_grafik_diagram": "Objek edukasi 2D: type chart (kind bar|hbar|histogram|line|area|pie|donut|scatter|gauge; labels, values, series, data, points, unit, caption) dan diagram (kind venn|cycle|pyramid|funnel|timeline|tree|mindmap|stat|versus; items, center, root, overlap). Pilih chart untuk data/angka dan diagram untuk konsep; jangan hanya box dan tabel. Detail: storyvid/board_charts.py.",
+    "variasi_konsep": {
+      "hook": "Opsional. Satu kalimat paling menarik (5-24 kata, berdiri sendiri, tidak diawali 'Itu/Karena/Lalu'). Dibacakan dan tampil sebagai kartu quote SEBELUM intro bila pengaturan_video.hook_mode = auto/text. Kosong = dipilih otomatis dari narasi.",
+      "open_mode": "Per scene: 'quote' = kartu quote besar menggantikan banner judul (judul scene jadi label kecil); 'title' = banner judul; kosong = ikut pengaturan_video.open_mode.",
+      "open_quote": "Per scene, hanya bila open_mode quote: teks quote (maks ~140 karakter, tanpa **). Kosong = otomatis dari narasi (kutipan, kalimat bold, atau kalimat pertama).",
+      "cold_open": "pengaturan_video.cold_open true = scene langsung mulai (tanpa intro dan kartu judul); judul scene tampil sebagai label kecil di pojok kiri atas (open_mode chip).",
+      "recap": "Opsional: list 2-6 poin ringkasan (maks ~90 karakter per poin) yang dibacakan dan tampil bernomor di akhir video bila pengaturan_video.recap_mode = auto/text. Kosong + mode auto = satu poin per scene (frasa **bold** atau kalimat pertama). recap_title = judul kartu (default Ringkasan)."
+    }
+  },
+  "theme": "Alur Pesanan Warung",
+  "intro_text": "",
+  "pengaturan_video": {
+    "size": "540x960",
+    "fps": 24,
+    "bg_source": "2d",
+    "bg2d_style": "board",
+    "bg2d_board_theme": "chalk",
+    "hook_mode": "off",
+    "hook_text": "",
+    "hook_anim": "word",
+    "open_mode": "title",
+    "open_anim": "fade",
+    "cold_open": false,
+    "recap_mode": "off",
+    "recap_title": "",
+    "recap_points": ""
+  },
+  "scenes": [
+    {
+      "text": "Pertama, pembeli memesan nasi goreng. Lalu kasir mencatat pesanan itu. Setelah itu dapur mulai memasak.",
+      "title": "Alur Pesanan",
+      "bg_source": "2d",
+      "bg2d_style": "board",
+      "bg2d_board_theme": "chalk",
+      "anim": "karaoke",
+      "scene2d": {
+        "style": "board",
+        "theme": "chalk",
+        "elements": [
+          {
+            "type": "box",
+            "id": "p",
+            "text": "Pembeli pesan",
+            "sentence": 0,
+            "color": "blue"
+          },
+          {
+            "type": "box",
+            "id": "k",
+            "text": "Kasir catat",
+            "sentence": 1,
+            "color": "orange"
+          },
+          {
+            "type": "box",
+            "id": "d",
+            "text": "Dapur masak",
+            "sentence": 2,
+            "color": "green"
+          },
+          {
+            "type": "arrow",
+            "from": "p",
+            "to": "k",
+            "sentence": 1
+          },
+          {
+            "type": "arrow",
+            "from": "k",
+            "to": "d",
+            "label": "struk",
+            "sentence": 2
+          },
+          {
+            "type": "highlight",
+            "target": "d",
+            "shape": "circle",
+            "sentence": 2
+          }
+        ]
+      },
+      "open_mode": "",
+      "open_quote": ""
+    },
+    {
+      "text": "Harganya murah. Nasi goreng lima belas ribu dan teh tiga ribu.",
+      "bg_source": "2d",
+      "bg2d_style": "board",
+      "bg2d_board_theme": "chalk",
+      "anim": "karaoke",
+      "scene2d": {
+        "style": "board",
+        "theme": "chalk",
+        "elements": [
+          {
+            "type": "title",
+            "text": "Daftar Harga",
+            "sentence": 0
+          },
+          {
+            "type": "table",
+            "cols": [
+              "Menu",
+              "Harga"
+            ],
+            "rows": [
+              [
+                "Nasgor",
+                "15.000"
+              ],
+              [
+                "Teh",
+                "3.000"
+              ]
+            ],
+            "sentence": 1
+          },
+          {
+            "type": "highlight",
+            "target": "Nasgor",
+            "shape": "underline",
+            "sentence": 1
+          }
+        ]
+      },
+      "open_mode": "",
+      "open_quote": ""
+    }
+  ],
+  "hook": "",
+  "recap": [],
+  "recap_title": ""
+}

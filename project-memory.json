@@ -1,0 +1,1103 @@
+{
+  "version": 1,
+  "updated": "2026-11-29T07:54:07.221Z",
+  "facts": [
+    {
+      "ts": "2026-11-22T09:17:12.185Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "app.py"
+    },
+    {
+      "ts": "2026-11-22T09:17:22.121Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/app.py"
+    },
+    {
+      "ts": "2026-11-22T09:17:27.032Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/app.py"
+    },
+    {
+      "ts": "2026-11-22T09:17:32.775Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/app.py"
+    },
+    {
+      "ts": "2026-11-22T09:17:38.707Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "app.py"
+    },
+    {
+      "ts": "2026-11-22T09:17:45.467Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/main.py"
+    },
+    {
+      "ts": "2026-11-22T09:17:55.645Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/main.py"
+    },
+    {
+      "ts": "2026-11-22T09:18:05.916Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/src/components/generate/GenerateForm.jsx"
+    },
+    {
+      "ts": "2026-11-22T09:18:12.086Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/src/components/generate/GenerateForm.jsx"
+    },
+    {
+      "ts": "2026-11-22T09:18:26.177Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/src/components/generate/SceneForm.jsx"
+    },
+    {
+      "ts": "2026-11-22T09:18:42.173Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/src/components/generate/GenerateForm.jsx"
+    },
+    {
+      "ts": "2026-11-22T09:18:52.120Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/src/components/generate/GenerateForm.jsx"
+    },
+    {
+      "ts": "2026-11-22T09:19:02.873Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/src/components/generate/TampilanTab.jsx"
+    },
+    {
+      "ts": "2026-11-22T09:19:13.209Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/src/components/generate/TampilanTab.jsx"
+    },
+    {
+      "ts": "2026-11-22T09:19:24.961Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/src/constants.js"
+    },
+    {
+      "ts": "2026-11-23T03:32:11.508Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/frontend/src/constants.js"
+    },
+    {
+      "ts": "2026-11-23T03:32:17.351Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/frontend/src/components/generate/TampilanTab.jsx"
+    },
+    {
+      "ts": "2026-11-23T03:32:26.364Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/frontend/src/components/generate/TampilanTab.jsx"
+    },
+    {
+      "ts": "2026-11-23T03:32:44.420Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/frontend/src/components/common/Select.jsx"
+    },
+    {
+      "ts": "2026-11-23T03:33:47.101Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/storyvid/renderer.py"
+    },
+    {
+      "ts": "2026-11-23T03:33:50.950Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/storyvid/renderer.py"
+    },
+    {
+      "ts": "2026-11-23T03:34:09.697Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/storyvid/renderer.py"
+    },
+    {
+      "ts": "2026-11-23T03:34:21.055Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/storyvid/renderer.py"
+    },
+    {
+      "ts": "2026-11-23T03:34:24.710Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python -m py_compile storyvid/renderer.py && echo \"Syntax OK\""
+    },
+    {
+      "ts": "2026-11-23T03:35:31.948Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/main.py"
+    },
+    {
+      "ts": "2026-11-23T03:35:41.743Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/main.py"
+    },
+    {
+      "ts": "2026-11-23T03:35:48.197Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/main.py"
+    },
+    {
+      "ts": "2026-11-23T03:36:12.063Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/frontend/main.py"
+    },
+    {
+      "ts": "2026-11-23T03:36:16.355Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/frontend/main.py"
+    },
+    {
+      "ts": "2026-11-23T03:36:19.324Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python -m py_compile main.py frontend/main.py && echo \"Syntax OK\""
+    },
+    {
+      "ts": "2026-11-23T03:36:31.699Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python -m py_compile storyvid/renderer.py && echo \"Syntax OK\""
+    },
+    {
+      "ts": "2026-11-23T03:36:34.353Z",
+      "kind": "note",
+      "note": "Multi-select quote_style dan emphasis_style: main.py & frontend/main.py sudah mendukung array gaya (gabungan left-border,bg-shade,italic-quote dll). Renderer.py sudah mengolah array dengan variabel has_* (has_bg_shade, has_left_border, has_italic_quote, has_bold, has_underline, has_bg_highlight)."
+    },
+    {
+      "ts": "2026-11-23T03:52:04.914Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/frontend/src/components/generate/GenerateForm.jsx"
+    },
+    {
+      "ts": "2026-11-23T03:53:15.464Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/storyvid/style_ai.py"
+    },
+    {
+      "ts": "2026-11-23T03:53:25.896Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/storyvid/style_ai.py"
+    },
+    {
+      "ts": "2026-11-23T03:53:38.204Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "/data/data/com.termux/files/home/storyvid/app.py"
+    },
+    {
+      "ts": "2026-11-23T09:52:44.570Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/style_ai.py"
+    },
+    {
+      "ts": "2026-11-23T09:52:52.953Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/style_ai.py"
+    },
+    {
+      "ts": "2026-11-23T09:53:41.603Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_lines",
+      "path": "storyvid/style_ai.py"
+    },
+    {
+      "ts": "2026-11-23T09:54:06.763Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python -c \"\nfrom storyvid import style_ai\nprint('MOODS:', [m[0] for m in style_ai._MOODS])\nprint('PROFILE keys:', list(style_ai._PROFILE.keys()))\nprint("
+    },
+    {
+      "ts": "2026-11-23T09:55:38.285Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python -c \"\nfrom storyvid import style_ai, assets\nimport os\nfonts_dir = os.path.join('/data/data/com.termux/files/home/storyvid', 'assets', 'fonts')\nfon"
+    },
+    {
+      "ts": "2026-11-23T09:56:13.042Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "test_explainer.py"
+    },
+    {
+      "ts": "2026-11-23T09:56:22.958Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python test_explainer.py"
+    },
+    {
+      "ts": "2026-11-23T09:57:24.898Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "test_explainer2.py"
+    },
+    {
+      "ts": "2026-11-23T09:57:28.292Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python test_explainer2.py"
+    },
+    {
+      "ts": "2026-11-23T09:58:34.635Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "test_explainer3.py"
+    },
+    {
+      "ts": "2026-11-23T09:58:37.650Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python test_explainer3.py"
+    },
+    {
+      "ts": "2026-11-23T10:01:25.042Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -ri \"lightbox\" . 2>/dev/null | head -20"
+    },
+    {
+      "ts": "2026-11-23T10:01:33.651Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python test_explainer.py"
+    },
+    {
+      "ts": "2026-11-23T10:01:37.805Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "test_explainer4.py"
+    },
+    {
+      "ts": "2026-11-23T10:01:43.150Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python test_explainer4.py"
+    },
+    {
+      "ts": "2026-11-23T10:02:10.445Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -ri \"lightbox\" . --include=\"*.py\" 2>/dev/null"
+    },
+    {
+      "ts": "2026-11-23T10:02:26.016Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -ri \"lightbox\" . --include=\"*.json\" --include=\"*.md\" --include=\"*.txt\" 2>/dev/null"
+    },
+    {
+      "ts": "2026-11-23T10:16:19.628Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && find . -type f \\( -name \"*.py\" -o -name \"*.jsx\" -o -name \"*.js\" -o -name \"*.json\" -o -name \"*.md\" \\) ! -path \"./.aicode*\" ! -path \"./cache/*\" ! -path \"."
+    },
+    {
+      "ts": "2026-11-23T10:16:32.150Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python test_explainer2.py"
+    },
+    {
+      "ts": "2026-11-23T16:29:13.823Z",
+      "kind": "command_run",
+      "note": "wc -l storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:29:22.239Z",
+      "kind": "command_run",
+      "note": "grep -n \"^def \\|^    def \\|^class \" storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:29:24.347Z",
+      "kind": "command_run",
+      "note": "grep -n \"def \\|KINDS\\|kind\" storyvid/board2d.py | sed -n '1,200p'"
+    },
+    {
+      "ts": "2026-11-23T16:29:41.701Z",
+      "kind": "command_run",
+      "note": "grep -n \"pad\" storyvid/board2d.py | head -20"
+    },
+    {
+      "ts": "2026-11-23T16:32:23.925Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:32:26.122Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:32:33.298Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python -c \"\nimport ast,sys\nsrc=open('storyvid/board2d.py').read()\nast.parse(src)\nprint('syntax OK')\n\" && sed -n '613,632p' storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:32:36.042Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"def normalize\\|def _norm\\|slide\\\"\\] =\\|\\\"slide\\\"\" storyvid/board2d.py | head -20"
+    },
+    {
+      "ts": "2026-11-23T16:32:45.179Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "test_boxsize.py"
+    },
+    {
+      "ts": "2026-11-23T16:32:50.596Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && sed -n '760,800p' storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:32:52.703Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"return items\\|return .*items\" storyvid/board2d.py | head"
+    },
+    {
+      "ts": "2026-11-23T16:32:59.005Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && awk 'NR>=740 && NR<=760' storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:33:00.686Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"^    return\\|^    return \" storyvid/board2d.py | head -20"
+    },
+    {
+      "ts": "2026-11-23T16:33:08.100Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"def layout_board\" storyvid/board2d.py && awk 'NR>=790 && NR<=800' storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:33:15.542Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && awk 'NR>=755 && NR<=778 {printf \"%d| %s\\n\", NR, $0}' storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:33:16.661Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "test_boxsize.py"
+    },
+    {
+      "ts": "2026-11-23T16:33:19.371Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python test_boxsize.py"
+    },
+    {
+      "ts": "2026-11-23T16:33:27.052Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"bounds\" storyvid/board2d.py | head -30 && echo ---- && awk 'NR>=566 && NR<=584 {printf \"%d| %s\\n\", NR, $0}' storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:33:38.092Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"STAGE_RATIO\" storyvid/board2d.py | head -3"
+    },
+    {
+      "ts": "2026-11-23T16:33:44.889Z",
+      "kind": "file_deleted",
+      "note": "dihapus",
+      "path": "test_boxsize.py"
+    },
+    {
+      "ts": "2026-11-23T16:33:47.388Z",
+      "kind": "bug_fixed",
+      "note": "board2d.py layout_board: ukuran box/text kini auto menyesuaikan jumlah elemen. grow=_clamp(sqrt(3/len(free)),1.0,1.7) -> tinggi box/text dikali grow, lebar via it[\"_ws\"]=_clamp((1+(grow-1)*0.5)*f,0.75,1.4) dipakai di baris w=(it[\"w\"] or _default_w(it)*it.get(\"_ws\",1.0))*SW. 1 box: w 0.62->0.837, h 0.15->0.255 (fraksi panggung). 3+ box tetap seperti semula, banyak box mengecil.",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:37:10.386Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "test_font.py"
+    },
+    {
+      "ts": "2026-11-23T16:37:13.265Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python test_font.py"
+    },
+    {
+      "ts": "2026-11-23T16:39:16.514Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:39:22.626Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:39:25.060Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:39:33.864Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"0.045\\|0.96, h \\* 0.9\" storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:39:41.693Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:39:45.133Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:39:57.845Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python -c \"import ast,sys; ast.parse(open('storyvid/board2d.py').read())\" && python test_font.py"
+    },
+    {
+      "ts": "2026-11-23T16:40:01.867Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "test_font.py"
+    },
+    {
+      "ts": "2026-11-23T16:40:04.460Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "test_font.py"
+    },
+    {
+      "ts": "2026-11-23T16:40:08.765Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python test_font.py"
+    },
+    {
+      "ts": "2026-11-23T16:40:23.309Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "test_font2.py"
+    },
+    {
+      "ts": "2026-11-23T16:40:28.663Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "test_font2.py"
+    },
+    {
+      "ts": "2026-11-23T16:40:33.370Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python test_font2.py"
+    },
+    {
+      "ts": "2026-11-23T16:40:51.483Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"_separate\\|STAGE_RATIO =\" storyvid/board2d.py | head -20"
+    },
+    {
+      "ts": "2026-11-23T16:41:05.004Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "test_font3.py"
+    },
+    {
+      "ts": "2026-11-23T16:41:09.062Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python test_font3.py"
+    },
+    {
+      "ts": "2026-11-23T16:41:33.919Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"def _rect_overlap\" -A 8 storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:41:42.827Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T16:41:49.218Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python test_font.py && python test_font3.py"
+    },
+    {
+      "ts": "2026-11-23T16:41:54.494Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"^def \\|^class \" storyvid/board2d.py | head -40"
+    },
+    {
+      "ts": "2026-11-23T16:41:58.344Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "test_smoke_board.py"
+    },
+    {
+      "ts": "2026-11-23T16:42:01.473Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python test_smoke_board.py 2>&1 | tail -20"
+    },
+    {
+      "ts": "2026-11-23T16:42:05.392Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n '\"pad\"\\|def render_board\\|def draw_board\\|def board_image' storyvid/board2d.py | head -20"
+    },
+    {
+      "ts": "2026-11-23T16:42:28.326Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"^def \\|^class \" storyvid/board2d.py | tail -30"
+    },
+    {
+      "ts": "2026-11-23T16:42:33.596Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "_preview_box.py"
+    },
+    {
+      "ts": "2026-11-23T16:42:43.843Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python _preview_box.py"
+    },
+    {
+      "ts": "2026-11-23T16:42:56.190Z",
+      "kind": "file_modified",
+      "note": "ditulis via write_file",
+      "path": "_preview_box.py"
+    },
+    {
+      "ts": "2026-11-23T16:42:58.620Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python _preview_box.py"
+    },
+    {
+      "ts": "2026-11-23T17:09:15.615Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"THEMES\" storyvid/board2d.py | head -20"
+    },
+    {
+      "ts": "2026-11-23T17:09:20.924Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -rn \"chalk\" --include=*.py --include=*.js --include=*.jsx --include=*.json . | grep -v node_modules | grep -v \"^./cache\" | head -30"
+    },
+    {
+      "ts": "2026-11-23T17:09:22.683Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -rn \"BOARD_THEMES\\|board_theme\\|boardTheme\" --include=*.py --include=*.js --include=*.jsx . | grep -v node_modules | head -30"
+    },
+    {
+      "ts": "2026-11-23T17:09:24.726Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -rn \"theme\" frontend/src/constants.js | head -20 && echo \"=== api ===\" && grep -rn \"themes\\|THEMES\" frontend/src --include=*.js --include=*.jsx | h"
+    },
+    {
+      "ts": "2026-11-23T17:09:35.642Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n '\\[name\\]\\|name ==\\|name in \\|\"chalk\"\\|\"paper\"\\|\"slide\"\\|\"dark\"' storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:09:41.183Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"def _hero\" -A 40 storyvid/board2d.py | grep -n \"name\\|th\\[\" | head -30"
+    },
+    {
+      "ts": "2026-11-23T17:09:53.155Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:09:56.098Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:09:59.565Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:10:02.399Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:10:06.108Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/story_gen.py"
+    },
+    {
+      "ts": "2026-11-23T17:10:09.371Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/src/constants.js"
+    },
+    {
+      "ts": "2026-11-23T17:10:13.194Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/assets.py"
+    },
+    {
+      "ts": "2026-11-23T17:10:22.111Z",
+      "kind": "file_modified",
+      "note": "ditulis via write_file",
+      "path": "_preview_box.py"
+    },
+    {
+      "ts": "2026-11-23T17:10:32.607Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python _preview_box.py 2>&1 | tail -20"
+    },
+    {
+      "ts": "2026-11-23T17:10:51.560Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python -c \"\nfrom storyvid.board2d import _hero_pack, _build_base, THEMES\nprint(list(THEMES))\nb,p=_hero_pack('whiteboard',1280,720,'flow')\nprint('hero ok"
+    },
+    {
+      "ts": "2026-11-23T17:10:55.129Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -rn \"Papan tulis hijau\\|Kertas kotak\" frontend/src | head -10"
+    },
+    {
+      "ts": "2026-11-23T17:11:00.077Z",
+      "kind": "note",
+      "note": "Tema papan 2D baru \"whiteboard\" (Papan putih) ditambahkan. Cara tambah tema: (1) THEMES di storyvid/board2d.py, (2) cabang elif di _make_base (cahaya/tekstur), (3) dict pens/alpha/op di _make_base (WAJIB, kalau tidak KeyError), (4) BOARD_THEME_OPTIONS di frontend/src/constants.js, (5) daftar theme di prompt story_gen.py _board_prompt. assets.BOARD_THEMES & app.py otomatis ikut.",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:12:13.075Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && sed -n '1280,1480p' storyvid/board2d.py | grep -n 'name ==\\|name in\\|th\\[\"grid\"\\]\\|sketch' "
+    },
+    {
+      "ts": "2026-11-23T17:12:17.658Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:12:22.646Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:12:29.101Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:12:32.051Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:12:34.264Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:12:37.029Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:12:39.393Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:12:43.374Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:12:45.840Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/story_gen.py"
+    },
+    {
+      "ts": "2026-11-23T17:12:49.132Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "frontend/src/constants.js"
+    },
+    {
+      "ts": "2026-11-23T17:12:51.246Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/assets.py"
+    },
+    {
+      "ts": "2026-11-23T17:13:15.680Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python -c \"\nfrom storyvid.board2d import _hero_pack, _build_base, THEMES\nprint(list(THEMES))\nfor n in ('blueprint','kraft'):\n    b,p=_hero_pack(n,1280,7"
+    },
+    {
+      "ts": "2026-11-23T17:13:19.314Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "_preview_box.py"
+    },
+    {
+      "ts": "2026-11-23T17:13:38.771Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python _preview_box.py 2>&1 | tail -10"
+    },
+    {
+      "ts": "2026-11-23T17:13:40.871Z",
+      "kind": "note",
+      "note": "Tema papan 2D baru: \"blueprint\" (Kertas teknik biru, light=False, grid biru + bingkai gambar teknik & blok judul di _make_base) dan \"kraft\" (Kertas coklat, light=True, serat kertas + selotip). Checklist tambah tema: (1) THEMES di storyvid/board2d.py, (2) cabang elif di _make_base (cahaya/tekstur), (3) dict pens/alpha/op di _make_base, (4) set `sketch` bila ingin doodle tangan, (5) prompt theme di storyvid/story_gen.py, (6) frontend/src/constants.js, (7) komentar BOARD_THEMES di storyvid/assets.p",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:19:10.082Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -rn \"_hero_pack\\|_hero(\\|hero_kind\\|kind=\\\"\" --include=*.py . | grep -v node_modules | head -40"
+    },
+    {
+      "ts": "2026-11-23T17:19:26.101Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"HERO_KINDS\\|_HERO_WORDS\\|def _hero_flow\\|def _dd_sparkle\\|GEO_DOODLES\\|SKETCH_DOODLES\" storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:19:46.393Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -rn \"title_base\\|hero_kind\\|hero_anim\\|title_scene\\|intro\" --include=*.py storyvid/ | grep -v \"^storyvid/board2d.py:1[2-9]\" | head -40"
+    },
+    {
+      "ts": "2026-11-23T17:19:48.686Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -rn \"title_base\\|hero_kind\\|hero_anim\\|title_scene\\|fit_title_timeline\\|HeroAnim\" --include=*.py . | grep -v node_modules | grep -v aicode-backup"
+    },
+    {
+      "ts": "2026-11-23T17:20:05.526Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:20:08.042Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:20:11.406Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:20:13.519Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:20:16.424Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:20:19.159Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:20:22.088Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:20:30.408Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python -c \"\nimport storyvid.board2d as b\nprint(b.BG_VARIANTS)\nfor t in ('Cara Cepat Belajar Python','Tips Produktivitas','Wawancara Sukses','Sejarah Nus"
+    },
+    {
+      "ts": "2026-11-23T17:20:33.812Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "_preview_bg.py"
+    },
+    {
+      "ts": "2026-11-23T17:22:15.321Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && timeout 55 python -c \"\nimport time\nfrom storyvid.board2d import _build_base, BG_VARIANTS, HERO_KINDS\nW,H=1280,720\nfor i,v in enumerate(BG_VARIANTS):\n   "
+    },
+    {
+      "ts": "2026-11-23T17:22:26.992Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && timeout 55 python -c \"\nfrom storyvid.board2d import HeroAnim\na=HeroAnim('whiteboard',1280,720,'Cara Cepat Belajar Python',3.0)\nprint('anim ok', a.kind, "
+    },
+    {
+      "ts": "2026-11-23T17:22:32.686Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && timeout 55 python -c \"\nfrom storyvid.board2d import Board2D, normalize_board_spec\nfor t in ('Cara Cepat Belajar Python','Wawancara Sukses'):\n    b=Board"
+    },
+    {
+      "ts": "2026-11-23T17:22:42.854Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && timeout 55 python -c \"\nfrom storyvid.board2d import Board2D, normalize_board_spec\nfor t in ('Cara Cepat Belajar Python','Wawancara Sukses'):\n    b=Board"
+    },
+    {
+      "ts": "2026-11-23T17:22:56.799Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && timeout 55 python -c \"\nfrom storyvid.board2d import Board2D\nfor t in ('Cara Cepat Belajar Python','Wawancara Sukses'):\n    b=Board2D({'theme':'whiteboar"
+    },
+    {
+      "ts": "2026-11-23T17:23:21.707Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && timeout 55 python -c \"\nfrom PIL import Image, ImageChops\nimport glob, os\nbase=Image.open('_preview_bg_whiteboard_plain.png').convert('RGB')\nfor f in sor"
+    },
+    {
+      "ts": "2026-11-23T17:23:56.355Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && timeout 55 python -c \"\nfrom storyvid.board2d import _build_base, BG_VARIANTS\nfrom PIL import ImageChops\nW,H=1280,720\nbase=_build_base('whiteboard',W,H,'"
+    },
+    {
+      "ts": "2026-11-23T17:24:03.621Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && git status --porcelain 2>&1 | head -20; echo ---; git log --oneline -3 2>&1 | head -5; echo ---; ls -la _preview_bg*.png | head -5"
+    },
+    {
+      "ts": "2026-11-23T17:24:14.256Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"BG_VARIANTS\\|pick_bg\\|_bg_variant\\|bg_variant\" storyvid/board2d.py; echo ---; ls -la _preview_bg.py; echo ---; ls aicode-backup 2>/dev/null | h"
+    },
+    {
+      "ts": "2026-11-23T17:24:20.532Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && ls -la aicode-backup/ 2>/dev/null | head -30; echo \"=== find preview_bg ===\"; find . -name \"_preview_bg*\" -not -path \"./node_modules/*\" | head -20"
+    },
+    {
+      "ts": "2026-11-23T17:24:25.824Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"variant\\|confetti\\|stripes\\|arcs\\|blobs\\|burst\" storyvid/board2d.py | head -30; echo \"=== bg_variants in other files ===\"; grep -rn \"bg_variant"
+    },
+    {
+      "ts": "2026-11-23T17:24:29.981Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && ls .aicode-backup/; echo \"=== preview_bg in backups ===\"; find .aicode-backup -name \"_preview_bg*\" | head; echo \"=== board2d variant check ===\"; for d i"
+    },
+    {
+      "ts": "2026-11-23T17:24:32.533Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && ls .aicode-backup/2026-11-23T17-20-05-513Z/ | head; echo \"=== old _preview_bg.py ===\"; cat .aicode-backup/2026-11-23T17-20-05-513Z/_preview_bg.py 2>/dev"
+    },
+    {
+      "ts": "2026-11-23T17:24:36.298Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -rn \"bg_names\\|BG_NAMES\\|\\\"bg\\\"\\|'bg'\" --include=*.py storyvid/ | head -30"
+    },
+    {
+      "ts": "2026-11-23T17:24:58.203Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"title_base\\|bg_variant\\|hero_kind\\|_hero_text\\|_make_base\\|_hero_pack\" storyvid/board2d.py | sed -n '1,60p'"
+    },
+    {
+      "ts": "2026-11-23T17:25:07.221Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && python -m py_compile storyvid/board2d.py && echo COMPILE_OK; echo ---; grep -rn \"HeroAnim\\|pick_hero\\|pick_bg\" --include=*.py . | grep -v node_modules |"
+    },
+    {
+      "ts": "2026-11-23T17:25:12.129Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -n \"title_base\\|hero_anim\\|title_scene\" storyvid/board2d.py | sed -n '1,40p'"
+    },
+    {
+      "ts": "2026-11-23T17:25:17.281Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && grep -rn \"theme_image\" --include=*.py . | grep -v node_modules | grep -v aicode-backup | head"
+    },
+    {
+      "ts": "2026-11-23T17:25:20.446Z",
+      "kind": "file_modified",
+      "note": "diedit via edit_file",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-23T17:25:27.301Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "_smoke_bgvar.py"
+    },
+    {
+      "ts": "2026-11-23T17:25:45.094Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && timeout 90 python _smoke_bgvar.py 2>&1 | tail -6"
+    },
+    {
+      "ts": "2026-11-23T17:25:52.599Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "_smoke_title_bgvar.py"
+    },
+    {
+      "ts": "2026-11-23T17:26:11.313Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && timeout 120 python _smoke_title_bgvar.py 2>&1 | tail -8"
+    },
+    {
+      "ts": "2026-11-23T17:27:10.167Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && sed -i 's/for name in (\"whiteboard\", \"blueprint\", \"kraft\", \"dark\"):/for name in (\"kraft\", \"dark\"):/' _preview_bg.py && timeout 240 python _preview_bg.py"
+    },
+    {
+      "ts": "2026-11-23T17:27:18.646Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && sed -i 's/for name in (\"kraft\", \"dark\"):/for name in (\"whiteboard\", \"blueprint\", \"kraft\", \"dark\"):/' _preview_bg.py && grep -n \"for name in\" _preview_bg"
+    },
+    {
+      "ts": "2026-11-23T17:27:22.049Z",
+      "kind": "note",
+      "note": "Variasi latar 2D untuk kartu intro & judul: BG_VARIANTS=(\"plain\",\"burst\",\"waves\",\"dots\",\"stripes\",\"blobs\",\"confetti\",\"arcs\") + pick_bg(text) (stabil via sha1 teks) + _bg_variant() di storyvid/board2d.py. Dipakai lewat string hero \"kind|variant\" di _make_base (baris ~1710, hanya saat hero=True). Hook: HeroAnim.__init__ (self.bg), Board2D.__init__ (self.bg_variant -> title_base), theme_image() (intro diam, main.py:676). Preview: _preview_bg.py -> _preview_bg_<tema>_<variasi>.png. Catatan: rng seed",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-24T01:02:17.239Z",
+      "kind": "command_run",
+      "note": "ls -la ~/storage/downloads/base_2d_patched27.zip ~/storage/dowmloads/base_2d_patched27.zip 2>&1 | head"
+    },
+    {
+      "ts": "2026-11-24T01:02:19.456Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && unzip -l ~/storage/downloads/base_2d_patched27.zip | head -40"
+    },
+    {
+      "ts": "2026-11-24T01:02:22.307Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && unzip -l ~/storage/downloads/base_2d_patched27.zip | grep -v \"cache/\" | head -60"
+    },
+    {
+      "ts": "2026-11-24T01:02:24.794Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && unzip -l ~/storage/downloads/base_2d_patched27.zip | grep -E \"storyvid/|\\.py$\" | head -40"
+    },
+    {
+      "ts": "2026-11-24T01:02:28.835Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && ls -la main.py app.py storyvid/board2d.py storyvid/renderer.py storyvid/scene2d.py 2>&1 | head"
+    },
+    {
+      "ts": "2026-11-24T01:02:44.805Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && rm -rf .z27 && mkdir -p .z27 && unzip -q -o ~/storage/downloads/base_2d_patched27.zip -d .z27 && for f in main.py app.py storyvid/board2d.py storyvid/re"
+    },
+    {
+      "ts": "2026-11-24T01:02:47.550Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && echo \"--- zip board2d.py ---\" && grep -c \"BG_VARIANTS\\|pick_bg\\|_bg_variant\" .z27/storyvid/board2d.py; echo \"--- lokal board2d.py ---\" && grep -c \"BG_VA"
+    },
+    {
+      "ts": "2026-11-24T01:02:54.653Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && echo \"=== app.py: baris unik lokal (tidak ada di zip) ===\" && diff .z27/app.py app.py | grep '^>' | head -15; echo \"=== assets.py ===\" && diff .z27/stor"
+    },
+    {
+      "ts": "2026-11-24T01:03:01.342Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && rm -rf .z27 && echo cleaned"
+    },
+    {
+      "ts": "2026-11-24T01:04:02.349Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && du -sh . 2>/dev/null; du -sh cache node_modules .git 2>/dev/null; ls"
+    },
+    {
+      "ts": "2026-11-24T01:04:04.356Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && du -sh build projects frontend assets templates storyvid \"~\" 2>/dev/null"
+    },
+    {
+      "ts": "2026-11-24T01:04:07.786Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && unzip -l ~/storage/downloads/base_2d_patched27.zip | grep -v \"cache/\" | awk '{print $4}' | grep -v '^$' | sort"
+    },
+    {
+      "ts": "2026-11-24T01:04:23.965Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && which zip && BK=~/storage/downloads/storyvid_backup_pre_unzip_$(date +%Y%m%d_%H%M).zip && zip -qr \"$BK\" . -x \"cache/*\" \"projects/*\" \"frontend/node_modul"
+    },
+    {
+      "ts": "2026-11-24T01:04:27.002Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && unzip -o ~/storage/downloads/base_2d_patched27.zip 2>&1 | tail -15"
+    },
+    {
+      "ts": "2026-11-24T01:04:30.620Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && ls -la main.py app.py storyvid/board2d.py storyvid/assets.py && grep -c \"BG_VARIANTS\\|pick_bg\" storyvid/board2d.py; python -m py_compile main.py app.py "
+    },
+    {
+      "ts": "2026-11-24T01:04:33.722Z",
+      "kind": "note",
+      "note": "2026-11-24: Proyek di-overwrite dengan ~/storage/downloads/base_2d_patched27.zip (unzip -o). Zip ini LEBIH TUA: board2d.py 90692 B (tanpa tema whiteboard/blueprint/kraft, tanpa BG_VARIANTS/pick_bg, tanpa _fit_box_h), app.py 62574 B (tanpa nvidia_api_key), assets.py 35472 B (tanpa BOARD_THEMES). Backup kondisi sebelum timpa: ~/storage/downloads/storyvid_backup_pre_unzip_20261124_0804.zip (20.4 MB, tanpa cache/projects/node_modules). py_compile OK setelah timpa.",
+      "path": "storyvid/board2d.py"
+    },
+    {
+      "ts": "2026-11-25T08:02:50.452Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "tes_edit.txt"
+    },
+    {
+      "ts": "2026-11-29T07:53:57.501Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && ls -la .gitignore 2>/dev/null || echo \"No .gitignore\""
+    },
+    {
+      "ts": "2026-11-29T07:53:59.836Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && ls -la frontend/ 2>/dev/null || echo \"No frontend\""
+    },
+    {
+      "ts": "2026-11-29T07:54:02.204Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && cat frontend/.gitignore && ls -la projects/ 2>/dev/null || echo \"No projects\""
+    },
+    {
+      "ts": "2026-11-29T07:54:07.221Z",
+      "kind": "file_created",
+      "note": "ditulis via write_file",
+      "path": "/data/data/com.termux/files/home/storyvid/.gitignore"
+    }
+  ]
+}

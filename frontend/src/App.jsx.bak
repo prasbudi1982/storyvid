@@ -1,0 +1,2120 @@
+import React, { useState, useEffect, useCallback } from 'react';
+
+// Bisa dioverride lewat frontend/.env: VITE_API_BASE=http://192.168.1.5:5000
+const API_BASE = import.meta.env.VITE_API_BASE || `${window.location.protocol}//${window.location.hostname}:5000`;
+
+const EMPTY_SCENE = { bg: "", char: "", emotion: "netral", text: "", title: "", title_image: "", title_effect: "", title_style: "", title_bg: "", title_bg_fps: 8, bgm: "", transition_in: "", transition_dir: "", transition_duration: 0, anim: "karaoke", move: "idle", effects: { vignette: 0, glow: false }, bg_fps: 8, lipsync: false, bg_lipsync: false };
+
+// ---- Efek cinematic (Ken Burns, color grade, grain, letterbox, bloom) ----
+const CINE_KB_OPTS = [["none", "Tanpa"], ["zoom_in", "Zoom In pelan"], ["zoom_out", "Zoom Out pelan"], ["pan_left", "Pan ke kiri"], ["pan_right", "Pan ke kanan"]];
+const CINE_GRADE_OPTS = [["none", "Tanpa"], ["warm", "Warm (hangat)"], ["cold", "Cold (dingin)"], ["teal_orange", "Teal & Orange"], ["sepia", "Sepia"], ["bw", "Hitam putih"], ["vintage", "Vintage (pudar)"]];
+const CINE_DEFAULT = { kenburns: "none", kb_amount: 0.12, grade: "none", grade_amount: 0.8, grain: 0, letterbox: 0, bloom: 0, vignette: 0, glow: false };
+const TITLE_EFFECT_FALLBACK = ["none", "fade", "slide_up", "zoom", "blur_in", "typewriter", "glow_pulse"];
+const TITLE_EFFECT_LABEL = { none: "Tanpa efek", fade: "Fade", slide_up: "Slide Up", zoom: "Zoom", blur_in: "Blur In", typewriter: "Typewriter", glow_pulse: "Glow Pulse" };
+const CINE_PRESET = { kenburns: "zoom_in", kb_amount: 0.10, grade: "teal_orange", grade_amount: 0.7, grain: 0.25, letterbox: 0.08, bloom: 0.25 };
+const baseName = (f) => f.replace(/\.[^/.]+$/, "").replace(/[^\w-]+/g, "_").replace(/^_+|_+$/g, "") || "gambar";
+const inputStyle = { padding: 12, fontSize: 14, borderRadius: 10, border: "1px solid #CCCCCC", background: "#FFFFFF", color: "#000000", boxSizing: "border-box", WebkitAppearance: "none" };
+const smallBtn = (bg) => ({ padding: "8px 16px", background: bg, color: "#fff", border: "none", borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: "pointer", boxShadow: "0 2px 4px rgba(0,0,0,0.15)" });
+
+async function uploadOne(file, type, name) {
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("type", type);
+  fd.append("name", name);
+  const res = await fetch(`${API_BASE}/api/upload`, { method: "POST", body: fd });
+  let data = null;
+  try { data = await res.json(); } catch (_) { /* respons bukan JSON */ }
+  if (!res.ok || !data || !data.ok) throw new Error((data && data.error) || `HTTP ${res.status}`);
+  return data;
+}
+
+// Grid thumbnail aset: centang = dipakai render, X = hapus dari server
+function AssetGrid({ kind, items, animNames, isOn, onToggle, onDelete, onPreview, rev, isVideo }) {
+  const animSet = new Set(animNames || []);
+  if (!items.length) return <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 4 }}>Belum ada.</div>;
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(84px, 1fr))", gap: 10, marginTop: 8 }}>
+      {items.map(n => (
+          <div key={n} style={{ fontSize: 11, textAlign: "center", position: "relative", display: "flex", flexDirection: "column", gap: 4 }}>
+          {isVideo ? (
+            <video
+              src={`${API_BASE}/api/asset/${kind}/${encodeURIComponent(n)}?v=${rev}`}
+              alt={n}
+              onClick={() => onPreview && onPreview(kind, n, true)}
+              style={{ width: "100%", aspectRatio: "1 / 1", objectFit: "contain", background: "#e2e8f0", borderRadius: 4, cursor: "pointer", border: kind === "bg" ? "none" : (isOn(n) ? "2px solid #16a34a" : "2px solid transparent"), boxSizing: "border-box" }}
+              muted loop playsInline preload="metadata"
+              poster="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='84' height='84' viewBox='0 0 84 84'%3E%3Crect width='84' height='84' fill='%23e2e8f0'/%3E%3Cpath d='M26 26l32 22-32 22z' fill='%2364748b'/%3E%3C/svg%3E"
+            />
+          ) : (
+            <img
+              src={`${API_BASE}/api/asset/${kind}/${encodeURIComponent(n)}?v=${rev}`}
+              alt={n}
+              onClick={() => onPreview && onPreview(kind, n, false)}
+              style={{ width: "100%", aspectRatio: "1 / 1", objectFit: "contain", background: "#e2e8f0", borderRadius: 4, cursor: "pointer", border: kind === "bg" ? "none" : (isOn(n) ? "2px solid #16a34a" : "2px solid transparent"), boxShadow: "0 1px 2px rgba(0,0,0,0.1)" }}
+            />
+          )}
+          {animSet.has(n) && (
+            <div style={{ position: "absolute", top: 2, left: 2, fontSize: 9, fontWeight: 700, color: "#fff", background: "#6366F1", padding: "1px 4px", borderRadius: 3 }}>ANIM</div>
+          )}
+          <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={n}>{n}</div>
+          <button type="button" onClick={() => onDelete(n)} style={{ ...smallBtn("#ef4444"), padding: "4px 0", fontSize: 11, width: "100%" }}>Hapus</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Kartu per jenis aset: header (ikon, judul, jumlah, tombol upload) + isi yang bisa dilipat
+function AssetSection({ icon, title, count, open, onToggleOpen, children, action }) {
+  return (
+    <div style={{ background: "#FFFFFF", border: "1px solid #E5E7EB", borderRadius: 14, marginBottom: 12, overflow: "hidden", boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", background: "#F9FAFB", borderBottom: open ? "1px solid #E5E7EB" : "none" }}>
+        <div onClick={onToggleOpen} style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0, cursor: "pointer" }}>
+          <span style={{ fontSize: 18 }}>{icon}</span>
+          <span style={{ fontSize: 14, fontWeight: 700, color: "#1F2937", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</span>
+          <span style={{ fontSize: 11, fontWeight: 700, color: "#4F46E5", background: "#EEF2FF", borderRadius: 999, padding: "2px 8px" }}>{count}</span>
+          <span style={{ marginLeft: "auto", fontSize: 11, color: "#9CA3AF" }}>{open ? "▲" : "▼"}</span>
+        </div>
+        {action}
+      </div>
+      {open && <div style={{ padding: 12 }}>{children}</div>}
+    </div>
+  );
+}
+
+// Tombol upload bergaya tombol (input file disembunyikan)
+function UploadBtn({ label, accept, disabled, onChange }) {
+  return (
+    <label style={{ padding: "6px 12px", background: disabled ? "#C7D2FE" : "#6366F1", color: "#fff", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: disabled ? "not-allowed" : "pointer", whiteSpace: "nowrap" }}>
+      {label}
+      <input type="file" accept={accept} multiple disabled={disabled} onChange={onChange} style={{ display: "none" }} />
+    </label>
+  );
+}
+
+// Sub-judul di dalam satu kartu (mis. Gambar / Animasi / Video di bawah Background)
+function AssetSubhead({ text, hint }) {
+  return (
+    <div style={{ margin: "4px 0 2px" }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: "#374151", textTransform: "uppercase", letterSpacing: 0.4 }}>{text}</div>
+      {hint && <div style={{ fontSize: 11, color: "#6B7280", marginTop: 2 }}>{hint}</div>}
+    </div>
+  );
+}
+
+export default function App() {
+  const [theme, setTheme] = useState("");
+  const [introText, setIntroText] = useState("");
+  const [characterName, setCharacterName] = useState("");
+  const [size, setSize] = useState("540x960");
+  const [fps, setFps] = useState(15);
+  const [outName, setOutName] = useState(`story_${Date.now()}.mp4`);
+  const [titleDuration, setTitleDuration] = useState(10.0);
+  const [selectedTitleMedia, setSelectedTitleMedia] = useState("");
+  const [titleBgFps, setTitleBgFps] = useState(24);  // fps media judul opening (video / animasi bg)
+  const [ttsEngine, setTtsEngine] = useState("edge");
+  const [ttsVoice, setTtsVoice] = useState("id-ID-GadisNeural");
+  const [ttsVoices, setTtsVoices] = useState({});
+  const [ttsTestAudio, setTtsTestAudio] = useState(null);
+  const [ttsTestPlaying, setTtsTestPlaying] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalKind, setModalKind] = useState(""); // "bg" | "char" | "title"
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewSrc, setPreviewSrc] = useState("");
+  const [previewName, setPreviewName] = useState("");
+  const [previewIsVideo, setPreviewIsVideo] = useState(false);
+
+  const [assets, setAssets] = useState({ characters: [], charAnim: [], backgrounds: [], bgAnim: [], bgVideos: [], titles: [] });
+  const [offBg, setOffBg] = useState([]);        // bg yang di-uncheck (default: semua dipakai)
+  const [offBgVideo, setOffBgVideo] = useState([]); // bg video yang di-uncheck (default: semua dipakai)
+  const [offChar, setOffChar] = useState([]);    // karakter yang di-uncheck
+  const [selTitle, setSelTitle] = useState([]);  // gambar judul dipakai (urutan = urutan tampil)
+  const [rev, setRev] = useState(Date.now());    // cache-buster thumbnail
+  const [uploading, setUploading] = useState(false);
+  const [sceneUploading, setSceneUploading] = useState(null); // null | "bg" | "char" (upload dari form scene)
+
+const [status, setStatus] = useState({ running: false, message: "Idle", progress: 0, error: null, output: null });
+  const [loading, setLoading] = useState(false);
+
+  const [scenes, setScenes] = useState([]);
+  const [editingSceneIdx, setEditingSceneIdx] = useState(null);
+  const [sceneForm, setSceneForm] = useState(EMPTY_SCENE);
+  const [storyJson, setStoryJson] = useState(null); // { theme, title, intro_text, character_name, scenes[] }
+  const [storyJsonOpen, setStoryJsonOpen] = useState(false);
+  const [storyJsonUploading, setStoryJsonUploading] = useState(false);
+
+  const [fontStyles, setFontStyles] = useState([]);
+  const [introStyle, setIntroStyle] = useState("");
+  const [loadingStyles, setLoadingStyles] = useState(false);
+  const [styleModalOpen, setStyleModalOpen] = useState(false);
+  const [typingSound, setTypingSound] = useState(false);
+  const [typingSoundVolume, setTypingSoundVolume] = useState(0.6);
+  const [highlightStyles, setHighlightStyles] = useState([]);
+  const [bgmList, setBgmList] = useState([]);
+  const [bgm, setBgm] = useState("");
+  const [bgmVolume, setBgmVolume] = useState(0.20);
+  const [bgmDucking, setBgmDucking] = useState(false);
+  const [sceneTransition, setSceneTransition] = useState("fade");
+  const [transitionDuration, setTransitionDuration] = useState(0.6);
+  const [transitionDir, setTransitionDir] = useState("left");
+  const [introTransition, setIntroTransition] = useState("fade");
+  const [uploadingBgm, setUploadingBgm] = useState(false);
+  const [highlightStyle, setHighlightStyle] = useState("");
+  const [highlightModalOpen, setHighlightModalOpen] = useState(false);
+  const [narasiFont, setNarasiFont] = useState("");
+  const [introFont, setIntroFont] = useState("");
+  const [fontList, setFontList] = useState([]);
+  const [quoteStyle, setQuoteStyle] = useState("");
+  const [emphasisStyle, setEmphasisStyle] = useState("");
+  const [introBrush, setIntroBrush] = useState(null); // null = ikut style, true/false = override
+  const [activeTab, setActiveTab] = useState("generate"); // "generate" | "assets" | "gallery"
+  const [genSub, setGenSub] = useState("cerita"); // sub-tab form generate: cerita | opening | tampilan | audio
+  const [fxTitleEffect, setFxTitleEffect] = useState(""); // efek kartu judul scene (default semua scene)
+  const [fxTitleStyle, setFxTitleStyle] = useState("");   // gaya font kartu judul scene (default semua scene)
+  const [fxGlobal, setFxGlobal] = useState({ ...CINE_DEFAULT }); // efek cinematic global (default semua scene)
+  const [titleEffects, setTitleEffects] = useState(TITLE_EFFECT_FALLBACK);
+  const [bgmFadeIn, setBgmFadeIn] = useState(1.0);
+  const [bgmFadeOut, setBgmFadeOut] = useState(2.5);
+  const [assetFilter, setAssetFilter] = useState("all"); // "all" | "bg" | "char" | "title" | "bgm"
+  const [secClosed, setSecClosed] = useState({});
+  const toggleSec = (k) => setSecClosed(prev => ({ ...prev, [k]: !prev[k] }));
+  const [videos, setVideos] = useState([]);
+
+  const loadAssets = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/assets`);
+      const data = await res.json();
+      setAssets({
+        characters: data.characters || [],
+        charAnim: data.char_anim || [],
+        backgrounds: data.backgrounds || [],
+        bgAnim: data.bg_anim || [],
+        bgVideos: data.bg_videos || [],
+        titles: data.titles || [],
+      });
+      setSelTitle(prev => prev.filter(t => (data.titles || []).includes(t)));
+      setRev(Date.now());
+    } catch (e) {
+      console.error("Gagal memuat daftar aset", e);
+    }
+  }, []);
+
+  const loadTtsVoices = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/tts-voices`);
+      const data = await res.json();
+      if (data.ok) {
+        setTtsVoices(data.voices || {});
+        const voices = data.voices || {};
+        const defaultVoice = data.default || "id";
+        // Jika default UI (edge/GadisNeural) tidak tersedia, baru fallback ke default backend
+        const currentVoices = voices[ttsEngine] || [];
+        const voiceExists = currentVoices.some(v => v.id === ttsVoice);
+        if (!voiceExists) {
+          let engineForDefault = Object.keys(voices)[0];
+          for (const eng of Object.keys(voices)) {
+            if (voices[eng].some(v => v.id === defaultVoice)) {
+              engineForDefault = eng;
+              break;
+            }
+          }
+          setTtsEngine(engineForDefault);
+          setTtsVoice(defaultVoice);
+        }
+      }
+    } catch (e) {
+      console.error("Gagal memuat daftar suara TTS", e);
+    }
+  }, []);
+
+  const testTtsVoice = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/tts-test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: "Ini coba suara TTS, silakan dengarkan.",
+          engine: ttsEngine,
+          voice: ttsVoice,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Gagal tes suara");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      setTtsTestAudio(url);
+      setTtsTestPlaying(true);
+      const audio = new Audio(url);
+      audio.play();
+      audio.onended = () => setTtsTestPlaying(false);
+    } catch (e) {
+      console.error("Gagal tes suara TTS", e);
+      alert("Gagal tes suara: " + e.message);
+    }
+  }, [ttsEngine, ttsVoice]);
+
+  const loadFontStyles = useCallback(async () => {
+    setLoadingStyles(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/font-styles`);
+      const data = await res.json();
+      if (data.ok) {
+        setFontStyles(data.styles || []);
+        // Pilih default jika belum ada
+        setIntroStyle(prev => prev || data.default || (data.styles?.[0]?.id ?? ""));
+      }
+    } catch (e) {
+      console.error("Gagal memuat font styles", e);
+    } finally {
+      setLoadingStyles(false);
+    }
+  }, []);
+
+  useEffect(() => { loadAssets(); }, [loadAssets]);
+  useEffect(() => { loadTtsVoices(); }, [loadTtsVoices]);
+  const loadHighlightStyles = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/highlight-styles`);
+      const data = await res.json();
+      if (data.ok) {
+        setHighlightStyles(data.styles || []);
+        setHighlightStyle(prev => prev || data.default || (data.styles?.[0]?.id ?? ""));
+      }
+    } catch (e) { console.error("Gagal memuat highlight styles", e); }
+  }, []);
+
+  useEffect(() => { loadFontStyles(); }, [loadFontStyles]);
+  const loadFonts = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/fonts`);
+      const data = await res.json();
+      if (data.ok) {
+        setFontList(data.fonts || []);
+        setNarasiFont(prev => prev || (data.fonts?.[0]?.id ?? ""));
+      }
+    } catch (e) { console.error("Gagal memuat daftar font", e); }
+  }, []);
+  useEffect(() => { loadFonts(); }, [loadFonts]);
+  const loadBgms = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/bgms`);
+      const data = await res.json();
+      if (data.ok) setBgmList(data.bgms || []);
+    } catch (e) { console.error("Gagal memuat BGM", e); }
+  }, []);
+
+  const loadTitleEffects = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/title-effects`);
+      const data = await res.json();
+      if (data.ok && Array.isArray(data.effects) && data.effects.length) setTitleEffects(data.effects);
+    } catch (e) { console.error("Gagal memuat efek judul", e); }
+  }, []);
+  useEffect(() => { loadTitleEffects(); }, [loadTitleEffects]);
+
+  useEffect(() => { loadHighlightStyles(); }, [loadHighlightStyles]);
+  useEffect(() => { loadBgms(); }, [loadBgms]);
+
+  const loadVideos = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/videos`);
+      const data = await res.json();
+      setVideos(data.videos || []);
+    } catch (e) {
+      console.error("Gagal memuat daftar video", e);
+    }
+  }, []);
+
+  useEffect(() => { loadVideos(); }, [loadVideos]);
+
+  useEffect(() => {
+    // Saat mount: tidak otomatis buka modal render saat refresh, cukup fetch status terakhir
+    const check = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/status`);
+        const data = await res.json();
+        setStatus(data);
+      } catch (e) { console.error("Gagal cek status awal", e); }
+    };
+    check();
+  }, []);
+  useEffect(() => {
+    if (!loading) return undefined;
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/status`);
+        const data = await res.json();
+        setStatus(data);
+        if (!data.running) {
+          setLoading(false);
+          setModalOpen(false);
+        }
+      } catch (e) {
+        console.error("Gagal mengambil status", e);
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [loading]);
+
+  // assets.backgrounds sudah memuat nama video juga; untuk pilihan media judul pisahkan supaya tidak dobel
+  const bgImagesOnly = assets.backgrounds.filter(n => !assets.bgVideos.includes(n));
+  const useBg = assets.backgrounds.filter(n => !offBg.includes(n));
+  const useChar = assets.characters.filter(n => !offChar.includes(n));
+  const useBgVideo = assets.bgVideos.filter(n => !offBgVideo.includes(n));
+  const toggle = (setter) => (n) => setter(prev => prev.includes(n) ? prev.filter(x => x !== n) : [...prev, n]);
+
+  const handleUpload = async (e, type) => {
+    const input = e.target;
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
+    const label = type === "char" ? "karakter" : type === "bg" ? "background" : "gambar judul";
+    setUploading(true);
+    const errors = [];
+    try {
+      for (const file of files) {
+        const def = baseName(file.name);
+        const asked = window.prompt(
+          `Nama ${label} (dipakai AI, tanpa spasi).\nBeri nama yang menggambarkan isi gambar, mis. "hutan_malam":`,
+          def
+        );
+        if (asked === null) continue; // dibatalkan
+        try {
+          const d = await uploadOne(file, type, asked.trim() || def);
+          if (type === "title") setSelTitle(prev => (prev.includes(d.name) ? prev : [...prev, d.name]));
+          if (type === "bg") setOffBg(prev => prev.filter(x => x !== d.name));
+          if (type === "char") setOffChar(prev => prev.filter(x => x !== d.name));
+        } catch (err) {
+          errors.push(`${file.name}: ${err.message}`);
+        }
+      }
+    } finally {
+      input.value = ""; // reset di akhir agar file yang sama bisa dipilih lagi
+      await loadAssets();
+      setUploading(false);
+    }
+    if (errors.length) alert("Gagal upload:\n" + errors.join("\n"));
+  };
+
+  // Upload multiple frame animasi background -> assets/bg/<nama>/bg_N.png
+  const handleUploadBgAnim = async (e) => {
+    const input = e.target;
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
+    const def = baseName(files[0].name);
+    const asked = window.prompt(
+      `Nama animasi background (tanpa spasi).\nFrame akan diurutkan sesuai nama file, mis. "hutan_malam":`,
+      def
+    );
+    if (asked === null) { input.value = ""; return; }
+    setUploading(true);
+    const errors = [];
+    try {
+      const fd = new FormData();
+      fd.append("name", asked.trim() || def);
+      for (const file of files) fd.append("file", file);
+      const res = await fetch(`${API_BASE}/api/upload_bg_anim`, { method: "POST", body: fd });
+      const data = await res.json();
+      if (!data.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setOffBg(prev => prev.filter(x => x !== data.name));
+      await loadAssets();
+    } catch (err) {
+      errors.push(err.message);
+    } finally {
+      input.value = "";
+      setUploading(false);
+    }
+    if (errors.length) alert("Gagal upload animasi:\n" + errors.join("\n"));
+  };
+
+  // Upload multi-frame karakter -> assets/characters/<nama>/body_N.png (urut berdasarkan nama file)
+  const handleUploadCharAnim = async (e) => {
+    const input = e.target;
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
+    // urut alami: frame_2 sebelum frame_10, tidak bergantung urutan pilihan di file picker
+    files.sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true, sensitivity: "base" }));
+    const def = baseName(files[0].name).replace(/[_-]?\d+$/, "") || "karakter";
+    const asked = window.prompt(
+      `Nama karakter animasi (tanpa spasi), ${files.length} frame.\nFrame diurutkan sesuai nama file, mis. "kucing":`,
+      def
+    );
+    if (asked === null) { input.value = ""; return; }
+    setUploading(true);
+    const errors = [];
+    try {
+      const fd = new FormData();
+      fd.append("name", asked.trim() || def);
+      for (const file of files) fd.append("file", file);
+      const res = await fetch(`${API_BASE}/api/upload_char_anim`, { method: "POST", body: fd });
+      let data = null;
+      try { data = await res.json(); } catch (_) { /* respons bukan JSON */ }
+      if (!res.ok || !data || !data.ok) throw new Error((data && data.error) || `HTTP ${res.status}`);
+      setOffChar(prev => prev.filter(x => x !== data.name));
+      await loadAssets();
+    } catch (err) {
+      errors.push(err.message);
+    } finally {
+      input.value = "";
+      setUploading(false);
+    }
+    if (errors.length) alert("Gagal upload animasi karakter:\n" + errors.join("\n"));
+  };
+
+  // Upload video background (mp4/mov/mkv/webm) -> assets/bg/<nama>.<ext>
+  const handleUploadBgVideo = async (e) => {
+    const input = e.target;
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
+    const def = baseName(files[0].name);
+    const asked = window.prompt(
+      `Nama video background (tanpa spasi).\nContoh: "hutan_malam":`,
+      def
+    );
+    if (asked === null) { input.value = ""; return; }
+    setUploading(true);
+    const errors = [];
+    try {
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("name", asked.trim() || def);
+        try {
+          const res = await fetch(`${API_BASE}/api/upload_bg_video`, { method: "POST", body: fd });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          setOffBgVideo(prev => prev.filter(x => x !== data.name));
+        } catch (err) {
+          errors.push(`${file.name}: ${err.message}`);
+        }
+      }
+    } finally {
+      input.value = "";
+      await loadAssets();
+      setUploading(false);
+    }
+    if (errors.length) alert("Gagal upload video background:\n" + errors.join("\n"));
+  };
+
+  // Upload file JSON cerita dari file eksternal -> di-parse & diisi ke form scene
+  const handleUploadStoryJson = async (e) => {
+    const input = e.target;
+    const file = input.files && input.files[0];
+    if (!file) return;
+    setStoryJsonUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch(`${API_BASE}/api/upload-story`, { method: "POST", body: fd });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      setStoryJson(data);
+      setTheme(data.theme || "");
+      setCharacterName(data.character_name || "");
+      setIntroText(data.intro_text || "");
+      setScenes(data.scenes || []);
+      // Isi gambar judul tema (pre-roll) dari JSON jika ada
+      if (Array.isArray(data.title_images) && data.title_images.length) {
+        setSelTitle(data.title_images);
+      }
+      setStoryJsonOpen(false);
+      setGenSub("cerita");
+    } catch (err) {
+      alert("Gagal memuat JSON cerita: " + err.message);
+    } finally {
+      input.value = "";
+      setStoryJsonUploading(false);
+    }
+  };
+
+  const handleDeleteBgVideo = async (name) => {
+    if (!window.confirm(`Hapus video background "${name}"?`)) return;
+    try {
+      const fd = new FormData();
+      fd.append("type", "bg_video");
+      fd.append("name", name);
+      const res = await fetch(`${API_BASE}/api/delete`, { method: "POST", body: fd });
+      const data = await res.json();
+      if (!data.ok) { alert("Gagal hapus: " + (data.error || "Unknown")); return; }
+    } catch (err) {
+      alert("Terjadi kesalahan jaringan saat menghapus video background.");
+    }
+    loadAssets();
+  };
+
+  // Upload gambar langsung dari form scene: hasilnya langsung terpilih di scene tsb
+  const handleSceneUpload = async (e, type) => {
+    const input = e.target;
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const label = type === "bg" ? "background" : "karakter";
+    const def = baseName(file.name);
+    const asked = window.prompt(
+      `Nama ${label} untuk scene ini (dipakai AI, tanpa spasi).\nBeri nama yang menggambarkan isi gambar, mis. "hutan_malam":`,
+      def
+    );
+    if (asked === null) { input.value = ""; return; } // dibatalkan
+    setSceneUploading(type);
+    try {
+      const d = await uploadOne(file, type, asked.trim() || def);
+      setSceneForm(f => ({ ...f, [type]: d.name }));
+      if (type === "bg") setOffBg(prev => prev.filter(x => x !== d.name));
+      if (type === "char") setOffChar(prev => prev.filter(x => x !== d.name));
+      await loadAssets();
+    } catch (err) {
+      alert(`Gagal upload ${file.name}: ${err.message}`);
+    } finally {
+      input.value = "";
+      setSceneUploading(null);
+    }
+  };
+
+  const handleUploadBgm = async (e) => {
+    const input = e.target;
+    const files = Array.from(input.files || []);
+    if (!files.length) return;
+    setUploadingBgm(true);
+    const errors = [];
+    try {
+      for (const file of files) {
+        const def = baseName(file.name);
+        const asked = window.prompt(
+          `Nama BGM (tanpa spasi, huruf/angka/underscore):`, def
+        );
+        if (asked === null) continue;
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("name", asked.trim() || def);
+        try {
+          const res = await fetch(`${API_BASE}/api/upload_bgm`, { method: "POST", body: fd });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        } catch (err) {
+          errors.push(`${file.name}: ${err.message}`);
+        }
+      }
+    } finally {
+      input.value = "";
+      await loadBgms();
+      setUploadingBgm(false);
+    }
+    if (errors.length) alert("Gagal upload BGM:\n" + errors.join("\n"));
+  };
+
+  const handleDeleteBgm = async (name) => {
+    if (!window.confirm(`Hapus BGM "${name}"?`)) return;
+    try {
+      const fd = new FormData();
+      fd.append("name", name);
+      const res = await fetch(`${API_BASE}/api/delete_bgm`, { method: "POST", body: fd });
+      const data = await res.json();
+      if (!data.ok) { alert("Gagal hapus: " + (data.error || "Unknown")); return; }
+      if (bgm === name) setBgm("");
+      await loadBgms();
+    } catch (err) {
+      alert("Kesalahan jaringan saat menghapus BGM.");
+    }
+  };
+
+  const handleDelete = async (type, name) => {
+    const what = type === "bg_anim" ? `animasi background "${name}" beserta semua frame-nya` : name;
+    if (!window.confirm(`Hapus ${what}?`)) return;
+    try {
+      const fd = new FormData();
+      fd.append("type", type);
+      fd.append("name", name);
+      const res = await fetch(`${API_BASE}/api/delete`, { method: "POST", body: fd });
+      const data = await res.json();
+      if (!data.ok) alert("Gagal hapus: " + (data.error || "Unknown error"));
+    } catch (err) {
+      alert("Terjadi kesalahan jaringan saat menghapus.");
+    }
+    loadAssets();
+  };
+
+  const handleGenerate = async (e) => {
+    e.preventDefault();
+    if (loading) return;
+    setLoading(true);
+    setModalKind("render");
+    setModalOpen(true);
+    setStatus({ running: true, message: "Mengirim permintaan...", progress: 0, error: null, output: null });
+
+    let payload;
+    try {
+    payload = {
+      video_theme: theme,
+      out_name: outName || `story_${Date.now()}.mp4`,
+      size: size,
+      fps: Number(fps) || 15,
+      bg_files: useBg,
+      char_files: useChar,
+      bg_videos: useBgVideo,
+      title_images: selectedTitleMedia && assets.titles.includes(selectedTitleMedia) ? [selectedTitleMedia, ...selTitle.filter(t => t !== selectedTitleMedia)] : selTitle,
+      title_duration: Number(titleDuration) || 3.0,
+      title_bg: selectedTitleMedia && assets.backgrounds.includes(selectedTitleMedia) ? selectedTitleMedia : undefined,
+      title_bg_video: selectedTitleMedia && assets.bgVideos.includes(selectedTitleMedia) ? selectedTitleMedia : undefined,
+      title_bg_fps: selectedTitleMedia && (assets.bgVideos.includes(selectedTitleMedia) || assets.bgAnim.includes(selectedTitleMedia)) ? (Number(titleBgFps) || 24) : undefined,
+      intro_text: introText || undefined,
+      character_name: characterName || undefined,
+      intro_duration: null,
+      intro_style: introStyle || undefined,
+      typing_sound: typingSound,
+      typing_sound_volume: Number(typingSoundVolume) || 0.6,
+      highlight_style: highlightStyle || undefined,
+      scene_transition: sceneTransition,
+      transition_duration: Number(transitionDuration) || 0.6,
+      transition_dir: transitionDir,
+      intro_transition: introTransition,
+      bgm: bgm || undefined,
+      bgm_volume: Number(bgmVolume) || 0.20,
+      bgm_fade_in: Number(bgmFadeIn) >= 0 ? Number(bgmFadeIn) : 1.0,
+      bgm_fade_out: Number(bgmFadeOut) >= 0 ? Number(bgmFadeOut) : 2.5,
+      bgm_ducking: bgmDucking,
+      intro_brush: introBrush, // null = ikut style
+       scenes: scenes,
+       effects: fxGlobal,
+       title_effect: fxTitleEffect || undefined,
+      title_style: fxTitleStyle || undefined,
+      tts_engine: ttsEngine,
+      tts_voice: ttsVoice,
+      narasi_font: narasiFont || undefined,
+      intro_font: introFont || undefined,
+      quote_style: quoteStyle || undefined,
+      emphasis_style: emphasisStyle || undefined,
+    };
+    } catch (err) {
+      alert("Gagal menyiapkan data generate: " + err.message);
+      setLoading(false);
+      setStatus(s => ({ ...s, running: false, message: "Idle" }));
+      return;
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/api/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        alert("Gagal memulai: " + (data.error || "Unknown error"));
+        setGenSub("cerita");
+        setLoading(false);
+        setStatus(s => ({ ...s, running: false, message: "Idle" }));
+        return;
+      }
+
+      // Polling status render sampai selesai
+      const poll = setInterval(async () => {
+        try {
+          const stRes = await fetch(`${API_BASE}/api/status`);
+          const st = await stRes.json();
+          setStatus(st);
+          if (!st.running) {
+            clearInterval(poll);
+            setLoading(false);
+            if (st.error) {
+              alert("Render gagal: " + st.error);
+            } else if (st.output) {
+              setStatus(s => ({ ...s, message: "Selesai" }));
+            }
+          }
+        } catch (e) {
+          clearInterval(poll);
+          setLoading(false);
+          setStatus(s => ({ ...s, running: false, message: "Idle", error: "Gagal memantau status" }));
+        }
+      }, 1500);
+    } catch (err) {
+      alert("Terjadi kesalahan jaringan ke backend.");
+      setLoading(false);
+      setStatus(s => ({ ...s, running: false, message: "Idle" }));
+    }
+  };
+
+  const saveScene = () => {
+    if (!sceneForm.text.trim()) { alert("Teks scene wajib diisi."); return; }
+    if (editingSceneIdx !== null) {
+      const next = [...scenes];
+      // Merge: pertahankan field yang tidak ada di form (mis. title_image dari JSON)
+      next[editingSceneIdx] = { ...next[editingSceneIdx], ...sceneForm };
+      setScenes(next);
+    } else {
+      setScenes([...scenes, sceneForm]);
+    }
+    setEditingSceneIdx(null);
+    setSceneForm(EMPTY_SCENE);
+  };
+
+  const colStyle = { display: "flex", flexDirection: "column", gap: 2 };
+  const lblStyle = { fontSize: 11, color: "#64748b" };
+
+  const screenStyle = {
+    minHeight: "100vh",
+    background: "#F3F4F6",
+    fontFamily: "'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
+    padding: 16,
+    boxSizing: "border-box",
+  };
+
+  const cardStyle = {
+    background: "#FFFFFF",
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 16,
+    boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
+    border: "1px solid #EEEEEE",
+  };
+
+  const sectionTitle = {
+    fontSize: 16,
+    fontWeight: 700,
+    color: "#1F2937",
+    margin: "0 0 12px 0",
+    letterSpacing: 0.2,
+  };
+
+  const fieldLabel = {
+    display: "block",
+    fontSize: 13,
+    fontWeight: 600,
+    color: "#374151",
+    marginBottom: 6,
+  };
+
+  const primaryBtn = {
+    background: "#6366F1",
+    color: "#FFFFFF",
+    border: "none",
+    borderRadius: 12,
+    padding: 14,
+    fontSize: 15,
+    fontWeight: 700,
+    cursor: "pointer",
+    width: "100%",
+    boxShadow: "0 4px 6px rgba(99, 102, 241, 0.3)",
+  };
+
+  const secondaryBtn = {
+    background: "#FFFFFF",
+    color: "#6366F1",
+    border: "1px solid #E5E7EB",
+    borderRadius: 10,
+    padding: "8px 14px",
+    fontSize: 13,
+    fontWeight: 600,
+    cursor: "pointer",
+    marginRight: 8,
+  };
+
+  const dangerBtn = {
+    background: "#FEE2E2",
+    color: "#DC2626",
+    border: "1px solid #FECACA",
+    borderRadius: 8,
+    padding: "4px 8px",
+    fontSize: 11,
+    fontWeight: 600,
+    cursor: "pointer",
+  };
+
+  const GEN_SUBTABS = [
+    { key: "cerita", icon: "📖", label: "Cerita" },
+    { key: "scene", icon: "🎬", label: "Scene" },
+    { key: "tampilan", icon: "🎨", label: "Tampilan" },
+    { key: "audio", icon: "🔊", label: "Audio" },
+  ];
+  const showSub = (k) => ({ display: genSub === k ? "block" : "none" });
+  const subTabStyle = (k) => ({
+    flex: "0 0 auto",
+    padding: "8px 14px",
+    borderRadius: 999,
+    border: `1px solid ${genSub === k ? "#6366F1" : "#D1D5DB"}`,
+    background: genSub === k ? "#6366F1" : "#FFFFFF",
+    color: genSub === k ? "#FFFFFF" : "#374151",
+    fontWeight: 600,
+    fontSize: 13,
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+  });
+
+  // Kontrol efek cinematic. val = objek efek, patch(obj) = ubah sebagian, inherit = mode per-scene
+  const renderCineControls = (val, patch, inherit = false, idp = "scene") => {
+    const none = "Tanpa";
+    const row = (label, key, min, max, step, fmt) => (
+      <div style={{ marginBottom: 8 }}>
+        <label style={{ fontSize: 11, color: "#6B7280", display: "block", marginBottom: 2 }}>
+          {label}: {(val[key] || 0) > 0 ? fmt(val[key]) : "mati"}
+        </label>
+        <input type="range" min={min} max={max} step={step} value={val[key] || 0}
+          onChange={e => patch({ [key]: Number(e.target.value) })}
+          style={{ width: "100%", accentColor: "#6366F1" }} />
+      </div>
+    );
+    const pct = v => `${Math.round(v * 100)}%`;
+    return (
+      <div>
+        <label style={fieldLabel}>Gerak kamera (Ken Burns)</label>
+        <select value={val.kenburns || "none"} onChange={e => patch({ kenburns: e.target.value })} style={{ ...inputStyle, width: "100%", marginBottom: 8 }}>
+          {CINE_KB_OPTS.map(([v, l]) => <option key={v} value={v}>{v === "none" ? none : l}</option>)}
+        </select>
+        {(val.kenburns && val.kenburns !== "none") && (
+          <div style={{ marginBottom: 8 }}>
+            <label style={{ fontSize: 11, color: "#6B7280", display: "block", marginBottom: 2 }}>Kekuatan gerak: {pct(val.kb_amount || 0.12)}</label>
+            <input type="range" min={0.04} max={0.3} step={0.01} value={val.kb_amount || 0.12}
+              onChange={e => patch({ kb_amount: Number(e.target.value) })}
+              style={{ width: "100%", accentColor: "#6366F1" }} />
+          </div>
+        )}
+        <label style={fieldLabel}>Color grading</label>
+        <select value={val.grade || "none"} onChange={e => patch({ grade: e.target.value })} style={{ ...inputStyle, width: "100%", marginBottom: 8 }}>
+          {CINE_GRADE_OPTS.map(([v, l]) => <option key={v} value={v}>{v === "none" ? none : l}</option>)}
+        </select>
+        {(val.grade && val.grade !== "none") && (
+          <div style={{ marginBottom: 8 }}>
+            <label style={{ fontSize: 11, color: "#6B7280", display: "block", marginBottom: 2 }}>Intensitas grade: {pct(val.grade_amount || 0.8)}</label>
+            <input type="range" min={0.1} max={1} step={0.05} value={val.grade_amount || 0.8}
+              onChange={e => patch({ grade_amount: Number(e.target.value) })}
+              style={{ width: "100%", accentColor: "#6366F1" }} />
+          </div>
+        )}
+        {row("Film grain", "grain", 0, 1, 0.05, pct)}
+        <div style={{ marginBottom: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+            <input id={`${idp}-fx-vignette`} type="checkbox" checked={(val.vignette || 0) > 0}
+              onChange={e => patch({ vignette: e.target.checked ? 0.35 : 0 })} style={{ width: 16, height: 16 }} />
+            <label htmlFor={`${idp}-fx-vignette`} style={{ fontSize: 13, color: "#374151", cursor: "pointer", margin: 0 }}>Vignette (sudut gelap sinematik)</label>
+          </div>
+          {(val.vignette || 0) > 0 && (
+            <div>
+              <label style={{ fontSize: 11, color: "#6B7280", display: "block", marginBottom: 2 }}>
+                Kekuatan vignette: {pct(val.vignette || 0.35)}
+              </label>
+              <input type="range" min={0.1} max={0.8} step={0.05} value={val.vignette || 0.35}
+                onChange={e => patch({ vignette: Number(e.target.value) })}
+                style={{ width: "100%", accentColor: "#6366F1" }} />
+            </div>
+          )}
+        </div>
+        {row("Letterbox (bar hitam atas-bawah)", "letterbox", 0, 0.25, 0.01, pct)}
+        {row("Bloom (cahaya lembut)", "bloom", 0, 1, 0.05, pct)}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+          <input id={`${idp}-fx-glow`} type="checkbox" checked={!!val.glow}
+            onChange={e => patch({ glow: e.target.checked })} style={{ width: 16, height: 16 }} />
+          <label htmlFor={`${idp}-fx-glow`} style={{ fontSize: 13, color: "#374151", cursor: "pointer", margin: 0 }}>Glow pada teks narasi</label>
+        </div>
+      </div>
+    );
+  };
+
+  const tabStyle = (key) => ({
+    flex: 1,
+    padding: 10,
+    background: activeTab === key ? "#EEF2FF" : "transparent",
+    color: activeTab === key ? "#4F46E5" : "#6B7280",
+    fontWeight: 700,
+    fontSize: 13,
+    textAlign: "center",
+    cursor: "pointer",
+    borderRadius: "8px 8px 0 0",
+    border: "1px solid #E5E7EB",
+    borderBottom: `3px solid ${activeTab === key ? "#6366F1" : "transparent"}`,
+    marginRight: 4,
+  });
+
+  const deleteVideo = async (name) => {
+    if (!window.confirm(`Hapus video "${name}"?`)) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/video/${encodeURIComponent(name)}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!data.ok) { alert("Gagal hapus: " + (data.error || "Unknown error")); return; }
+      setVideos(prev => prev.filter(v => v.name !== name));
+    } catch (err) {
+      alert("Terjadi kesalahan jaringan saat menghapus video.");
+    }
+  };
+  const renderAssetItem = (n, assetPath, chosen, onSelect) => {
+    const isVideo = assets.bgVideos.includes(n);
+    return (
+      <div key={n} style={{ width: 84, fontSize: 11, textAlign: "center" }}>
+        {isVideo ? (
+          <video
+            src={`${API_BASE}/api/asset/${assetPath}/${encodeURIComponent(n)}?v=${rev}`}
+            alt={n}
+            onClick={() => { onSelect(n); setModalOpen(false); }}
+            style={{
+              width: 84, height: 84, objectFit: "contain", background: "#e2e8f0",
+              borderRadius: 8, cursor: "pointer",
+              border: chosen ? "2px solid #16a34a" : "2px solid transparent",
+              boxSizing: "border-box",
+            }}
+            muted loop playsInline preload="metadata"
+            poster="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='84' height='84' viewBox='0 0 84 84'%3E%3Crect width='84' height='84' fill='%23e2e8f0'/%3E%3Cpath d='M26 26l32 22-32 22z' fill='%236b7280'/%3E%3C/svg%3E"
+          />
+        ) : (
+          <img
+            src={`${API_BASE}/api/asset/${assetPath}/${encodeURIComponent(n)}?v=${rev}`}
+            alt={n}
+            onClick={() => { onSelect(n); setModalOpen(false); }}
+            style={{
+              width: 84, height: 84, objectFit: "contain", background: "#e2e8f0",
+              borderRadius: 8, cursor: "pointer",
+              border: chosen ? "2px solid #16a34a" : "2px solid transparent",
+              boxSizing: "border-box",
+            }}
+          />
+        )}
+        <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: 2 }} title={n}>{n}</div>
+      </div>
+    );
+  };
+
+  return (
+    <div style={screenStyle}>
+      <div style={{ maxWidth: 480, margin: "0 auto" }}>
+        {/* Header */}
+        <div style={{ textAlign: "center", marginBottom: 16 }}>
+          <div style={{ fontSize: 28, marginBottom: 4 }}>🎬</div>
+          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: "#111827" }}>StoryVid AI</h1>
+          <p style={{ margin: "4px 0 0", fontSize: 14, color: "#6B7280" }}>Buat video cerita dari teks dan gambar</p>
+        </div>
+
+        {/* Tabs */}
+        <div style={{ display: "flex", gap: 2, marginBottom: 16, borderBottom: "1px solid #E5E7EB" }}>
+          <div style={tabStyle("generate")} onClick={() => setActiveTab("generate")}>Generate Video</div>
+          <div style={tabStyle("assets")} onClick={() => setActiveTab("assets")}>Aset</div>
+          <div style={tabStyle("gallery")} onClick={() => setActiveTab("gallery")}>Gallery Video</div>
+        </div>
+
+        {/* Tab: Generate Video */}
+        {activeTab === "generate" && (
+          <form onSubmit={handleGenerate}>
+            {/* Sub-tab Generate: membagi form panjang jadi beberapa bagian */}
+            <div style={{ display: "flex", gap: 6, overflowX: "auto", marginBottom: 12, paddingBottom: 4, position: "sticky", top: 0, zIndex: 5, background: "#F3F4F6" }}>
+              {GEN_SUBTABS.map(t => (
+                <button key={t.key} type="button" onClick={() => setGenSub(t.key)} style={subTabStyle(t.key)}>
+                  {t.icon} {t.label}{t.key === "cerita" && scenes.length > 0 ? ` (${scenes.length})` : ""}
+                </button>
+              ))}
+            </div>
+
+            {/* === Sub-tab: Cerita === */}
+
+            <div style={showSub("cerita")}>
+            <div style={cardStyle}>
+              <div style={sectionTitle}>Tema Cerita</div>
+              <label style={fieldLabel}>Judul / Tema (prompt untuk AI)</label>
+              <textarea
+                value={theme}
+                onChange={e => setTheme(e.target.value)}
+                placeholder="Contoh: Kisah perjuangan penjual kopi keliling di malam hari"
+                style={{ ...inputStyle, width: "100%", minHeight: 90, resize: "vertical", marginBottom: 12 }}
+              />
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <div>
+                  <label style={fieldLabel}>Ukuran Video</label>
+                  <select value={size} onChange={e => setSize(e.target.value)} style={{ ...inputStyle, width: "100%" }}>
+                    <option value="540x960">540×960 (Portrait)</option>
+                    <option value="720x1280">720×1280 (Portrait HD)</option>
+                    <option value="360x640">360×640 (Kecil)</option>
+                    <option value="1080x1920">1080×1920 (Full HD)</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={fieldLabel}>FPS</label>
+                  <input
+                    type="number"
+                    min="12"
+                    max="60"
+                    value={fps}
+                    onChange={e => setFps(e.target.value)}
+                    style={{ ...inputStyle, width: "100%" }}
+                  />
+                </div>
+              </div>
+              <div style={cardStyle}>
+                <div style={sectionTitle}>Teks Intro (Opening)</div>
+                <label style={fieldLabel}>Teks yang dianimasikan "menulis" sebelum cerita dimulai</label>
+                <input
+                  type="text"
+                  value={introText}
+                  onChange={e => setIntroText(e.target.value)}
+                  placeholder="Contoh: Kisah Perjuangan Penjual Kopi Keliling"
+                  style={{ ...inputStyle, width: "100%", marginBottom: 12 }}
+                />
+                <div style={{ fontSize: 11, color: "#64748b" }}>
+                  Kosongkan jika tidak ingin ada animasi intro. Teks ini akan ditampilkan sebagai kartu judul sebelum scene cerita dimulai.
+                </div>
+                <label style={fieldLabel}>Font untuk teks intro (opening)</label>
+                <select value={introFont} onChange={e => setIntroFont(e.target.value)} style={{ ...inputStyle, width: "100%" }}>
+                  <option value="">(default / ikut sistem)</option>
+                  {fontList.map(f => (
+                    <option key={f.id} value={f.id}>{f.label}</option>
+                  ))}
+                </select>
+                <div style={{ marginTop: 4, fontSize: 11, color: "#6B7280" }}>
+                  Font ini diterapkan pada teks judul opening (typewriter).
+                </div>
+              </div>
+
+              <div style={cardStyle}>
+                <div style={sectionTitle}>Nama Karakter Utama</div>
+                <label style={fieldLabel}>Dipakai AI sebagai tokoh utama yang konsisten di semua scene (opsional)</label>
+                <input
+                  type="text"
+                  value={characterName}
+                  onChange={e => setCharacterName(e.target.value)}
+                  placeholder="Contoh: Budi"
+                  style={{ ...inputStyle, width: "100%" }}
+                />
+              </div>
+
+              <div style={cardStyle}>
+                <div style={sectionTitle}>Media Judul Opening</div>
+                <label style={fieldLabel}>Gambar / Background / Video untuk kartu judul opening</label>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}>
+                  <span style={{ fontSize: 12, color: "#6B7280" }}>{selectedTitleMedia || "(belum dipilih)"}</span>
+                  <button type="button" onClick={() => { setModalKind("title_media"); setModalOpen(true); }} style={smallBtn("#6366F1")}>Pilih dari Gallery</button>
+                </div>
+                <div style={{ marginTop: 8 }}>
+                  <label style={{ fontSize: 11, color: "#6B7280", display: "block", marginBottom: 4 }}>
+                    FPS Media Judul: {titleBgFps}
+                  </label>
+                  <input type="range" min={1} max={30} step={1}
+                    value={titleBgFps}
+                    onChange={e => setTitleBgFps(Number(e.target.value))}
+                    style={{ width: "100%", accentColor: "#6366F1" }} />
+                </div>
+                <div style={{ marginTop: 8 }}>
+                  <label style={{ fontSize: 11, color: "#6B7280", display: "block", marginBottom: 4 }}>
+                    Durasi media judul (pre-roll): {Number(titleDuration).toFixed(1)} dtk
+                  </label>
+                  <input type="range" min={1} max={30} step={0.5}
+                    value={titleDuration}
+                    onChange={e => setTitleDuration(Number(e.target.value))}
+                    style={{ width: "100%", accentColor: "#6366F1" }} />
+                </div>
+              </div>
+
+              <div style={{ marginTop: 10, display: "none" }}>
+                <label style={fieldLabel}>Nama File Output</label>
+                <input
+                  type="text"
+                  value={outName}
+                  onChange={e => setOutName(e.target.value)}
+                  placeholder="story_output.mp4"
+                  style={{ ...inputStyle, width: "100%" }}
+                />
+              </div>
+            </div>
+
+            <div style={cardStyle}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                <div style={sectionTitle}>Impor JSON Cerita</div>
+              </div>
+              <div style={{ fontSize: 11, color: "#6B7280", marginBottom: 8 }}>
+                Unggah file JSON cerita (tema, judul, intro, scenes). Data akan diisi ke form dan bisa diedit sebelum generate.
+              </div>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: storyJsonUploading ? "#C7D2FE" : "#6366F1", color: "#fff", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: storyJsonUploading ? "not-allowed" : "pointer", whiteSpace: "nowrap" }}>
+                Pilih file JSON
+                <input type="file" accept=".json" onChange={handleUploadStoryJson} disabled={storyJsonUploading} style={{ display: "none" }} />
+              </label>
+              {storyJson && (
+                <div style={{ marginTop: 10, padding: 10, background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: 8, fontSize: 12, color: "#166534" }}>
+                  <div style={{ fontWeight: 700, marginBottom: 4 }}>✓ JSON dimuat</div>
+                  <div style={{ marginBottom: 2 }}><b>Tema:</b> {storyJson.theme || "(kosong)"}</div>
+                  <div style={{ marginBottom: 2 }}><b>Judul:</b> {storyJson.title || "(kosong)"}</div>
+                  <div style={{ marginBottom: 2 }}><b>Intro:</b> {storyJson.intro_text || "(kosong)"}</div>
+                  <div><b>Scene:</b> {storyJson.scenes.length}</div>
+                  <button type="button" onClick={() => setStoryJsonOpen(false)} style={{ marginTop: 6, background: "#6366F1", color: "#fff", border: "none", borderRadius: 6, padding: "4px 10px", fontSize: 11, cursor: "pointer" }}>Tutup impor</button>
+                </div>
+              )}
+            </div>
+            </div>
+
+            {/* === Sub-tab: Scene === */}
+
+            <div style={showSub("scene")}>
+            <div style={cardStyle}>
+              <div style={sectionTitle}>Scene Manual (Opsional)</div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 10, marginBottom: 12 }}>
+                  <div style={{ border: "1px solid #E5E7EB", borderRadius: 12, padding: 10 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6 }}>Background</div>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <select value={sceneForm.bg} onChange={e => setSceneForm({ ...sceneForm, bg: e.target.value })} style={{ ...inputStyle, flex: 1 }}>
+                        <option value="">(otomatis)</option>
+                        {assets.backgrounds.map(n => <option key={n} value={n}>{n}{assets.bgAnim.includes(n) ? " (ANIM)" : ""}</option>)}
+                      </select>
+                      <button type="button" onClick={() => { setModalKind("bg"); setModalOpen(true); }} style={smallBtn("#6366F1")}>Pilih</button>
+                    </div>
+                    {sceneForm.bg && (
+                      <img src={`${API_BASE}/api/asset/bg/${encodeURIComponent(sceneForm.bg)}?v=${rev}`}
+                        alt={sceneForm.bg} style={{ width: "100%", maxHeight: 70, objectFit: "contain", borderRadius: 8, marginTop: 6 }} />
+                    )}
+                    <div style={{ marginTop: 8 }}>
+                      <label style={{ fontSize: 11, color: "#6B7280", display: "block", marginBottom: 4 }}>
+                        FPS Animasi Background: {sceneForm.bg_fps || 8}
+                      </label>
+                      <input type="range" min={1} max={30} step={1}
+                        value={sceneForm.bg_fps || 8}
+                        onChange={e => setSceneForm({ ...sceneForm, bg_fps: Number(e.target.value) })}
+                        style={{ width: "100%", accentColor: "#6366F1" }} />
+                    </div>
+                    <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 8, fontSize: 12, color: "#374151", cursor: "pointer" }}>
+                      <input type="checkbox" checked={!!sceneForm.bg_lipsync}
+                        onChange={e => setSceneForm({ ...sceneForm, bg_lipsync: e.target.checked })}
+                        style={{ marginTop: 2, accentColor: "#6366F1" }} />
+                      <span>Lipsync background (animasi frame mengikuti suara)</span>
+                    </label>
+                  </div>
+                  <div style={{ border: "1px solid #E5E7EB", borderRadius: 12, padding: 10 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6 }}>Karakter</div>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <select value={sceneForm.char} onChange={e => setSceneForm({ ...sceneForm, char: e.target.value })} style={{ ...inputStyle, flex: 1 }}>
+                        <option value="">(tanpa karakter)</option>
+                        {assets.characters.map(n => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                      <button type="button" onClick={() => { setModalKind("char"); setModalOpen(true); }} style={smallBtn("#6366F1")}>Pilih</button>
+                    </div>
+                    {sceneForm.char && (
+                      <img src={`${API_BASE}/api/asset/char/${encodeURIComponent(sceneForm.char)}?v=${rev}`}
+                        alt={sceneForm.char} style={{ width: "100%", maxHeight: 70, objectFit: "contain", borderRadius: 8, marginTop: 6 }} />
+                    )}
+                    {sceneForm.char && (
+                      <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 8, fontSize: 12, color: "#374151", cursor: "pointer" }}>
+                        <input type="checkbox" checked={!!sceneForm.lipsync}
+                          onChange={e => setSceneForm({ ...sceneForm, lipsync: e.target.checked })}
+                          style={{ marginTop: 2, accentColor: "#6366F1" }} />
+                        <span>
+                          <b>Lipsync karakter</b>
+                          <span style={{ display: "block", fontSize: 11, color: "#6B7280" }}>
+                            {assets.charAnim.includes(sceneForm.char)
+                              ? "Frame mengikuti suara. Urutkan frame dari mulut tertutup (body_0) sampai paling terbuka."
+                              : "Karakter ini hanya satu frame, jadi tidak ada yang berubah. Upload sebagai Animasi (multi-frame) dulu."}
+                          </span>
+                        </span>
+                      </label>
+                    )}
+                  </div>
+                  <div style={{ border: "1px solid #E5E7EB", borderRadius: 12, padding: 10 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6 }}>Judul Scene (tampilan saja, tidak diucapkan)</div>
+                    <input value={sceneForm.title || ""} onChange={e => setSceneForm({ ...sceneForm, title: e.target.value })} style={{ ...inputStyle, width: "100%" }} />
+                  </div>
+                  <div style={{ border: "1px solid #E5E7EB", borderRadius: 12, padding: 10 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6 }}>Efek Judul Scene</div>
+                    <select value={sceneForm.title_effect || ""} onChange={e => setSceneForm({ ...sceneForm, title_effect: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
+                      <option value="">(default: ikut pengaturan global)</option>
+                      {titleEffects.map(ef => <option key={ef} value={ef}>{TITLE_EFFECT_LABEL[ef] || ef}</option>)}
+                    </select>
+                  </div>
+                  <div style={{ border: "1px solid #E5E7EB", borderRadius: 12, padding: 10 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6 }}>Gaya Font Judul Scene</div>
+                    <select value={sceneForm.title_style || ""} onChange={e => setSceneForm({ ...sceneForm, title_style: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
+                      <option value="">(default global)</option>
+                      {fontStyles.map(st => (
+                        <option key={st.id} value={st.id}>{st.label}</option>
+                      ))}
+                    </select>
+                    <div style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}>
+                      Kosongkan untuk pakai gaya font global (tab Tampilan). Pilih untuk override scene ini.
+                    </div>
+                  </div>
+                  <div style={{ border: "1px solid #E5E7EB", borderRadius: 12, padding: 10 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6 }}>Background Judul Scene</div>
+                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                      <select value={sceneForm.title_bg || ""} onChange={e => setSceneForm({ ...sceneForm, title_bg: e.target.value })} style={{ ...inputStyle, flex: 1 }}>
+                        <option value="">(tanpa background judul)</option>
+                        {assets.backgrounds.map(n => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                      <button type="button" onClick={() => { setModalKind("scene_title_bg"); setModalOpen(true); }} style={smallBtn("#6366F1")}>Pilih</button>
+                    </div>
+                    <div style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}>
+                      Pilih background yang akan ditampilkan di belakang teks judul scene.
+                    </div>
+                    <div style={{ marginTop: 8 }}>
+                      <label style={{ fontSize: 11, color: "#6B7280", display: "block", marginBottom: 4 }}>
+                        FPS Animasi Background Judul: {sceneForm.title_bg_fps || 8}
+                      </label>
+                      <input type="range" min={1} max={30} step={1}
+                        value={sceneForm.title_bg_fps || 8}
+                        onChange={e => setSceneForm({ ...sceneForm, title_bg_fps: Number(e.target.value) })}
+                        style={{ width: "100%", accentColor: "#6366F1" }} />
+                    </div>
+                  </div>
+                  <div style={{ border: "1px solid #E5E7EB", borderRadius: 12, padding: 10 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6 }}>Teks Scene</div>
+                    <textarea value={sceneForm.text} onChange={e => setSceneForm({ ...sceneForm, text: e.target.value })} placeholder="Tulis narasi atau dialog scene ini…" style={{ ...inputStyle, width: "100%", minHeight: 80 }}>
+                    </textarea>
+                  </div>
+
+                  <div style={{ border: "1px solid #E5E7EB", borderRadius: 12, padding: 10 }}>
+                    <label style={fieldLabel}>Pilih font untuk teks narasi</label>
+                    <select value={narasiFont} onChange={e => setNarasiFont(e.target.value)} style={{ ...inputStyle, width: "100%" }}>
+                      <option value="">(default / ikut sistem)</option>
+                      {fontList.map(f => (
+                        <option key={f.id} value={f.id}>{f.label}</option>
+                      ))}
+                    </select>
+                    <div style={{ marginTop: 6, fontSize: 11, color: "#6B7280" }}>
+                      Font ini diterapkan pada teks narasi di seluruh scene.
+                    </div>
+                  </div>
+
+                  <div style={{ border: "1px solid #E5E7EB", borderRadius: 12, padding: 10 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6 }}>BGM Scene (opsional)</div>
+                    <select value={sceneForm.bgm || ""} onChange={e => setSceneForm({ ...sceneForm, bgm: e.target.value })} style={{ ...inputStyle, width: "100%" }}>
+                      <option value="">(ikut BGM global)</option>
+                      {bgmList.map(n => (
+                        <option key={n} value={n}>{n}</option>
+                      ))}
+                    </select>
+                    <div style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}>
+                      Kosongkan untuk memakai BGM global. Pilih untuk override khusus scene ini.
+                    </div>
+                  </div>
+                  <div style={{ border: "1px solid #E5E7EB", borderRadius: 12, padding: 10 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6 }}>Transisi Masuk Scene Ini</div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                      <select
+                        value={sceneForm.transition_in || ""}
+                        onChange={e => setSceneForm({ ...sceneForm, transition_in: e.target.value })}
+                        style={{ ...inputStyle }}
+                      >
+                        <option value="">(default global)</option>
+                        <option value="fade">Fade</option>
+                        <option value="slide">Slide</option>
+                        <option value="zoom">Zoom</option>
+                        <option value="wipe">Wipe</option>
+                        <option value="none">None</option>
+                      </select>
+                      <select
+                        value={sceneForm.transition_dir || ""}
+                        onChange={e => setSceneForm({ ...sceneForm, transition_dir: e.target.value })}
+                        style={{ ...inputStyle }}
+                      >
+                        <option value="">Arah: default</option>
+                        <option value="left">Kiri</option>
+                        <option value="right">Kanan</option>
+                        <option value="up">Atas</option>
+                        <option value="down">Bawah</option>
+                      </select>
+                    </div>
+                    <div style={{ marginTop: 8 }}>
+                      <label style={{ fontSize: 11, color: "#6B7280", display: "block", marginBottom: 4 }}>
+                        Durasi (0 = global): {Number(sceneForm.transition_duration) || 0}s
+                      </label>
+                      <input type="range" min={0} max={2} step={0.1}
+                        value={Number(sceneForm.transition_duration) || 0}
+                        onChange={e => setSceneForm({ ...sceneForm, transition_duration: Number(e.target.value) })}
+                        style={{ width: "100%", accentColor: "#6366F1" }} />
+                    </div>
+                  </div>
+                  <div style={{ border: "1px solid #E5E7EB", borderRadius: 12, padding: 10 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6 }}>Emosi / Animasi / Gerak</div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+                      <select value={sceneForm.emotion} onChange={e => setSceneForm({ ...sceneForm, emotion: e.target.value })} style={{ ...inputStyle }}>
+                        <option value="netral">Netral</option>
+                        <option value="senang">Senang</option>
+                        <option value="sedih">Sedih</option>
+                        <option value="marah">Marah</option>
+                        <option value="kaget">Kaget</option>
+                      </select>
+                      <select value={sceneForm.anim} onChange={e => setSceneForm({ ...sceneForm, anim: e.target.value })} style={{ ...inputStyle }}>
+                        <option value="karaoke">Karaoke</option>
+                        <option value="popin">Pop In</option>
+                        <option value="typewriter">Typewriter</option>
+                      </select>
+                      <select value={sceneForm.move} onChange={e => setSceneForm({ ...sceneForm, move: e.target.value })} style={{ ...inputStyle }}>
+                        <option value="idle">Idle</option>
+                        <option value="walk_left">Kiri</option>
+                        <option value="walk_right">Kanan</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div style={{ border: "1px solid #E5E7EB", borderRadius: 12, padding: 10 }}>
+                    <details style={{ marginTop: 10 }}>
+                      <summary style={{ fontSize: 12, fontWeight: 600, color: "#4F46E5", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <span>🎞️ Cinematic Scene Ini</span>
+                        <span style={{ display: "flex", gap: 6 }} onClick={e => e.stopPropagation()}>
+                          <button type="button" onClick={() => setSceneForm(prev => ({ ...prev, effects: { ...(prev.effects || {}), ...CINE_PRESET } }))} style={{ fontSize: 10, padding: "2px 6px", background: "#4F46E5", color: "#fff", border: "none", borderRadius: 4, cursor: "pointer" }}>Preset</button>
+                          <button type="button" onClick={() => setSceneForm(prev => ({ ...prev, effects: { ...(prev.effects || {}), ...CINE_DEFAULT } }))} style={{ fontSize: 10, padding: "2px 6px", background: "#E5E7EB", border: "none", borderRadius: 4, cursor: "pointer" }}>Reset</button>
+                        </span>
+                      </summary>
+                      <div style={{ marginTop: 8 }}>
+                        {renderCineControls(sceneForm.effects || {}, patch => setSceneForm(prev => ({ ...prev, effects: { ...(prev.effects || {}), ...patch } })), true)}
+                      </div>
+                    </details>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+                    <button type="button" onClick={saveScene} style={{ ...primaryBtn, flex: 1 }}>
+                      {editingSceneIdx !== null ? "Simpan" : "Tambah Scene"}
+                    </button>
+                    {editingSceneIdx !== null && (
+                      <button type="button" onClick={() => { setEditingSceneIdx(null); setSceneForm(EMPTY_SCENE); }} style={{ ...secondaryBtn }}>
+                        Batal
+                      </button>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: "#1F2937", marginBottom: 8 }}>Daftar Scene</div>
+                  <div style={{ maxHeight: 200, overflowY: "auto", border: "1px solid #E5E7EB", borderRadius: 12, padding: 8 }}>
+                    {scenes.length === 0 && (
+                      <div style={{ padding: 12, color: "#9CA3AF", fontSize: 13, textAlign: "center" }}>Belum ada scene</div>
+                    )}
+                    {scenes.map((s, i) => (
+                      <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 6px", borderBottom: "1px solid #F3F4F6", fontSize: 12, gap: 6 }}>
+                        <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: "#1F2937" }}>
+                          <strong style={{ color: "#374151" }}>Scene {i + 1}</strong>{" | "}
+                          <span style={{ color: "#6B7280" }}>BG: {s.bg || "-"}</span>{" | "}
+                          <span style={{ color: "#6B7280" }}>Trans: {s.transition_in || "global"}</span>{" | "}
+                          <span style={{ color: "#6B7280" }}>BGM: {s.bgm || "-"}</span>
+                          <span style={{ color: "#6B7280" }}>Char: {s.char || "-"}</span>{" | "}
+                          <span style={{ color: "#6B7280" }}>{s.emotion}/{s.anim}/{s.move}</span>{" | "}
+                          {s.title ? <span title={s.title} style={{ color: "#1D4ED8", fontWeight: 600, fontSize: 11 }}>{"Judul: " + s.title.substring(0, 22) + (s.title.length > 22 ? "…" : "")}</span> : null}
+                          <span title={s.text} style={{ color: "#374151", fontSize: 11 }}>{s.text.substring(0, 28) + (s.text.length > 28 ? "…" : "")}</span>
+                        </div>
+                        <div style={{ display: "flex", gap: 4 }}>
+                          <button type="button" onClick={() => { setEditingSceneIdx(i); setSceneForm({ ...EMPTY_SCENE, ...s }); }}
+                            style={{ ...dangerBtn, background: "#FEE2E2", color: "#DC2626" }}>Edit</button>
+                          <button type="button" onClick={() => {
+                            if (window.confirm(`Hapus Scene ${i + 1}?`)) {
+                              const next = scenes.filter((_, idx) => idx !== i);
+                              setScenes(next);
+                              if (editingSceneIdx === i) { setEditingSceneIdx(null); setSceneForm(EMPTY_SCENE); }
+                            }
+                          }} style={{ ...dangerBtn, background: "#FEE2E2", color: "#DC2626" }}>Hapus</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+              </div>
+            </div>
+            </div>
+
+            {/* === Sub-tab: Audio === */}
+
+            <div style={showSub("audio")}>
+            <div style={cardStyle}>
+              <div style={sectionTitle}>Background Music (BGM)</div>
+              <label style={fieldLabel}>Pilih BGM untuk seluruh video (opsional)</label>
+              <select value={bgm} onChange={e => setBgm(e.target.value)} style={{ ...inputStyle, width: "100%" }}>
+                <option value="">(tanpa BGM)</option>
+                {bgmList.map(n => <option key={n} value={n}>{n}</option>)}
+              </select>
+              {bgm && (
+                <>
+                  <div style={{ marginTop: 10 }}>
+                    <label style={{ fontSize: 12, fontWeight: 600, color: "#374151", display: "block", marginBottom: 4 }}>
+                      Volume BGM: <span style={{ color: "#6366F1" }}>{Math.round(bgmVolume * 100)}%</span>
+                    </label>
+                    <input type="range" min={0} max={1} step={0.05} value={bgmVolume}
+                      onChange={e => setBgmVolume(Number(e.target.value))}
+                      style={{ width: "100%", accentColor: "#6366F1" }} />
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+                    <input id="bgm-ducking" type="checkbox" checked={bgmDucking}
+                      onChange={e => setBgmDucking(e.target.checked)}
+                      style={{ width: 16, height: 16 }} />
+                    <label htmlFor="bgm-ducking" style={{ fontSize: 12, color: "#374151", cursor: "pointer" }}>
+                      Ducking (BGM turun saat narasi berbunyi)
+                    </label>
+                  </div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 10 }}>
+                    <div>
+                      <label style={{ fontSize: 11, color: "#6B7280", display: "block", marginBottom: 2 }}>Fade-in: {Number(bgmFadeIn).toFixed(1)} dtk</label>
+                      <input type="range" min={0} max={10} step={0.5} value={bgmFadeIn}
+                        onChange={e => setBgmFadeIn(Number(e.target.value))}
+                        style={{ width: "100%", accentColor: "#6366F1" }} />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: 11, color: "#6B7280", display: "block", marginBottom: 2 }}>Fade-out: {Number(bgmFadeOut).toFixed(1)} dtk</label>
+                      <input type="range" min={0} max={10} step={0.5} value={bgmFadeOut}
+                        onChange={e => setBgmFadeOut(Number(e.target.value))}
+                        style={{ width: "100%", accentColor: "#6366F1" }} />
+                    </div>
+                  </div>
+                </>
+              )}
+              <div style={{ fontSize: 11, color: "#64748b", marginTop: 6 }}>
+                BGM di-loop sampai akhir video, dengan fade-in/out sesuai pengaturan di atas.
+              </div>
+            </div>
+
+            <div style={cardStyle}>
+              <div style={sectionTitle}>Pengaturan Suara (TTS)</div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 6 }}>
+                <div>
+                  <label style={fieldLabel}>Engine TTS</label>
+                  <select
+                    value={ttsEngine}
+                    onChange={e => {
+                      const eng = e.target.value;
+                      setTtsEngine(eng);
+                      const voices = (ttsVoices[eng] || []);
+                      setTtsVoice(voices[0]?.id || "");
+                    }}
+                    style={{ ...inputStyle, width: "100%" }}
+                  >
+                    {Object.keys(ttsVoices).map(eng => (
+                      <option key={eng} value={eng}>{eng.toUpperCase()}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={fieldLabel}>Suara</label>
+                  <select
+                    value={ttsVoice}
+                    onChange={e => setTtsVoice(e.target.value)}
+                    style={{ ...inputStyle, width: "100%" }}
+                  >
+                    {(ttsVoices[ttsEngine] || []).map(v => (
+                      <option key={v.id} value={v.id}>{v.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ gridColumn: "span 2", display: "flex", gap: 8, marginTop: 6 }}>
+                  <button
+                    onClick={testTtsVoice}
+                    disabled={ttsTestPlaying}
+                    style={{
+                      flex: 1,
+                      padding: 8,
+                      background: ttsTestPlaying ? "#999" : "#4f46e5",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: 6,
+                      cursor: ttsTestPlaying ? "not-allowed" : "pointer",
+                    }}
+                  >
+                    {ttsTestPlaying ? "Memutar..." : "Coba Suara"}
+                  </button>
+                </div>
+              </div>
+            </div>
+            </div>
+
+
+            {/* === Sub-tab: Tampilan === */}
+            <div style={showSub("tampilan")}>
+
+            <div style={cardStyle}>
+              <div style={sectionTitle}>Highlight Narasi</div>
+              <label style={fieldLabel}>Gaya highlight untuk kata kunci narasi</label>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }}>
+                <button type="button" onClick={() => setHighlightModalOpen(true)} style={{ ...smallBtn("#6366F1"), flex: 1 }}>
+                  {highlightStyle ? `✓ ${highlightStyle}` : "Pilih Highlight"}
+                </button>
+                <button type="button" onClick={() => setHighlightStyle("")} style={{ ...smallBtn("#6B7280"), padding: "0 10px" }}>
+                  Kosongkan
+                </button>
+              </div>
+              {highlightStyle && (
+                <div style={{ marginTop: 6, fontSize: 11, color: "#6366F1" }}>
+                  ✓ Highlight "{highlightStyle}" aktif untuk narasi.
+                </div>
+              )}
+            </div>
+
+            <div style={cardStyle}>
+              <div style={sectionTitle}>Transisi Antar Scene (default)</div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 6 }}>
+                <div>
+                  <label style={fieldLabel}>Transisi scene</label>
+                  <select value={sceneTransition} onChange={e => setSceneTransition(e.target.value)} style={{ ...inputStyle, width: "100%" }}>
+                    <option value="fade">Fade</option>
+                    <option value="slide">Slide</option>
+                    <option value="zoom">Zoom</option>
+                    <option value="wipe">Wipe</option>
+                    <option value="none">Tanpa transisi</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={fieldLabel}>Transisi dari intro</label>
+                  <select value={introTransition} onChange={e => setIntroTransition(e.target.value)} style={{ ...inputStyle, width: "100%" }}>
+                    <option value="fade">Fade</option>
+                    <option value="slide">Slide</option>
+                    <option value="zoom">Zoom</option>
+                    <option value="wipe">Wipe</option>
+                    <option value="none">Tanpa transisi</option>
+                  </select>
+                </div>
+              </div>
+              {(sceneTransition === "slide" || sceneTransition === "wipe") && (
+                <div style={{ marginTop: 8 }}>
+                  <label style={fieldLabel}>Arah</label>
+                  <select value={transitionDir} onChange={e => setTransitionDir(e.target.value)} style={{ ...inputStyle, width: "100%" }}>
+                    <option value="left">Kiri</option>
+                    <option value="right">Kanan</option>
+                    <option value="up">Atas</option>
+                    <option value="down">Bawah</option>
+                  </select>
+                </div>
+              )}
+              <div style={{ marginTop: 8 }}>
+                <label style={{ fontSize: 11, color: "#6B7280", display: "block", marginBottom: 2 }}>Durasi transisi: {Number(transitionDuration).toFixed(1)} dtk</label>
+                <input type="range" min={0.1} max={3} step={0.1} value={transitionDuration}
+                  onChange={e => setTransitionDuration(Number(e.target.value))}
+                  style={{ width: "100%", accentColor: "#6366F1" }} />
+              </div>
+              <div style={{ marginTop: 6, fontSize: 11, color: "#6B7280" }}>
+                Bisa ditimpa per scene lewat form scene.
+              </div>
+            </div>
+
+            <div style={cardStyle}>
+              <div style={sectionTitle}>Judul Scene (default semua scene)</div>
+              <label style={fieldLabel}>Efek animasi kartu judul</label>
+              <select value={fxTitleEffect} onChange={e => setFxTitleEffect(e.target.value)} style={{ ...inputStyle, width: "100%", marginBottom: 8 }}>
+                <option value="">(default: slide_up)</option>
+                {titleEffects.map(ef => <option key={ef} value={ef}>{TITLE_EFFECT_LABEL[ef] || ef}</option>)}
+              </select>
+              <label style={fieldLabel}>Gaya font kartu judul</label>
+              <select value={fxTitleStyle} onChange={e => setFxTitleStyle(e.target.value)} style={{ ...inputStyle, width: "100%" }}>
+                <option value="">(default)</option>
+                {fontStyles.map(st => <option key={st.id} value={st.id}>{st.label}</option>)}
+              </select>
+              <div style={{ marginTop: 6, fontSize: 11, color: "#6B7280" }}>
+                Berlaku untuk scene yang punya judul dan belum mengatur efek/gayanya sendiri.
+              </div>
+            </div>
+
+            <div style={cardStyle}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <div style={sectionTitle}>🎞️ Cinematic Global</div>
+                <span style={{ display: "flex", gap: 6 }}>
+                  <button type="button" onClick={() => setFxGlobal(prev => ({ ...prev, ...CINE_PRESET }))} style={{ fontSize: 11, padding: "3px 8px", background: "#4F46E5", color: "#fff", border: "none", borderRadius: 4, cursor: "pointer" }}>Preset</button>
+                  <button type="button" onClick={() => setFxGlobal({ ...CINE_DEFAULT })} style={{ fontSize: 11, padding: "3px 8px", background: "#E5E7EB", border: "none", borderRadius: 4, cursor: "pointer" }}>Reset</button>
+                </span>
+              </div>
+              {renderCineControls(fxGlobal, patch => setFxGlobal(prev => ({ ...prev, ...patch })), false, "global")}
+              <div style={{ marginTop: 6, fontSize: 11, color: "#6B7280" }}>
+                Jadi default semua scene. Pengaturan Cinematic di form scene menimpa nilai ini.
+              </div>
+            </div>
+
+            <div style={cardStyle}>
+              <div style={sectionTitle}>Kutipan (Quote)</div>
+              <label style={fieldLabel}>Gaya tampilan untuk teks kutipan</label>
+              <select value={quoteStyle} onChange={e => setQuoteStyle(e.target.value)} style={{ ...inputStyle, width: "100%" }}>
+                <option value="">(default)</option>
+                <option value="left-border">Border Kiri</option>
+                <option value="bg-shade">Latar Bayang</option>
+                <option value="italic-quote">Miring + Tanda Kutip</option>
+              </select>
+              <div style={{ marginTop: 6, fontSize: 11, color: "#6B7280" }}>
+                Digunakan saat ada teks yang ditandai sebagai kutipan dalam narasi.
+              </div>
+            </div>
+
+            <div style={cardStyle}>
+              <div style={sectionTitle}>Penegasan Kata (Emphasis)</div>
+              <label style={fieldLabel}>Gaya penegasan untuk kata penting</label>
+              <select value={emphasisStyle} onChange={e => setEmphasisStyle(e.target.value)} style={{ ...inputStyle, width: "100%" }}>
+                <option value="">(default)</option>
+                <option value="bold">Bold</option>
+                <option value="underline">Garis Bawah</option>
+                <option value="bg-highlight">Latar Tersorot</option>
+              </select>
+              <div style={{ marginTop: 6, fontSize: 11, color: "#6B7280" }}>
+                Digunakan untuk menegaskan kata kunci dalam kalimat narasi.
+              </div>
+            </div>
+
+            <div style={cardStyle}>
+              <div style={sectionTitle}>Font Style Typewriter</div>
+              <label style={fieldLabel}>Gaya font untuk animasi judul intro</label>
+              {loadingStyles ? (
+                <div style={{ fontSize: 12, color: "#6B7280" }}>Memuat pilihan style…</div>
+              ) : fontStyles.length === 0 ? (
+                <div style={{ fontSize: 12, color: "#DC2626" }}>
+                  Belum ada style font. Pastikan backend /api/font-styles aktif.
+                </div>
+              ) : (() => {
+                const cur = fontStyles.find(st => st.id === introStyle) || fontStyles[0];
+                const g = cur?.preview?.gradient;
+                const f = cur?.preview?.fill || [255, 255, 255];
+                const swatchBg = g
+                  ? `linear-gradient(135deg, rgb(${g[0].join(",")}) 0%, rgb(${g[1].join(",")}) 100%)`
+                  : `rgb(${f.join(",")})`;
+                return (
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>
+                    <span style={{
+                      width: 34, height: 34, borderRadius: 8, flexShrink: 0,
+                      background: swatchBg,
+                      border: "1px solid rgba(0,0,0,0.15)",
+                      boxShadow: "inset 0 -2px 4px rgba(0,0,0,0.15)",
+                    }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: "#1F2937", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {cur?.label || "-"}
+                      </div>
+                      <div style={{ fontSize: 11, color: "#6B7280", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={cur?.description}>
+                        {cur?.description || ""}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStyleModalOpen(true)}
+                      style={smallBtn("#6366F1")}
+                    >
+                      Pilih
+                    </button>
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div style={cardStyle}>
+              <div style={sectionTitle}>Efek Intro (Brush & Suara Ketik)</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12, padding: 10, border: "1px solid #E5E7EB", borderRadius: 10, background: "#F9FAFB" }}>
+                <input
+                  id="intro-brush-toggle"
+                  type="checkbox"
+                  checked={introBrush !== null ? !!introBrush : (() => {
+                    const cur = fontStyles.find(st => st.id === introStyle);
+                    return !!(cur && cur.brush);
+                  })()}
+                  onChange={e => setIntroBrush(e.target.checked)}
+                  style={{ width: 18, height: 18, accentColor: "#6366F1", cursor: "pointer" }}
+                />
+                <label htmlFor="intro-brush-toggle" style={{ flex: 1, fontSize: 12, fontWeight: 600, color: "#374151", cursor: "pointer", margin: 0 }}>
+                  Efek Brush Stroke di belakang teks
+                  <div style={{ fontSize: 11, fontWeight: 400, color: "#6B7280", marginTop: 2 }}>
+                    Coretan kuas gelap di belakang teks judul. Default: ikut style terpilih.
+                  </div>
+                </label>
+                {introBrush !== null && (
+                  <button
+                    type="button"
+                    onClick={() => setIntroBrush(null)}
+                    title="Kembalikan ke default style"
+                    style={{ background: "transparent", border: "none", color: "#6366F1", fontSize: 11, fontWeight: 700, cursor: "pointer", padding: 4 }}
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, padding: 10, border: "1px solid #E5E7EB", borderRadius: 10, background: "#F9FAFB" }}>
+                <input
+                  id="typing-sound-toggle"
+                  type="checkbox"
+                  checked={typingSound}
+                  onChange={e => setTypingSound(e.target.checked)}
+                  style={{ width: 18, height: 18, accentColor: "#6366F1", cursor: "pointer" }}
+                />
+                <label htmlFor="typing-sound-toggle" style={{ flex: 1, fontSize: 12, fontWeight: 600, color: "#374151", cursor: "pointer", margin: 0 }}>
+                  Suara Mesin Ketik
+                  <div style={{ fontSize: 11, fontWeight: 400, color: "#6B7280", marginTop: 2 }}>
+                    Efek klik setiap karakter saat typewriter berjalan.
+                  </div>
+                </label>
+              </div>
+              {typingSound && (
+                <div style={{ marginTop: 8, paddingLeft: 4 }}>
+                  <label style={{ fontSize: 11, color: "#6B7280", display: "block", marginBottom: 4 }}>
+                    Volume klik: {Math.round(typingSoundVolume * 100)}%
+                  </label>
+                  <input type="range" min={0} max={1} step={0.05} value={typingSoundVolume}
+                    onChange={e => setTypingSoundVolume(Number(e.target.value))}
+                    style={{ width: "100%", accentColor: "#6366F1" }} />
+                </div>
+              )}
+            </div>
+            </div>
+
+            {/* Tombol Generate */}
+            <button type="submit" disabled={loading} style={{ ...primaryBtn, marginTop: 4 }}>
+              {loading ? "Sedang Merender…" : "🚀 Generate Video"}
+            </button>
+          </form>
+        )}
+
+        {/* Tab: Aset (dikelompokkan per jenis) */}
+        {activeTab === "assets" && (() => {
+          const onPrev = (kind, n, isVideo) => { setPreviewSrc(`${API_BASE}/api/asset/${kind}/${encodeURIComponent(n)}?v=${rev}`); setPreviewName(n); setPreviewOpen(true); setPreviewIsVideo(!!isVideo); };
+          // assets.backgrounds dari server ikut memuat nama video; di tab ini gambar & video dipisah
+          const bgImages = assets.backgrounds.filter(n => !assets.bgVideos.includes(n));
+          const bgCount = bgImages.length + assets.bgVideos.length;
+          const groups = [
+            { key: "all", label: "Semua" },
+            { key: "bg", label: `Background (${bgCount})` },
+            { key: "char", label: `Karakter (${assets.characters.length})` },
+            { key: "title", label: `Judul (${assets.titles.length})` },
+            { key: "bgm", label: `BGM (${bgmList.length})` },
+          ];
+          const show = (k) => assetFilter === "all" || assetFilter === k;
+          const isOpen = (k) => !secClosed[k];
+          return (
+          <>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <div style={sectionTitle}>Aset</div>
+            {(uploading || uploadingBgm) && <span style={{ fontSize: 12, color: "#6366F1", fontWeight: 600 }}>Mengupload…</span>}
+          </div>
+          <p style={{ fontSize: 12, color: "#6B7280", margin: "0 0 10px 0" }}>
+            Beri nama yang menggambarkan isi gambar saat upload. Garis hijau = dipakai saat render.
+          </p>
+
+          {/* Filter jenis aset */}
+          <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 8, marginBottom: 8 }}>
+            {groups.map(g => (
+              <div key={g.key} onClick={() => setAssetFilter(g.key)} style={{
+                flex: "0 0 auto", padding: "6px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, cursor: "pointer",
+                background: assetFilter === g.key ? "#6366F1" : "#FFFFFF",
+                color: assetFilter === g.key ? "#FFFFFF" : "#4B5563",
+                border: `1px solid ${assetFilter === g.key ? "#6366F1" : "#E5E7EB"}`,
+              }}>{g.label}</div>
+            ))}
+          </div>
+
+          {show("bg") && (
+            <AssetSection icon="🖼️" title="Background" count={bgCount} open={isOpen("bg")} onToggleOpen={() => toggleSec("bg")}
+              action={<UploadBtn label="+ Gambar" accept="image/*" disabled={uploading} onChange={e => handleUpload(e, "bg")} />}>
+              <AssetSubhead text={`Gambar (${bgImages.length})`} />
+              <AssetGrid kind="bg" items={bgImages} animNames={assets.bgAnim} rev={rev}
+                isOn={n => !offBg.includes(n)} onToggle={toggle(setOffBg)} onDelete={n => handleDelete(assets.bgAnim.includes(n) ? "bg_anim" : "bg", n)}
+                onPreview={onPrev} />
+
+              <div style={{ borderTop: "1px dashed #E5E7EB", margin: "14px 0 10px" }} />
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ flex: 1 }}>
+                  <AssetSubhead text={`Animasi (${assets.bgAnim.length})`} hint="Pilih semua frame berurutan (bg_0, bg_1, …). Nama file diabaikan, urutan sesuai pilihan." />
+                </div>
+                <UploadBtn label="+ Frame" accept="image/*" disabled={uploading} onChange={handleUploadBgAnim} />
+              </div>
+              <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>
+                {assets.bgAnim.length ? "Animasi tampil di grid Gambar dengan label ANIM." : "Belum ada."}
+              </div>
+
+              <div style={{ borderTop: "1px dashed #E5E7EB", margin: "14px 0 10px" }} />
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ flex: 1 }}>
+                  <AssetSubhead text={`Video (${assets.bgVideos.length})`} hint="mp4/mov/mkv/webm. Frame diekstrak saat render." />
+                </div>
+                <UploadBtn label="+ Video" accept="video/*" disabled={uploading} onChange={handleUploadBgVideo} />
+              </div>
+              <AssetGrid kind="bg" items={assets.bgVideos} rev={rev} isVideo={true}
+                isOn={n => !offBgVideo.includes(n)} onToggle={toggle(setOffBgVideo)} onDelete={n => handleDeleteBgVideo(n)}
+                onPreview={onPrev} />
+            </AssetSection>
+          )}
+
+          {show("char") && (
+            <AssetSection icon="🧍" title="Karakter (PNG transparan)" count={assets.characters.length} open={isOpen("char")} onToggleOpen={() => toggleSec("char")}
+              action={
+                <div style={{ display: "flex", gap: 6 }}>
+                  <UploadBtn label="+ Gambar" accept="image/*" disabled={uploading} onChange={e => handleUpload(e, "char")} />
+                  <UploadBtn label="+ Animasi" accept="image/*" disabled={uploading} onChange={handleUploadCharAnim} />
+                </div>
+              }>
+              <p style={{ fontSize: 11, color: "#6B7280", margin: "0 0 4px 0" }}>
+                Gambar = karakter diam satu frame. Animasi = pilih semua frame sekaligus (diurutkan sesuai nama file, mis. jalan_1, jalan_2, …); label ANIM menandai karakter multi-frame.
+              </p>
+              <AssetGrid kind="char" items={assets.characters} animNames={assets.charAnim} rev={rev}
+                isOn={n => !offChar.includes(n)} onToggle={toggle(setOffChar)} onDelete={n => handleDelete("char", n)}
+                onPreview={onPrev} />
+            </AssetSection>
+          )}
+
+          {show("title") && (
+            <AssetSection icon="🔤" title="Gambar Judul" count={assets.titles.length} open={isOpen("title")} onToggleOpen={() => toggleSec("title")}
+              action={<UploadBtn label="+ Upload" accept="image/*" disabled={uploading} onChange={e => handleUpload(e, "title")} />}>
+              <AssetGrid kind="title" items={assets.titles} rev={rev}
+                isOn={n => selTitle.includes(n)} onToggle={toggle(setSelTitle)} onDelete={n => handleDelete("title", n)}
+                onPreview={onPrev} />
+            </AssetSection>
+          )}
+
+          {show("bgm") && (
+            <AssetSection icon="🎵" title="Background Music (BGM)" count={bgmList.length} open={isOpen("bgm")} onToggleOpen={() => toggleSec("bgm")}
+              action={<UploadBtn label="+ Audio" accept="audio/*" disabled={uploadingBgm} onChange={handleUploadBgm} />}>
+              <p style={{ fontSize: 11, color: "#6B7280", margin: "0 0 10px 0" }}>
+                mp3/wav/ogg/m4a/flac. BGM di-loop sampai akhir video.
+              </p>
+              {bgmList.length === 0 ? (
+                <div style={{ fontSize: 12, color: "#94a3b8" }}>Belum ada BGM.</div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {bgmList.map(name => (
+                    <div key={name} style={{ padding: 8, border: "1px solid #E5E7EB", borderRadius: 10 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                        <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 700, color: "#1F2937", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={name}>{name}</div>
+                        <button type="button" onClick={() => handleDeleteBgm(name)}
+                          style={{ ...dangerBtn, padding: "6px 10px", fontSize: 12 }}>Hapus</button>
+                      </div>
+                      <audio src={`${API_BASE}/api/bgm/${encodeURIComponent(name)}?v=${rev}`}
+                        controls preload="none" style={{ width: "100%", height: 32 }} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </AssetSection>
+          )}
+          </>
+          );
+        })()}
+
+        {/* Tab: Gallery Video */}
+        {activeTab === "gallery" && (
+          <div style={cardStyle}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <div style={sectionTitle}>Gallery Video Hasil Generate</div>
+              <button type="button" onClick={loadVideos} style={{ ...secondaryBtn, padding: "6px 10px", fontSize: 12, marginRight: 0 }}>
+                🔄 Segarkan
+              </button>
+            </div>
+            {videos.length === 0 && (
+              <div style={{ padding: 24, color: "#9CA3AF", fontSize: 13, textAlign: "center" }}>
+                Belum ada video hasil generate.
+              </div>
+            )}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12 }}>
+              {videos.map((v) => (
+                <div key={v.name} style={{ background: "#fff", border: "1px solid #F3F4F6", borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+                  <div style={{ width: "100%", aspectRatio: "16/9", background: "#000", borderRadius: 10, overflow: "hidden", position: "relative" }}>
+                    <video src={`${API_BASE}/api/download/${encodeURIComponent(v.name)}`} type="video/mp4"
+                      style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", objectFit: "contain", display: "block", background: "#000" }}
+                      controls playsInline />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: "#1F2937", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", lineHeight: 1.3 }}>{v.name}</div>
+                    <div style={{ fontSize: 11, color: "#6B7280", marginTop: 4 }}>
+                      {(v.size / 1024 / 1024).toFixed(2)} MB • {new Date(v.mtime * 1000).toLocaleString("id-ID")}
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+                    <a href={`${API_BASE}/api/download/${encodeURIComponent(v.name)}?dl=1`} target="_blank" rel="noopener noreferrer"
+                      style={{ flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4, background: "#6366F1", color: "#fff", textDecoration: "none", padding: "8px 12px", borderRadius: 8, fontSize: 12, fontWeight: 600, textAlign: "center" }}>
+                      ⬇️ Unduh
+                    </a>
+                    <button type="button" onClick={() => deleteVideo(v.name)}
+                      style={{ flex: 1, ...dangerBtn, padding: "8px 12px", fontSize: 12, textAlign: "center" }}>
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Status Render (selalu tampil di bawah tab) */}
+        <div style={cardStyle}>
+          <div style={sectionTitle}>Status Render</div>
+          {status.error && (
+            <div style={{ color: "#DC2626", fontSize: 13, marginBottom: 8 }}>{status.error}</div>
+          )}
+          {status.message && (
+            <div style={{ fontSize: 13, color: "#374151", marginBottom: 8 }}>{status.message}</div>
+          )}
+          {status.progress > 0 && (
+            <div style={{ background: "#E5E7EB", borderRadius: 6, height: 10, overflow: "hidden", marginBottom: 8 }}>
+              <div style={{ background: "#6366F1", height: "100%", width: `${Math.min(status.progress, 100)}%`, borderRadius: 6, transition: "width 0.3s" }}></div>
+            </div>
+          )}
+          {status.output && (
+            <div style={{ marginTop: 8 }}>
+              <video controls style={{ width: "100%", maxHeight: 320, borderRadius: 10, background: "#000", display: "block", marginBottom: 8 }}>
+                <source src={`${API_BASE}/api/download/${encodeURIComponent(status.output)}`} type="video/mp4" />
+                Browser tidak mendukung pemutaran video.
+              </video>
+              <a href={`${API_BASE}/api/download/${encodeURIComponent(status.output)}`} target="_blank" rel="noopener noreferrer"
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#6366F1", color: "#fff", textDecoration: "none", padding: "10px 16px", borderRadius: 10, fontWeight: 700, fontSize: 14 }}>
+                ⬇️ Unduh Video
+              </a>
+            </div>
+          )}
+        </div>
+
+        {/* Modal pilih aset (bg / char / title) */}
+        {modalOpen && modalKind !== "" && modalKind !== "render" && (
+          <div style={{
+            position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,0.5)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+          }}>
+            <div style={{
+              background: "#fff", borderRadius: 16, padding: 16, maxWidth: 420, width: "90%", maxHeight: "85vh",
+              display: "flex", flexDirection: "column", gap: 10, boxShadow: "0 10px 25px rgba(0,0,0,0.2)",
+            }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: "#1F2937" }}>
+                Pilih {modalKind === "bg" ? "Background" : modalKind === "char" ? "Karakter" : modalKind === "title_media" ? "Media Judul Opening" : "Background Judul"}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(84px, 1fr))", gap: 10, overflowY: "auto", maxHeight: 400 }}>
+                {(() => {
+                  if (modalKind === "bg") return assets.backgrounds.map(n => renderAssetItem(n, "bg", sceneForm.bg === n, v => setSceneForm({ ...sceneForm, bg: v })));
+                  if (modalKind === "char") return assets.characters.map(n => renderAssetItem(n, "char", sceneForm.char === n, v => setSceneForm({ ...sceneForm, char: v })));
+                  if (modalKind === "title_media") {
+                    return [
+                      ...assets.titles.map(n => renderAssetItem(n, "title", selectedTitleMedia === n, v => setSelectedTitleMedia(v))),
+                      ...bgImagesOnly.map(n => renderAssetItem(n, "bg", selectedTitleMedia === n, v => setSelectedTitleMedia(v))),
+                      ...assets.bgVideos.map(n => renderAssetItem(n, "bg_video", selectedTitleMedia === n, v => setSelectedTitleMedia(v))),
+                    ];
+                  }
+                  if (modalKind === "scene_title_bg") {
+                    return assets.backgrounds.map(n => renderAssetItem(n, "bg", sceneForm.title_bg === n, v => setSceneForm({ ...sceneForm, title_bg: v })));
+                  }
+                  return assets.backgrounds.map(n => renderAssetItem(n, "bg", selectedTitleMedia === n, v => setSelectedTitleMedia(v)));
+                })()}
+                {(modalKind === "bg" ? assets.backgrounds : modalKind === "char" ? assets.characters : modalKind === "title_media" ? [...assets.titles, ...bgImagesOnly, ...assets.bgVideos] : modalKind === "scene_title_bg" ? assets.backgrounds : assets.backgrounds).length === 0 && (
+                  <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 4 }}>Belum ada.</div>
+                )}
+              </div>
+              <button type="button" onClick={() => setModalOpen(false)} style={{ ...smallBtn("#6B7280"), width: "100%" }}>Tutup</button>
+            </div>
+          </div>
+        )}
+        {/* Modal preview aset */}
+        {previewOpen && (
+          <div style={{
+            position: "fixed", inset: 0, zIndex: 60, background: "rgba(0,0,0,0.7)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+          }}>
+            <div style={{
+              background: "#fff", borderRadius: 16, padding: 16, maxWidth: 420, width: "90%", maxHeight: "85vh",
+              display: "flex", flexDirection: "column", gap: 10, boxShadow: "0 10px 25px rgba(0,0,0,0.3)",
+            }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: "#1F2937" }}>{previewName}</div>
+              <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", background: "#e2e8f0", borderRadius: 8, minHeight: 200 }}>
+                {previewIsVideo ? (
+                  <video src={previewSrc} alt={previewName}
+                    style={{ maxWidth: "100%", maxHeight: 400, objectFit: "contain" }}
+                    controls muted playsInline preload="none" />
+                ) : (
+                  <img src={previewSrc} alt={previewName}
+                    style={{ maxWidth: "100%", maxHeight: 400, objectFit: "contain" }} />
+                )}
+              </div>
+              <button type="button" onClick={() => setPreviewOpen(false)} style={{ ...smallBtn("#6B7280"), width: "100%" }}>Tutup</button>
+            </div>
+          </div>
+        )}
+        {/* Modal pilih font style */}
+        {styleModalOpen && (
+          <div style={{
+            position: "fixed", inset: 0, zIndex: 55, background: "rgba(0,0,0,0.55)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+          }}>
+            <div style={{
+              background: "#fff", borderRadius: 16, padding: 16, maxWidth: 460, width: "92%",
+              maxHeight: "85vh", display: "flex", flexDirection: "column", gap: 10,
+              boxShadow: "0 10px 25px rgba(0,0,0,0.25)",
+            }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ fontSize: 15, fontWeight: 700, color: "#1F2937" }}>Pilih Font Style</div>
+                <button
+                  type="button"
+                  onClick={() => setStyleModalOpen(false)}
+                  style={{ background: "transparent", border: "none", fontSize: 20, color: "#6B7280", cursor: "pointer", lineHeight: 1 }}
+                  aria-label="Tutup"
+                >×</button>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, overflowY: "auto", maxHeight: 420 }}>
+                {fontStyles.map(st => {
+                  const chosen = st.id === introStyle;
+                  const g = st.preview?.gradient;
+                  const f = st.preview?.fill || [255, 255, 255];
+                  const bg = g
+                    ? `linear-gradient(135deg, rgb(${g[0].join(",")}) 0%, rgb(${g[1].join(",")}) 100%)`
+                    : `rgb(${f.join(",")})`;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => { setIntroStyle(st.id); setStyleModalOpen(false); }}
+                      style={{
+                        textAlign: "left", cursor: "pointer", padding: 10,
+                        border: chosen ? "2px solid #6366F1" : "1px solid #E5E7EB",
+                        borderRadius: 10, background: chosen ? "#EEF2FF" : "#FFFFFF",
+                        display: "flex", flexDirection: "column", gap: 6,
+                      }}
+                    >
+                      <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{
+                          width: 26, height: 26, borderRadius: 6, flexShrink: 0,
+                          background: bg, border: "1px solid rgba(0,0,0,0.15)",
+                          boxShadow: "inset 0 -2px 4px rgba(0,0,0,0.15)",
+                        }} />
+                        <span style={{ fontSize: 13, fontWeight: 700, color: "#1F2937" }}>{st.label}</span>
+                        {st.brush && <span title="Memakai brush stroke" style={{ fontSize: 10, padding: "2px 6px", borderRadius: 6, background: "#FEF3C7", color: "#92400E", fontWeight: 700 }}>🖌 Brush</span>}
+                        {chosen && <span style={{ marginLeft: "auto", fontSize: 12, color: "#16A34A", fontWeight: 700 }}>✓</span>}
+                      </span>
+                      <span style={{ fontSize: 11, color: "#6B7280", lineHeight: 1.3 }}>{st.description}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <button type="button" onClick={() => setStyleModalOpen(false)} style={{ ...smallBtn("#6B7280"), width: "100%" }}>
+                Tutup
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Modal pilih highlight style */}
+        {highlightModalOpen && (
+          <div style={{ position: "fixed", inset: 0, zIndex: 56, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div style={{ background: "#fff", borderRadius: 16, padding: 16, maxWidth: 460, width: "92%", maxHeight: "85vh", display: "flex", flexDirection: "column", gap: 10, boxShadow: "0 10px 25px rgba(0,0,0,0.25)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ fontSize: 15, fontWeight: 700, color: "#1F2937" }}>Pilih Highlight Narasi</div>
+                <button type="button" onClick={() => setHighlightModalOpen(false)} style={{ background: "transparent", border: "none", fontSize: 20, color: "#6B7280", cursor: "pointer" }}>×</button>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, overflowY: "auto", maxHeight: 420 }}>
+                {highlightStyles.map(h => {
+                  const chosen = h.id === highlightStyle;
+                  const g = h.gradient;
+                  const bg = h.bg;
+                  const swatch = `linear-gradient(135deg, rgb(${g[0].join(",")}) 0%, rgb(${g[1].join(",")}) 100%)`;
+                  return (
+                    <button key={h.id} type="button"
+                      onClick={() => { setHighlightStyle(h.id); setHighlightModalOpen(false); }}
+                      style={{ textAlign: "left", cursor: "pointer", padding: 10, border: chosen ? "2px solid #6366F1" : "1px solid #E5E7EB", borderRadius: 10, background: chosen ? "#EEF2FF" : "#FFFFFF", display: "flex", flexDirection: "column", gap: 6 }}
+                    >
+                      <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ width: 28, height: 28, borderRadius: 6, background: swatch, border: "2px solid rgba(0,0,0,0.7)" }} />
+                        <span style={{ fontSize: 13, fontWeight: 700, color: "#1F2937" }}>{h.label}</span>
+                        {chosen && <span style={{ marginLeft: "auto", color: "#16A34A", fontWeight: 700 }}>✓</span>}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+                <button type="button" onClick={() => setHighlightModalOpen(false)} style={{ ...smallBtn("#6B7280"), width: "100%" }}>Tutup</button>
+            </div>
+          </div>
+        )}
+
+        {/* Modal progres generate (kunci sampai selesai, tahan refresh) */}
+        {modalOpen && modalKind === "render" && (
+          <div style={{
+            position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,0.7)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+          }}>
+            <div style={{
+              background: "#fff", borderRadius: 16, padding: 24, maxWidth: 420, width: "90%",
+              boxShadow: "0 20px 40px rgba(0,0,0,0.35)", display: "flex", flexDirection: "column", gap: 14,
+            }}>
+              <div style={{ fontSize: 16, fontWeight: 700, color: "#1F2937", textAlign: "center" }}>
+                {status.message || "Sedang memproses…"}
+              </div>
+              <div style={{ background: "#E5E7EB", height: 10, borderRadius: 5, overflow: "hidden" }}>
+                <div style={{
+                  background: "#2563EB", height: "100%", width: `${Math.max(0, Math.min(100, status.progress || 0))}%`,
+                  transition: "width 0.3s ease",
+                }} />
+              </div>
+              <div style={{ fontSize: 13, color: "#6B7280", textAlign: "center" }}>
+                {Math.round(status.progress || 0)}% selesai
+              </div>
+              {!status.running && status.output && (
+                <div style={{ color: "#16A34A", fontSize: 13, textAlign: "center" }}>
+                  Selesai: {status.output}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div style={{ textAlign: "center", marginTop: 20, fontSize: 12, color: "#9CA3AF" }}>
+          StoryVid AI • Native Android UI
+        </div>

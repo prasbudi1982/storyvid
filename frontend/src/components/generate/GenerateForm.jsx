@@ -1,0 +1,452 @@
+import React, { useEffect, useState } from "react";
+import useAssets from "../../hooks/useAssets";
+import useTts from "../../hooks/useTts";
+import useBgm from "../../hooks/useBgm";
+import useSfx from "../../hooks/useSfx";
+import useFonts from "../../hooks/useFonts";
+import useScenes from "../../hooks/useScenes";
+import { api } from "../../api/client";
+import { GEN_SUBTABS, CINE_DEFAULT } from "../../constants";
+import { buildStoryJson, downloadJson } from "../../storyExport";
+import SubTabBar from "../layout/SubTabBar";
+import CeritaTab from "./CeritaTab";
+import SceneTab from "./SceneTab";
+import TampilanTab from "./TampilanTab";
+import AudioTab from "./AudioTab";
+
+/**
+ * Form utama Generate. Mengorkestrasi semua hook + sub-tab.
+ * State form disimpan di sini (theme, size, fps, dll.) agar sub-tab tetap presentational.
+ */
+export default function GenerateForm({ render, active = true }) {
+  const assetsApi = useAssets();
+  const tts = useTts();
+  const bgm = useBgm();
+  const sfx = useSfx();
+  const [openTransition, setOpenTransition] = useState("none");
+  const [openTransitionDuration, setOpenTransitionDuration] = useState(0.8);
+  const [openSfx, setOpenSfx] = useState("");
+  const [sfxVolume, setSfxVolume] = useState(0.8);
+  const [sentencePause, setSentencePause] = useState("dynamic");   // jeda antar kalimat: dynamic | off
+  const [pauseScale, setPauseScale] = useState(1.0);               // pengali jeda dinamis (0.3-2.0)
+  const [ttsUnit, setTtsUnit] = useState("scene");                    // satuan sintesis suara: scene | sentence (cache per kalimat)
+  const [sentencesPerScene, setSentencesPerScene] = useState(6);   // batas kalimat per scene untuk draft AI
+  const fonts = useFonts();
+  const scenesApi = useScenes();
+
+  // Aset/BGM bisa berubah di tab Aset: muat ulang tiap kali tab Generate aktif lagi.
+  const { loadAssets } = assetsApi;
+  const reloadBgm = bgm.reload;
+  const reloadSfx = sfx.reload;
+  useEffect(() => {
+    if (active) { loadAssets(); reloadBgm(); reloadSfx(); }
+  }, [active, loadAssets, reloadBgm, reloadSfx]);
+
+  // Sub-tab aktif
+  const [genSub, setGenSub] = useState("cerita");
+
+  // State form tingkat-atas
+  const [theme, setTheme] = useState("");
+  const [size, setSize] = useState("540x960");
+  const [fps, setFps] = useState(15);
+  const [outName, setOutName] = useState("");
+  const [introText, setIntroText] = useState("");
+  const [introPauseBefore, setIntroPauseBefore] = useState(1.0);
+  const [introPauseAfter, setIntroPauseAfter] = useState(3.0);
+  const [endPause, setEndPause] = useState(1.5);
+    const [introStyle, setIntroStyle] = useState("");
+    const [introAnim, setIntroAnim] = useState("typewriter");
+    const [coldOpen, setColdOpen] = useState(false);
+    const [recapMode, setRecapMode] = useState("off");
+    const [recapTitle, setRecapTitle] = useState("");
+    const [recapPoints, setRecapPoints] = useState("");
+    const [hookMode, setHookMode] = useState("off");
+    const [hookText, setHookText] = useState("");
+    const [hookAnim, setHookAnim] = useState("word");
+    const [openMode, setOpenMode] = useState("title");
+    const [openAnim, setOpenAnim] = useState("fade");
+    const [typingSound, setTypingSound] = useState(false);
+  const [typingSoundVolume, setTypingSoundVolume] = useState(0.6);
+  const [highlightStyle, setHighlightStyle] = useState("");
+  const [quoteStyle, setQuoteStyle] = useState("");
+  const [emphasisStyle, setEmphasisStyle] = useState("");
+  const [narasiDisplay, setNarasiDisplay] = useState("full");   // full = semua kata | highlight = hanya quote & emphasis (suara tetap penuh)
+  const [introQuote, setIntroQuote] = useState(null);        // null = bawaan (semua aktif); [] = teks polos
+  const [introFontMode, setIntroFontMode] = useState("auto");  // auto = sesuai jumlah karakter | manual
+  const [introFontPct, setIntroFontPct] = useState(7.5);       // % lebar video (mode manual)
+  // Sumber background GLOBAL (semua scene, judul scene, intro): "file" (aset) | "2d" (otomatis dari cerita)
+  const [bgSource, setBgSource] = useState("file");
+  const [bg2dPalette, setBg2dPalette] = useState("auto");
+  const [bg2dStyle, setBg2dStyle] = useState("board");          // gaya 2D tunggal: papan presentasi (explainer)
+  const [bg2dBoardTheme, setBg2dBoardTheme] = useState("");     // tema papan (kosong = AI memilih)
+  const [titleDuration, setTitleDuration] = useState(10.0);
+  const [selectedTitleMedia, setSelectedTitleMedia] = useState("");
+  const [introEffects, setIntroEffects] = useState({ ...CINE_DEFAULT });   // cinematic gambar intro / judul pre-roll
+  const [introAreaEffect, setIntroAreaEffect] = useState("auto");           // animasi area AI gambar intro
+  const [introTransition, setIntroTransition] = useState("fade");
+  // Hasil "Buat prompt" gambar/video (diangkat dari PromptPanel supaya ikut tersimpan di JSON cerita)
+  const [promptResult, setPromptResult] = useState(null);
+  // Serial/episode (tombol Extend): nomor episode, ringkasan alur tiap episode, tokoh & gaya gambar yang dikunci.
+  const DEFAULT_SERIES = { episode: 1, ringkasan: [], karakter: "", gaya: "" };
+  const [series, setSeries] = useState(DEFAULT_SERIES);
+  const [extendDirection, setExtendDirection] = useState("");   // arahan penulis untuk episode berikutnya (opsional)
+  const [extending, setExtending] = useState(false);
+
+  // Terapkan blok "pengaturan_video" dari JSON impor (hanya kunci yang ada; nilai sudah divalidasi backend).
+  const applyVideoSettings = (st) => {
+    if (!st || typeof st !== "object") return;
+    const set = (key, fn) => { if (st[key] !== undefined) fn(st[key]); };
+    set("size", setSize); set("fps", setFps); set("out_name", setOutName);
+    if (st.intro_font_pct !== undefined) {                 // null = otomatis
+      setIntroFontMode(st.intro_font_pct === null ? "auto" : "manual");
+      if (st.intro_font_pct !== null) setIntroFontPct(st.intro_font_pct);
+    }
+    set("intro_pause_before", setIntroPauseBefore); set("intro_pause_after", setIntroPauseAfter);
+    set("end_pause", setEndPause);
+    set("intro_style", setIntroStyle); set("intro_anim", setIntroAnim);
+    set("cold_open", setColdOpen); set("recap_mode", setRecapMode); set("recap_title", setRecapTitle);
+    set("recap_points", (v) => setRecapPoints(String(v || "").split("|").join("\n")));
+    set("hook_mode", setHookMode); set("hook_text", setHookText); set("hook_anim", setHookAnim);
+    set("open_mode", setOpenMode); set("open_anim", setOpenAnim); set("intro_quote", setIntroQuote); set("intro_transition", setIntroTransition);
+    set("typing_sound", setTypingSound); set("typing_sound_volume", setTypingSoundVolume);
+    set("open_transition", setOpenTransition); set("open_transition_duration", setOpenTransitionDuration);
+    set("open_sfx", setOpenSfx); set("sfx_volume", setSfxVolume);
+    set("sentence_pause", setSentencePause); set("pause_scale", setPauseScale);
+    set("tts_unit", (v) => setTtsUnit(v === "sentence" ? "sentence" : "scene"));
+    set("narasi_font", fonts.setNarasiFont); set("intro_font", fonts.setIntroFont);
+    set("highlight_style", setHighlightStyle); set("quote_style", setQuoteStyle); set("emphasis_style", setEmphasisStyle);
+    set("narasi_display", (v) => setNarasiDisplay(v === "highlight" ? "highlight" : "full"));
+    set("bg_source", setBgSource); set("bg2d_palette", setBg2dPalette);
+    set("bg2d_style", setBg2dStyle);
+    set("bg2d_board_theme", setBg2dBoardTheme);
+    set("title_duration", setTitleDuration); set("title_media", setSelectedTitleMedia);
+    if (st.intro_effects && typeof st.intro_effects === "object") setIntroEffects({ ...CINE_DEFAULT, ...st.intro_effects });
+    set("intro_area_effect", setIntroAreaEffect);
+    if (st.tts_engine) tts.setEngine(st.tts_engine);   // ganti engine dulu (mengatur suara bawaannya)
+    set("tts_voice", tts.setVoice);                      // lalu suara pilihan (menimpa bawaan engine)
+    if (st.tts_cast !== undefined || st.tts_voice_b) {
+      const c = st.tts_cast && typeof st.tts_cast === "object" ? { ...st.tts_cast } : {};
+      // cerita lama menyimpan suara 2 di tts_voice_b; sekarang diatur lewat Pemeran Dialog ([B])
+      if (st.tts_voice_b && !Object.keys(c).some((k) => k.toLowerCase() === "b")) c.B = { voice: st.tts_voice_b };
+      tts.setCast(c);
+    }
+    set("tts_preset", tts.setPreset);
+    set("bgm", bgm.setSelected); set("bgm_volume", bgm.setVolume);
+    set("bgm_fade_in", bgm.setFadeIn); set("bgm_fade_out", bgm.setFadeOut); set("bgm_ducking", bgm.setDucking);
+    set("bgm_duck_depth", bgm.setDuckDepth); set("bgm_duck_hold", bgm.setDuckHold);
+  };
+
+  const onUploadStoryJson = async (data) => {
+    if (!data) return;
+    if (data.theme) setTheme(data.theme);
+    if (data.intro_text) setIntroText(data.intro_text);
+    applyVideoSettings(data.settings);
+    if (Array.isArray(data.scenes)) scenesApi.replaceAll(data.scenes);
+    setPromptResult(data.prompts && typeof data.prompts === "object" ? data.prompts : null);
+    setSeries(data.series && typeof data.series === "object" ? { ...DEFAULT_SERIES, ...data.series } : DEFAULT_SERIES);
+    if (Array.isArray(data.title_images) && data.title_images.length) {
+      assetsApi.setSelTitle(data.title_images);
+    }
+    setGenSub("cerita");
+  };
+
+  // Objek JSON cerita lengkap dari state form saat ini: semua pengaturan, semua scene, dan hasil prompt gambar/video.
+  const buildStoryObj = () => {
+    const titleImages = selectedTitleMedia && assetsApi.assets.titles.includes(selectedTitleMedia)
+      ? [selectedTitleMedia, ...assetsApi.selTitle.filter((t) => t !== selectedTitleMedia)]
+      : assetsApi.selTitle;
+    return buildStoryJson({
+      theme, introText, titleImages, bgFiles: assetsApi.useBg, bgVideos: assetsApi.useBgVideo,
+      size, fps, outName, narasiFont: fonts.narasiFont, introFont: fonts.introFont,
+      hookMode, hookText, hookAnim, openMode, openAnim, coldOpen, recapMode, recapTitle, recapPoints,
+      introStyle, introAnim, introQuote, introFontMode, introFontPct, highlightStyle, quoteStyle, emphasisStyle, narasiDisplay,
+      introPauseBefore, introPauseAfter, endPause, introTransition,
+      openTransition, openTransitionDuration, openSfx, sfxVolume, sentencePause, pauseScale, ttsUnit, typingSound, typingSoundVolume,
+      ttsEngine: tts.engine, ttsVoice: tts.voice, ttsCast: tts.cast, ttsPreset: tts.preset,
+      bgm: bgm.selected, bgmVolume: bgm.volume, bgmFadeIn: bgm.fadeIn, bgmFadeOut: bgm.fadeOut, bgmDucking: bgm.ducking, bgmDuckDepth: bgm.duckDepth, bgmDuckHold: bgm.duckHold,
+      titleDuration, titleMedia: selectedTitleMedia, bgSource, bg2dPalette, bg2dStyle, bg2dBoardTheme,
+      introAreaEffect, introEffects,
+      scenes: scenesApi.scenes, promptResult, series,
+    });
+  };
+
+  // Simpan cerita sebagai JSON (unduh).
+  const onSaveStory = () => {
+    if (!scenesApi.scenes.length && !theme.trim()) { alert("Belum ada cerita untuk disimpan."); return; }
+    downloadJson(buildStoryObj(), (outName || "").replace(/\.mp4$/i, "") || theme);
+  };
+
+  // Simpan otomatis ke folder projek saat Generate Video ditekan (gagal menyimpan tidak boleh menghalangi render).
+  const saveProjectStory = async () => {
+    try {
+      await api("/api/project-story", { method: "PUT", json: buildStoryObj() });
+    } catch (err) {
+      console.warn("Gagal menyimpan cerita projek otomatis:", err);
+    }
+  };
+
+  // Muat otomatis cerita tersimpan saat projek dipilih / halaman dibuka. App memakai key={projek}, jadi komponen ini
+  // dibuat ulang tiap ganti projek dan efek ini jalan sekali per projek.
+  useEffect(() => {
+    let live = true;
+    api("/api/project-story")
+      .then((d) => { if (live && d && d.story) onUploadStoryJson(d.story); })
+      .catch((err) => console.warn("Gagal memuat cerita projek:", err));
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Draft scene dari AI (tanpa render). Hasilnya mengisi daftar scene untuk diedit di tab Scene.
+  const [drafting, setDrafting] = useState(false);
+  // AI ikut memilih gaya video (transisi, efek suara, cinematic, font, gaya font, ...) saat membuat draft.
+  const [aiStyle, setAiStyle] = useState(true);
+  // Preset gaya video ("" = otomatis / AI memilih sendiri). Dipakai saat membuat draft atau lewat "Terapkan ke semua scene".
+  const [stylePreset, setStylePreset] = useState("");
+  const [stylePresets, setStylePresets] = useState([]);
+  useEffect(() => {
+    let live = true;
+    api("/api/style-presets").then((d) => { if (live) setStylePresets(d.presets || []); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+  // Aksi sekali jalan: gaya preset disalin ke semua scene yang ada + pengaturan video (bukan pengaturan global).
+  const onApplyPreset = async () => {
+    const n = scenesApi.scenes.length;
+    if (!stylePreset) { alert("Pilih preset gaya dulu."); return; }
+    if (!n) { alert("Belum ada scene. Buat draft dulu."); return; }
+    if (!window.confirm(`Gaya ${n} scene (judul, transisi, cinematic) akan diganti dengan preset ini. Teks, judul, dan background tetap. Lanjut?`)) return;
+    try {
+      const data = await api("/api/style-presets/apply", { method: "POST", json: { preset: stylePreset, count: n } });
+      scenesApi.setScenes((prev) => prev.map((s, i) => {
+        const st = (data.scenes || [])[i] || {};
+        return { ...s, ...st, effects: { ...CINE_DEFAULT, ...(s.effects || {}), ...(st.effects || {}) } };
+      }));
+      applyVideoSettings(data.settings);
+    } catch (err) {
+      alert("Gagal menerapkan preset: " + err.message);
+    }
+  };
+  const onDraft = async () => {
+    if (drafting) return;
+    if (!theme.trim()) {
+      alert("Isi tema dulu.");
+      return;
+    }
+    const n = scenesApi.scenes.length;
+    if (n > 0 && !window.confirm(`Draft baru menggantikan ${n} scene yang ada (scene yang ada dipakai AI sebagai petunjuk). Lanjut?`)) return;
+    setDrafting(true);
+    try {
+      const data = await api("/api/story-draft", {
+        method: "POST",
+        json: {
+          video_theme: theme,
+          bg_files: assetsApi.useBg,
+          bg_videos: assetsApi.useBgVideo,
+          scenes: scenesApi.scenes,
+          ai_style: aiStyle,
+          style_preset: stylePreset,
+          sentences_per_scene: Number(sentencesPerScene) || 6,
+        },
+      });
+      scenesApi.replaceAll(data.scenes);
+      // Pengaturan tingkat video pilihan AI (font narasi/intro, highlight, transisi pembuka, cinematic intro, ...).
+      if ((aiStyle || stylePreset) && data.settings) applyVideoSettings(data.settings);
+      // Teks intro (opening typewriter) & deskripsi tema ikut terisi dari AI.
+      if (data.intro_text) setIntroText(data.intro_text);
+      setGenSub("scene");
+      if (data.warnings && data.warnings.length) alert(data.warnings.join("\n"));
+    } catch (err) {
+      alert("Gagal membuat draft: " + err.message);
+    } finally {
+      setDrafting(false);
+    }
+  };
+
+
+  // Extend: tulis EPISODE BARU yang melanjutkan cerita yang ada (alur, tokoh, prompt gambar, pengaturan). Episode lama ditimpa
+  // di daftar scene (diarsipkan otomatis di folder projek oleh server). Pengaturan video tidak diubah.
+  const onExtend = async () => {
+    if (drafting || extending) return;
+    const n = scenesApi.scenes.length;
+    if (!n) { alert("Belum ada episode. Impor JSON atau buat draft dulu."); return; }
+    const cur = series.episode || 1;
+    if (!window.confirm(`Buat episode ${cur + 1}? Episode ${cur} (${n} scene) akan DITIMPA episode baru. Tema, tokoh & gaya gambar, dan semua pengaturan video tetap dipakai. Episode lama diarsipkan otomatis di folder projek. Lanjut?`)) return;
+    setExtending(true);
+    try {
+      const data = await api("/api/story-extend", {
+        method: "POST",
+        json: {
+          video_theme: theme, intro_text: introText, scenes: scenesApi.scenes,
+          prompts: promptResult, series, direction: extendDirection, main_bgm: bgm.selected || "",
+          bg_files: assetsApi.useBg, bg_videos: assetsApi.useBgVideo, bg_source: bgSource,
+          sentences_per_scene: Number(sentencesPerScene) || 6, make_prompts: true,
+          archive: buildStoryObj(),   // JSON lengkap episode lama (dipakai server sebagai arsip)
+        },
+      });
+      scenesApi.replaceAll(data.scenes);
+      if (data.intro_text) setIntroText(data.intro_text);
+      setSeries(data.series || { ...series, episode: cur + 1 });
+      setPromptResult(data.prompts && typeof data.prompts === "object" ? data.prompts : null);
+      // Teks hook & poin ringkasan akhir yang diketik manual milik episode lama: dikosongkan (kosong = otomatis dari cerita baru).
+      const cleared = [];
+      if (hookText.trim()) { setHookText(""); cleared.push("teks hook"); }
+      if (recapPoints.trim()) { setRecapPoints(""); cleared.push("poin ringkasan akhir"); }
+      setExtendDirection("");
+      setGenSub("scene");
+      const msgs = [...(data.warnings || [])];
+      if (cleared.length) msgs.push(`Isian manual episode lama dikosongkan: ${cleared.join(", ")} (otomatis dari cerita baru).`);
+      if (msgs.length) alert(msgs.join("\n"));
+    } catch (err) {
+      alert("Gagal membuat episode lanjutan: " + err.message);
+    } finally {
+      setExtending(false);
+    }
+  };
+
+  const buildPayload = () => ({
+    video_theme: theme,
+    out_name: outName.trim() || `story_${Date.now()}.mp4`,
+    size,
+    fps: Number(fps) || 15,
+    bg_files: assetsApi.useBg,
+    bg_videos: assetsApi.useBgVideo,
+    title_images: selectedTitleMedia && assetsApi.assets.titles.includes(selectedTitleMedia)
+      ? [selectedTitleMedia, ...assetsApi.selTitle.filter((t) => t !== selectedTitleMedia)]
+      : assetsApi.selTitle,
+    title_duration: Number(titleDuration) || 3.0,
+    title_bg: selectedTitleMedia && assetsApi.assets.backgrounds.includes(selectedTitleMedia) ? selectedTitleMedia : undefined,
+    intro_effects: introEffects,
+    intro_area_effect: introAreaEffect,
+    intro_text: introText || undefined,
+    intro_pause_before: Number(introPauseBefore),
+    intro_pause_after: Number(introPauseAfter),
+    end_pause: Number(endPause),
+    open_transition: openTransition,
+    open_transition_duration: Number(openTransitionDuration),
+    open_sfx: openSfx || undefined,
+    sfx_volume: Number(sfxVolume),
+    sentence_pause: sentencePause,
+    pause_scale: Number(pauseScale) || 1.0,
+    tts_unit: ttsUnit,
+    intro_duration: null,
+    intro_style: introStyle || undefined,
+    intro_anim: introAnim || "typewriter",
+    cold_open: !!coldOpen,
+    recap_mode: recapMode || "off",
+    recap_title: recapTitle || "",
+    recap_points: recapPoints || "",
+    hook_mode: hookMode || "off",
+    hook_text: hookText || "",
+    hook_anim: hookAnim || "word",
+    open_mode: openMode || "title",
+    open_anim: openAnim || "fade",
+    typing_sound: typingSound,
+    typing_sound_volume: Number(typingSoundVolume) || 0.6,
+    highlight_style: highlightStyle || undefined,
+    intro_transition: introTransition,
+    bgm: bgm.selected || undefined,
+    bgm_volume: Number(bgm.volume) || 0.20,
+    bgm_fade_in: Number(bgm.fadeIn) >= 0 ? Number(bgm.fadeIn) : 1.0,
+    bgm_fade_out: Number(bgm.fadeOut) >= 0 ? Number(bgm.fadeOut) : 2.5,
+    bgm_ducking: bgm.ducking,
+    bgm_duck_depth: bgm.duckDepth,
+    bgm_duck_hold: bgm.duckHold,
+    intro_quote: introQuote,
+    intro_font_pct: introFontMode === "manual" ? Number(introFontPct) : null,
+    scenes: scenesApi.scenes,
+    bg_source: bgSource,             // global: berlaku sama untuk semua scene (diatur di tab Cerita)
+    bg2d_palette: bg2dPalette,
+    bg2d_style: bg2dStyle,
+    bg2d_board_theme: bg2dBoardTheme,
+    tts_engine: tts.engine,
+    tts_voice: tts.voice,
+    tts_cast: Object.keys(tts.cast || {}).length ? tts.cast : undefined,
+    tts_preset: tts.preset,
+    narasi_font: fonts.narasiFont || undefined,
+    intro_font: fonts.introFont || undefined,
+    quote_style: quoteStyle || undefined,
+    emphasis_style: emphasisStyle || undefined,
+    narasi_display: narasiDisplay === "highlight" ? "highlight" : undefined,
+  });
+
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    if (render.loading || drafting || extending) return;
+    if (scenesApi.scenes.length === 0) {
+      // Belum ada scene: tombol utama membuat draft dulu (render memakai scene apa adanya).
+      if (theme.trim()) await onDraft();
+      else alert("Isi tema atau tambah scene dulu.");
+      return;
+    }
+    const payload = buildPayload();
+    saveProjectStory();   // simpan otomatis ke projek (tidak menunggu, tidak menghalangi render)
+    try {
+      await render.start(payload);
+    } catch (err) {
+      alert("Gagal memulai render: " + err.message);
+    }
+  };
+
+  const props = {
+    assetsApi, tts, bgm, sfx, fonts, render, scenesApi, buildPayload,
+    openTransition, setOpenTransition, openTransitionDuration, setOpenTransitionDuration, openSfx, setOpenSfx,
+    sfxVolume, setSfxVolume, sentencePause, setSentencePause, pauseScale, setPauseScale, ttsUnit, setTtsUnit,
+    sentencesPerScene, setSentencesPerScene,
+    theme, setTheme, size, setSize, fps, setFps, outName, setOutName,
+    introText, setIntroText,
+    introPauseBefore, setIntroPauseBefore, introPauseAfter, setIntroPauseAfter, endPause, setEndPause,
+    coldOpen, setColdOpen, recapMode, setRecapMode, recapTitle, setRecapTitle, recapPoints, setRecapPoints,
+    hookMode, setHookMode, hookText, setHookText, hookAnim, setHookAnim,
+    openMode, setOpenMode, openAnim, setOpenAnim,
+    introStyle, setIntroStyle, introAnim, setIntroAnim, typingSound, setTypingSound,
+    typingSoundVolume, setTypingSoundVolume,
+    highlightStyle, setHighlightStyle, quoteStyle, setQuoteStyle,
+    emphasisStyle, setEmphasisStyle, narasiDisplay, setNarasiDisplay, introQuote, setIntroQuote,
+    introFontMode, setIntroFontMode, introFontPct, setIntroFontPct,
+    bgSource, setBgSource, bg2dPalette, setBg2dPalette,
+    bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme,
+    titleDuration, setTitleDuration, selectedTitleMedia, setSelectedTitleMedia,
+    introEffects, setIntroEffects, introAreaEffect, setIntroAreaEffect,
+    introTransition, setIntroTransition,
+    onUploadStoryJson, onDraft, drafting, sceneCount: scenesApi.scenes.length,
+    onExtend, extending, series, extendDirection, setExtendDirection, onResetSeries: () => setSeries(DEFAULT_SERIES),
+    aiStyle, setAiStyle, stylePreset, setStylePreset, stylePresets, onApplyPreset,
+    promptResult, setPromptResult, onSaveStory,
+  };
+
+  return (
+    <form onSubmit={onSubmit}>
+      <SubTabBar
+        tabs={GEN_SUBTABS}
+        active={genSub}
+        onChange={setGenSub}
+        extra={(t) => (t.key === "scene" && scenesApi.scenes.length > 0 ? ` (${scenesApi.scenes.length})` : "")}
+      />
+      <div style={{ display: genSub === "cerita" ? "block" : "none" }}>
+        <CeritaTab {...props} />
+      </div>
+      <div style={{ display: genSub === "scene" ? "block" : "none" }}>
+        <SceneTab {...props} />
+      </div>
+      <div style={{ display: genSub === "tampilan" ? "block" : "none" }}>
+        <TampilanTab {...props} />
+      </div>
+      <div style={{ display: genSub === "audio" ? "block" : "none" }}>
+        <AudioTab {...props} />
+      </div>
+
+      <button
+        type="submit"
+        disabled={render.loading || drafting || extending}
+        style={{
+          background: render.loading || drafting || extending ? "#C7D2FE" : "#6366F1",
+          color: "#FFFFFF", border: "none", borderRadius: 12,
+          padding: 14, fontSize: 15, fontWeight: 700, cursor: render.loading || drafting || extending ? "not-allowed" : "pointer",
+          width: "100%", boxShadow: "0 4px 6px rgba(99, 102, 241, 0.3)",
+          marginTop: 16,
+        }}
+      >
+        {render.loading ? "Merender..." : extending ? "Menulis episode..." : drafting ? "Menulis draft..." : scenesApi.scenes.length === 0 ? "✨ Buat Draft" : "🎬 Generate Video"}
+      </button>
+    </form>
+  );
+}

@@ -1,0 +1,6 @@
+gtts
+openai
+opencv-python-headless
+flask
+flask-cors
+# Pillow di Termux: pkg install python-pillow (lihat setup.sh)

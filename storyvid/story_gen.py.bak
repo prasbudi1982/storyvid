@@ -1,0 +1,252 @@
+"""story_gen: generate cerita JSON menggunakan model OpenAI-compatible (default: openai/gpt-oss-120b)."""
+import json
+import os
+import re
+
+from . import assets
+
+try:
+    from openai import OpenAI
+except ImportError:  # pragma: no cover
+    OpenAI = None
+
+DEFAULT_MODEL = "openai/gpt-oss-120b"
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ENV_PATH = os.path.join(ROOT, ".env")
+
+
+def _load_env():
+    """Baca variabel dari file .env di root proyek (jika ada), tanpa menimpa env yang sudah ada."""
+    if not os.path.exists(ENV_PATH):
+        return
+    with open(ENV_PATH, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            if key and key not in os.environ:
+                os.environ[key] = value
+
+
+SYSTEM_PROMPT = """Anda adalah seorang Story Teller profesional yang handal dalam merangkai berbagai macam topik (sejarah, misteri, motivasi, sains, fiksi, horor, edukasi, maupun cerita umum) menjadi narasi video yang menarik dan koheren.
+
+Buat cerita/narasi dalam format JSON yang valid, tanpa teks di luar JSON.
+
+Skema JSON:
+{
+  "title": "Judul narasi/cerita",
+  "voice": "id-ID-ArdiNeural",
+  "characters": {},
+  "scenes": [
+    {
+      "bg": "nama_bg",
+      "char": "",
+      "emotion": "netral",
+      "text": "Teks narasi atau dialog yang mengalir secara kronologis dan logis menyambung dari scene sebelumnya.",
+      "title": "Judul singkat tampilan awal scene (opsional, boleh kosong). Teks ini HANYA ditampilkan di layar, JANGAN diucapkan oleh AI/TTS.",
+      "anim": "karaoke",
+      "move": "idle",
+      "text_areas": [
+        {
+          "sentence": "Kalimat pertama dari teks narasi.",
+          "x": 100,
+          "y": 700,
+          "w": 800,
+          "h": 200,
+          "align": "center"
+        }
+      ]
+    }
+  ]
+}
+
+Aturan umum:
+- Topik bebas sesuai permintaan user (bisa fiksi, non-fiksi, sejarah, sains, horor, motivasi, edukasi, dll.).
+- Alur narasi WAJIB koheren, mengalir, runtut, dan tidak loncat-loncat dari scene awal hingga akhir. Setiap scene harus menyambung logis dengan scene sebelumnya.
+- Teks menggunakan bahasa Indonesia yang baik, menarik, dan sesuai dengan target audiens topik tersebut.
+- Output HANYA JSON valid murni, tidak ada markdown code block (tanpa ```json ... ```).
+
+- Jika ada GAMBAR REFERENSI, setiap scene WAJIB memiliki field "text_areas": daftar objek yang memetakan
+  kalimat narasi ke area tampilan yang aman di gambar. Setiap objek memiliki:
+    sentence: kalimat narasi (pecah dari field "text" kalimat per kalimat)
+    x, y: koordinat pojok kiri atas area teks (skala 0-1000 persen dari lebar/tinggi layar)
+    w, h: lebar dan tinggi area teks (skala 0-1000 persen)
+    align: "center" | "left" | "right"
+  Posisikan teks di area kosong, hindari wajah karakter dan elemen penting background.
+  Jika tidak ada area aman, gunakan x=100, y=700, w=800, h=200 (bagian bawah tengah).
+
+- Setiap scene boleh memiliki field "title" (string singkat, opsional). Ini adalah judul tampilan yang ditampilkan di awal scene sebagai overlay teks besar. JANGAN diucapkan dalam narasi/TTS. Gunakan untuk memberi label  …(+90 karakter)
+
+Jika topik adalah NON-FIKSI (sejarah, sains, teknologi, politik, research, edukasi, motivasi, dll.):
+- Biarkan "characters" kosong {} dan "char" di setiap scene kosong string "". JANGAN memaksa nama pemain/karakter.
+- Struktur narasi: Pendahuluan (mengapa topik ini penting) → Isi inti (fakta, penjelasan, argumen, data) → Kesimpulan (impact atau takeaway untuk penonton).
+- Setiap scene harus memiliki teks yang informatif dan edukatif, bukan dialog fiksi.
+
+Jika topik adalah FIKSI (dongeng, kisah, drama, cerita rakyat, dll.):
+- Isi "characters" dengan tokoh yang relevan dan "char" di setiap scene cocok dengan salah satu key di "characters".
+- Karakter utama WAJIB konsisten (nama dan peran sama) di seluruh scene dari awal hingga akhir.
+- Struktur narasi: Orientasi (perkenalan tokoh dan latar) → Komplikasi (konflik atau tantangan) → Resolusi (penyelesaian dan pesan moral).
+- Jika user memberikan "Nama Karakter", gunakan nama itu sebagai tokoh utama di semua scene yang memakai karakter.
+
+"emotion" salah satu dari: netral, senang, sedih, kaget, marah.
+"anim" salah satu dari: karaoke, popin, typewriter.
+"move" adalah gerakan karakter: "idle" (diam), "walk_left" (masuk dari kanan ke tengah), atau "walk_right" (masuk dari kiri ke tengah). Pilih sesuai alur. Jika tidak ada karakter, gunakan "idle".
+"""
+
+
+def build_system_prompt(bg_names=(), char_names=(), base=None):
+    """Prompt dasar + aturan aset. Aturan aset mengalahkan aturan lain bila bertabrakan."""
+    parts = [base or SYSTEM_PROMPT]
+    rules = []
+    if bg_names:
+        rules.append(
+            'Background yang tersedia (gambar sudah diupload): ' + ", ".join(bg_names) + '. '
+            'Field "bg" di SETIAP scene WAJIB berisi persis salah satu nama itu (jangan membuat nama baru, '
+            'jangan menambah ekstensi). Pilih yang paling cocok dengan suasana/lokasi scene; boleh dipakai berulang.')
+    else:
+        rules.append('Tidak ada gambar background yang diupload. Isi "bg" dengan kata kunci suasana singkat '
+                     '(satu kata, tanpa spasi), mis. "hutan", "malam", "desa".')
+    if char_names:
+        rules.append(
+            'Karakter yang tersedia (gambar sudah diupload): ' + ", ".join(char_names) + '. '
+            'Key di "characters" dan field "char" HANYA boleh memakai nama-nama itu persis seperti tertulis. '
+            'Jangan menciptakan nama tokoh lain; sesuaikan peran tokoh cerita dengan karakter yang tersedia. '
+            'Scene yang murni narasi boleh memakai "char" kosong "".')
+    else:
+        rules.append('Tidak ada gambar karakter yang diupload, jadi biarkan "characters" kosong {} '
+                     'dan "char" di setiap scene kosong "".')
+    parts.append("ATURAN ASET (prioritas tertinggi, mengalahkan aturan lain bila bertabrakan):\n- "
+                 + "\n- ".join(rules))
+    return "\n\n".join(parts)
+
+
+def _extract_json(content):
+    """Ambil objek JSON dari respons model (toleran terhadap ```json, teks pembuka/penutup)."""
+    content = (content or "").strip()
+    content = re.sub(r"^```(?:json)?\s*", "", content, flags=re.I)
+    content = re.sub(r"\s*```$", "", content).strip()
+    try:
+        return json.loads(content)
+    except json.JSONDecodeError:
+        pass
+    s, e = content.find("{"), content.rfind("}")
+    if s != -1 and e > s:
+        try:
+            return json.loads(content[s:e + 1])
+        except json.JSONDecodeError:
+            pass
+    raise ValueError("Respons AI bukan JSON valid (kemungkinan terpotong). Coba generate lagi.")
+
+
+def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, temperature=0.8,
+                   max_tokens=6000, system_prompt=None, bg_names=None, char_names=None,
+                   scene_hints=None, character_name=None, image_refs=None):
+    """Generate cerita dalam bentuk dict (format JSON storyvid) dari prompt teks.
+
+    bg_names / char_names: nama aset yang boleh dipakai AI. Hasil akhir selalu disinkronkan
+    ke nama-nama itu (assets.sanitize_story), jadi renderer pasti menemukan filenya.
+    scene_hints: daftar scene dari frontend (bg, char, text, emotion, anim, move) yang
+    digunakan sebagai petunjuk arahan bagi AI, bukan diganti sepenuhnya.
+    image_refs: daftar path gambar referensi (dari upload user) yang akan dianalisis
+    model vision untuk menentukan area teks narasi yang aman per kalimat.
+    """
+    if OpenAI is None:
+        raise ImportError("Library 'openai' belum terpasang. Jalankan: pip install openai")
+
+    _load_env()
+
+    api_key = api_key or os.environ.get("OPENAI_API_KEY") or os.environ.get("GROQ_API_KEY")
+    base_url = base_url or os.environ.get("OPENAI_BASE_URL") or "https://api.groq.com/openai/v1"
+    if not api_key:
+        raise ValueError("API key diperlukan. Set OPENAI_API_KEY atau lewat --api-key.")
+
+    if not model:
+        model = DEFAULT_MODEL
+
+    bg_names = list(bg_names or [])
+    char_names = list(char_names or [])
+
+    user_content = prompt or "Cerita"
+    if character_name:
+        user_content += (
+            f"\n\nNAMA KARAKTER UTAMA DARI PENGGUNA: {character_name}. "
+            "Gunakan nama ini sebagai tokoh utama yang konsisten di semua scene fiksi."
+        )
+    if scene_hints:
+        hints = "\n\nPETUNJUK SCENE DARI PENGGUNA (hanya ide/judul per scene, AI harus menulis narasi lengkap sendiri):\n"
+        for i, sc in enumerate(scene_hints, 1):
+            hints += (
+                f"\nScene {i}:"
+                f"\n  bg: {sc.get('bg', '')}"
+                f"\n  char: {sc.get('char', '')}"
+                f"\n  emotion: {sc.get('emotion', '')}"
+                f"\n  anim: {sc.get('anim', '')}"
+                f"\n  move: {sc.get('move', '')}"
+                f"\n  title: {sc.get('title', '')}"
+                f"\n  ide_teks: {sc.get('text', '')}"
+            )
+        hints += (
+            "\n\nATURAN WAJIB:"
+            "\n- Jumlah scene di output JSON HARUS SAMA PERSIS dengan jumlah scene petunjuk di atas."
+            "\n- Setiap scene petunjuk harus ada dalam output, dalam urutan yang sama."
+            "\n- Field 'ide_teks' di atas hanyalah ide/judul singkat. JANGAN menyalinnya apa adanya ke field 'text'."
+            "\n- Tulis 'text' sebagai narasi lengkap, menarik, dan koheren berdasarkan ide tersebut."
+            "\n- Field 'bg' dan 'char' WAJIB pakai nama aset yang tersedia (jangan membuat nama baru)."
+        )
+        user_content += hints
+
+    # Tambahkan instruksi vision jika ada gambar referensi
+    if image_refs:
+        user_content += (
+            "\n\nGAMBAR REFERENSI (dengan analisis visual):"
+            "\n- Kamu akan menerima satu atau lebih gambar di bawah ini. Analisis setiap gambar."
+            "\n- Untuk SETIAP scene, tentukan area teks narasi yang AMAN (tidak menutupi wajah karakter, "
+            "elemen penting background, atau subjek utama gambar)."
+            "\n- Masukkan field 'text_areas' di setiap scene: daftar objek dengan kunci:"
+            "\n    sentence: kalimat narasi (pecah dari 'text' kalimat per kalimat)"
+            "\n    x, y: koordinat pojok kiri atas area teks (0-1000 skala persen)"
+            "\n    w, h: lebar dan tinggi area teks (0-1000 skala persen)"
+            "\n    align: 'center' | 'left' | 'right'"
+            "\n- Posisikan teks di area yang kosong/tengah, hindari sudut-sudut yang ramai."
+            "\n- Jika tidak ada area yang aman, gunakan x=100, y=700, w=800, h=200 (bagian bawah tengah)."
+        )
+
+    # Siapkan content user: teks + gambar (multimodal)
+    user_message_content = [{"type": "text", "text": user_content}]
+    if image_refs:
+        for img_path in image_refs:
+            try:
+                import base64
+                from pathlib import Path
+                p = Path(img_path)
+                if p.exists():
+                    mime = "image/jpeg" if p.suffix.lower() in (".jpg", ".jpeg") else "image/png"
+                    b64 = base64.b64encode(p.read_bytes()).decode("utf-8")
+                    user_message_content.append({
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{mime};base64,{b64}"},
+                    })
+            except Exception:  # noqa: BLE001
+                # Lewati gambar yang tidak bisa dibaca, tetap lanjutkan dengan teks saja
+                pass
+
+    client = OpenAI(api_key=api_key, base_url=base_url)
+    resp = client.chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": build_system_prompt(bg_names, char_names, system_prompt)},
+            {"role": "user", "content": user_message_content},
+        ],
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
+
+    story = _extract_json(resp.choices[0].message.content)
+    story = assets.sanitize_story(story, bg_names, char_names)
+    if not story["scenes"]:
+        raise ValueError("AI tidak menghasilkan scene bertext. Coba generate lagi.")
+    return story

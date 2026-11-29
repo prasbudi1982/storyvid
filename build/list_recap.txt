@@ -1,0 +1,3 @@
+file '/data/data/com.termux/files/home/storyvid/build/recap_lead.wav'
+file '/data/data/com.termux/files/home/storyvid/build/recap_speech.wav'
+file '/data/data/com.termux/files/home/storyvid/build/recap_tail.wav'
