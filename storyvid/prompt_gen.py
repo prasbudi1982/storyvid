@@ -15,7 +15,7 @@ Jenis per scene: "image" (gambar diam), "video", "frames" (folder frame animasi)
 import os
 import re
 
-from . import assets, dialog, story_gen
+from . import assets, dialog, film_check, script_formats, story_gen
 
 KINDS = ("image", "video", "frames")
 MAX_SCENES = 12
@@ -37,6 +37,18 @@ _SUFFIX_IMAGE = "vertical 9:16, whole subject visible and not cropped, empty low
 _SUFFIX_FRAMES = ("vertical 9:16, same camera angle, same background and same colors in every frame, whole subject visible and not cropped, "
                   "empty lower third for subtitles, no text, no letters, no watermark")
 _SUFFIX_LIPSYNC = ("same image in every frame except the mouth; vertical 9:16, all characters visible with clear faces, natural setting, empty lower third, no text, no watermark")
+_SUFFIX_CARD = ("square 4:5 composition, ONE clear main subject centered with the key objects separated and fully visible, "
+                "simple uncluttered background, soft even light, no text, no letters, no watermark")      # gambar akan jadi kartu foto di papan 2D
+MAX_CARDS = 4          # kartu foto maksimal per scene (sama dengan board2d.MAX_CARDS)
+
+
+def _card_groups(s):
+    """Indeks kalimat per kartu: satu kartu per kalimat (maks 4); kalimat lebih banyak dibagi rata. Rumus sama dengan main._apply_bg_mix."""
+    n_sent = max(1, len(s["sents"]))
+    n = min(n_sent, MAX_CARDS)
+    return [[i for i in range(n_sent) if i * n // n_sent == g] for g in range(n)]
+
+
 _SUFFIX_TITLE = "vertical 9:16, large calm empty area in the middle for title text, no text, no letters, no watermark"
 
 _KIND_LABEL = {"image": "gambar diam", "video": "video", "frames": "frame animasi"}
@@ -71,7 +83,7 @@ def _split_turns(turns, n):
     return [turns[k * total // n:(k + 1) * total // n] for k in range(n)]
 
 
-def _say(turns, max_words=40, voice=False):
+def _say(turns, max_words=40, voice=False, partner=False, alone=False):
     """Kalimat dialog untuk prompt video: siapa bicara apa (kutipan persis dari teks scene, bahasa aslinya)."""
     out, used = [], 0
     for spk, txt in turns:
@@ -86,11 +98,90 @@ def _say(turns, max_words=40, voice=False):
     if voice:       # shot "see" (vlog): tokoh tidak tampak, suara jadi voice-over
         return "voice-over by " + ", then ".join(out).replace("character ", "", 1) + \
                " (A is not visible, no lip movement, speaking the quoted words as written)"
+    if len({_who(spk) for spk, _ in turns if str(_).strip()}) < 2 and partner:     # satu pembicara, ada tokoh lain di scene
+        return "speaking to the other character in the scene (not to the camera) with natural lip movements and gestures, " + \
+               ", then ".join(out) + " (speaking the quoted words as written)"
+    if len({_who(spk) for spk, _ in turns if str(_).strip()}) < 2 and alone:       # sendirian di scene (cerita punya banyak tokoh)
+        return "speaking quietly to himself or herself (not to the camera) with natural lip movements, " + \
+               ", then ".join(out) + " (speaking the quoted words as written)"
     if len({_who(spk) for spk, _ in turns if str(_).strip()}) < 2:      # satu pembicara: monolog ke kamera
         return "speaking directly to the camera with natural lip movements and gestures, " + ", then ".join(out) + \
                " (speaking the quoted words as written)"
     return "the characters talk to each other in turns with natural lip movements and gestures, " + ", then ".join(out) + \
            " (speaking the quoted words as written)"
+
+
+_QUOTE_RE = re.compile(r'[\"\u201c]([^\"\u201c\u201d]{2,220})[\"\u201d]')
+
+
+def _extract_quotes(text):
+    """Kutipan ucapan dalam teks scene (termasuk yang diberi 'gumamnya', 'bisiknya', 'batinnya'):
+    [{'q', 'frac' (posisi 0-1 dalam teks), 'before', 'after'}]. Dipakai agar ucapan tokoh tidak hilang."""
+    text = str(text or "")
+    out = []
+    for m in _QUOTE_RE.finditer(text):
+        q = m.group(1).strip().strip(",;:-").strip()
+        if len(q.split()) < 1 or not re.search(r"\w", q):
+            continue
+        out.append({"q": q, "frac": m.start() / max(1, len(text)),
+                    "before": _QUOTE_RE.sub(" . ", text[:m.start()]), "after": text[m.end():m.end() + 45]})
+    return out[:8]
+
+
+def _labels_of(character):
+    """Label tokoh dari 'Nama: ciri. Nama2: ciri' -> ['Nama', 'Nama2']."""
+    return [m.group(1).strip() for m in _SEG_RE.finditer(str(character or ""))]
+
+
+def _guess_speaker(qt, labels, default="A"):
+    """Tebak siapa yang bicara: nama tokoh di sebutan pembicara tepat setelah kutipan ('kata Ibu'), lalu nama tokoh
+    terakhir yang disebut sebelum kutipan, lalu tokoh pertama."""
+    if not labels:
+        return default
+    def find(label, s):
+        pat = r"(?<!\w)" + re.escape(label.split()[0].lower()) + r"(?!\w)"
+        return [m.start() for m in re.finditer(pat, s.lower())]
+    after = re.split(r"[.!?]", qt.get("after", ""))[0]
+    if not re.search(r"(?i)\b(kata|ujar|sahut|bisik|ucap|tanya|jawab|gumam|seru|teriak|batin|lirih|berkata|lanjut|timpal)", after):
+        after = ""      # tanpa kata kerja ucap, nama setelah kutipan biasanya awal kalimat baru, bukan pembicara
+    hits = [(min(find(l, after)), l) for l in labels if find(l, after)]
+    if hits:
+        return min(hits)[1]
+    before = qt.get("before", "")
+    segs = [x for x in re.split(r"[.!?]", before) if x.strip()]
+    for lead in reversed(segs[-2:]):      # kalimat pengantar kutipan (atau kalimat sebelumnya): pembicara = subjek = nama yang disebut PERTAMA
+        first_hit = [(min(find(l, lead)), l) for l in labels if find(l, lead)]
+        if first_hit:
+            return min(first_hit)[1]
+    last = [(max(find(l, before)), l) for l in labels if find(l, before)]
+    if last:
+        return max(last)[1]
+    return labels[0]
+
+
+def _norm(s):
+    return re.sub(r"[^a-z0-9]+", " ", str(s).lower()).strip()
+
+
+def _merge_quotes(parts, quotes, labels, need):
+    """Pastikan setiap kutipan di teks scene diucapkan di salah satu shot: yang belum dipakai AI ditambahkan ke shot sesuai
+    posisinya dalam teks (maks 3 baris per shot, urutan bicara mengikuti teks). Mengembalikan parts baru."""
+    parts = [list(p) for p in (parts or [])]
+    while len(parts) < need:
+        parts.append([])
+    have = " | ".join(_norm(t) for p in parts for _w, t in p)
+    for qt in quotes or []:
+        key = _norm(" ".join(qt["q"].split()[:6]))
+        if key and key in have:
+            continue
+        k = min(need - 1, int(qt["frac"] * need))
+        while k < need and len(parts[k]) >= 3:
+            k += 1
+        if k >= need:
+            continue
+        parts[k].append((_who(_guess_speaker(qt, labels)), _words(qt["q"], 24)))
+        have += " | " + _norm(qt["q"])
+    return parts
 
 
 _SEG_RE = re.compile(r"([A-Z][\w.\- ]{0,24}):\s*(.*?)(?=(?:\s*[;.]\s*[A-Z][\w.\- ]{0,24}:\s)|$)", re.S)
@@ -111,6 +202,90 @@ def _char_for(character, labels):
     keys = [dialog.key(x) for x in labels]
     keep = [(n, d) for n, d in segs if any(dialog.key(n) == k or dialog.key(n) in k or k in dialog.key(n) for k in keys)]
     return "; ".join(f"{n}: {d}" for n, d in keep) if keep else character
+
+
+_SAME_RE = re.compile(r"\s*\(\s*same (?:person|man|woman|character) as [^)]*\)", re.I)
+
+
+def _match_labels(labels, text):
+    """Label tokoh yang namanya (kata pertama) disebut di teks."""
+    t = str(text or "").lower()
+    out = []
+    for l in labels:
+        parts = str(l).split()
+        if parts and re.search(r"(?<!\w)" + re.escape(parts[0].lower()) + r"(?!\w)", t):
+            out.append(l)
+    return out
+
+
+def _valid_cast(labels, raw):
+    """Daftar cast dari AI -> label tokoh yang dikenal (urutan mengikuti daftar karakter)."""
+    if not isinstance(raw, list):
+        return []
+    keys = [dialog.key(x) for x in raw if isinstance(x, str) and x.strip()]
+    return [l for l in labels if any(dialog.key(l) == k or (len(k) >= 3 and (k in dialog.key(l) or dialog.key(l) in k)) for k in keys)]
+
+
+_SAME_NAMES_RE = re.compile(r"same (?:person|man|woman|character) as ([^)]+)", re.I)
+
+
+def _same_groups(character):
+    """Kelompok nama yang orangnya sama ('(same person as X)'): [{key, key}, ...]."""
+    groups = []
+    for m in _SEG_RE.finditer(str(character or "")):
+        mm = _SAME_NAMES_RE.search(m.group(2))
+        if not mm:
+            continue
+        ks = {dialog.key(m.group(1))} | {dialog.key(x) for x in re.split(r"\s*(?:,|/|&|\band\b)\s*", mm.group(1)) if x.strip()}
+        merged = [g for g in groups if g & ks]
+        for g in merged:
+            ks |= g
+            groups.remove(g)
+        groups.append(ks)
+    return groups
+
+
+def _one_per_person(labels, groups, prefer):
+    """Bila beberapa label adalah orang yang sama (menyamar), sisakan satu: yang ada di prefer, jika tidak yang pertama."""
+    out, dropped = list(labels), set()
+    for g in groups:
+        inn = [l for l in out if dialog.key(l) in g]
+        if len(inn) > 1:
+            keep = next((l for l in inn if l in prefer), inn[0])
+            dropped |= {l for l in inn if l != keep}
+    return [l for l in out if l not in dropped]
+
+
+def _pick_cast(labels, shot_cast, scene_cast, shot_text, scene_text):
+    """Tokoh yang tampil di satu klip: cast shot dari AI + nama yang disebut di aksi/frame/pembicara; bila kosong,
+    cast scene dari AI, lalu nama di teks scene, terakhir semua tokoh. Urutan mengikuti daftar karakter."""
+    got = set(_valid_cast(labels, shot_cast)) | set(_match_labels(labels, shot_text))
+    if not got:
+        got = set(_valid_cast(labels, scene_cast)) | set(_match_labels(labels, scene_text))
+    return [l for l in labels if l in got] or list(labels)
+
+
+def _cast_for_clip(character, labels, shot_cast, scene_cast, shot_text, scene_text):
+    """_pick_cast + satu orang hanya satu kali (tokoh menyamar: pilih yang disebut AI untuk shot/scene, lalu yang disebut di aksi)."""
+    picked = _pick_cast(labels, shot_cast, scene_cast, shot_text, scene_text)
+    prefer = (_valid_cast(labels, shot_cast) or _match_labels(labels, shot_text) or _valid_cast(labels, scene_cast))
+    return _one_per_person(picked, _same_groups(character), prefer)
+
+
+def _prompt_char(character, labels):
+    """Deskripsi tokoh untuk prompt: hanya tokoh yang tampil; penanda '(same person as X)' dibuang (hanya untuk AI)."""
+    return _SAME_RE.sub("", str(_char_for(character, labels) or "")).strip()
+
+
+def _fix_map(text, scene_text):
+    """'map' dalam bahasa Indonesia = map berkas; AI kadang menerjemahkannya jadi 'map' (peta). Ganti jadi 'folder' di luar tanda kutip."""
+    low = str(scene_text or "").lower()
+    if not re.search(r"(?<!\w)map(?!\w)", low) or re.search(r"(?<!\w)peta(?!\w)", low):
+        return text
+    segs = str(text).split('"')
+    for i in range(0, len(segs), 2):         # segmen genap = di luar kutipan ucapan
+        segs[i] = re.sub(r"\bmaps\b", "folders", re.sub(r"\bmap\b", "folder", segs[i], flags=re.I), flags=re.I)
+    return '"'.join(segs)
 
 
 def _lip_slots(turns):
@@ -224,6 +399,7 @@ def prepare_scenes(raw_scenes):
         if film and film_dialog == "off":
             is_dialog, turns = False, None
         ai_dialog = bool(film and film_dialog == "ai" and not is_dialog)
+        quotes = _extract_quotes(text) if ai_dialog else []
         vlog = bool(film and str(sc.get("film_style") or "cine").strip().lower() == "vlog")
         # Jumlah klip mode film: film_clips = angka (manual) atau "auto"/kosong/0 -> otomatis dari teks scene
         # (1 klip per 2 kalimat, dibulatkan ke atas, batas 1..MAX_CLIPS).
@@ -239,7 +415,7 @@ def prepare_scenes(raw_scenes):
             "text": text, "sents": sents, "title": str(sc.get("title") or "").replace("**", "").strip(),
             "kind": kind, "mode": mode if kind == "frames" else None, "dialog": is_dialog,
             "n_frames": _frame_count(kind, mode, len(sents), is_dialog),
-            "film": film, "n_clips": n_clips if film else 0, "turns": turns, "ai_dialog": ai_dialog, "vlog": vlog,
+            "film": film, "n_clips": n_clips if film else 0, "turns": turns, "ai_dialog": ai_dialog, "quotes": quotes, "vlog": vlog,
         })
         if is_dialog and turns:
             out[-1]["slots"], out[-1]["extra"] = _lip_slots(turns)
@@ -255,7 +431,10 @@ def prepare_scenes(raw_scenes):
     return out
 
 
-def build_ai_prompt(theme, intro_text, scenes, style_hint="", character_hint=""):
+def build_ai_prompt(theme, intro_text, scenes, style_hint="", character_hint="", photo_card=False, script_format=""):
+    lead = script_formats.visual_lead(script_format) if script_format else "character"      # product = subjek tetap berupa produk (iklan, review)
+    product_mode = lead == "product"        # iklan / review: tiap scene menampilkan produknya, bukan tokoh
+    thing_cards = lead != "character"       # produk / subjek (edukasi, fakta, berita, ...): kartu menampilkan bendanya, bukan tokoh
     lines = []
     for i, s in enumerate(scenes, 1):
         head = f"Scene {i} [{s['kind']}"
@@ -282,7 +461,9 @@ def build_ai_prompt(theme, intro_text, scenes, style_hint="", character_hint="")
                      "all speaking characters fully visible in the same frame (describe them all in base, one speaking at a time)")
         if s.get("ai_dialog"):
             head += ("; DIALOG BY AI: read the story of this scene; if characters in it would talk to each other, write short spoken lines "
-                     "for them in the shots (same language as the scene description); if nobody would speak, write none")
+                     "for them in the shots (same language as the scene description); quoted words in the text are always spoken lines "
+                     "(even muttered or whispered); when two characters are in the scene let the other one answer or react with a short line when it fits; "
+                     "if nobody would speak, write none")
         if s.get("vlog"):
             head += ("; VLOG style: handheld/selfie, natural daylight. A talks alone to the camera or explains what he sees; "
                      "each shot has type \"talk\" (A visible, speaking to camera) or \"see\" (A NOT visible: camera shows the object/place A talks about, A is voice-over); "
@@ -290,6 +471,9 @@ def build_ai_prompt(theme, intro_text, scenes, style_hint="", character_hint="")
         if s.get("film"):
             head += (f", FILM scene: exactly {s['n_clips']} consecutive shots that play back to back as ONE continuous scene "
                      "(no narration; the picture alone tells the story)")
+        card_scene = bool(photo_card and s["kind"] == "image" and not s.get("film"))
+        if card_scene:
+            head += f", CARD scene: exactly {len(_card_groups(s))} cards"
         head += "]"
         label = "\n  scene description: " if s.get("film") else "\n  narration: "
         body = " ".join(s["sents"])
@@ -298,49 +482,118 @@ def build_ai_prompt(theme, intro_text, scenes, style_hint="", character_hint="")
             body = " || ".join(
                 f"shot {k}: " + (" / ".join(f"{a}: {t}" for a, t in part) if part else "(no lines; characters react silently)")
                 for k, part in enumerate(_split_turns(s["turns"], s["n_clips"]), 1))
-        if len(body) > (900 if s.get("film") and s.get("dialog") else 600):
-            body = body[:(900 if s.get("film") and s.get("dialog") else 600)] + "..."
-        lines.append(head + label + body + (f"\n  title: {s['title']}" if s["title"] else ""))
+        _lim = 1100 if s.get("film") and (s.get("dialog") or s.get("ai_dialog")) else 600
+        if len(body) > _lim:
+            body = body[:_lim] + "..."
+        qline = ""
+        if s.get("ai_dialog") and s.get("quotes"):
+            qline = ("\n  spoken lines found in the text, in story order (EVERY one must be spoken by the right character in the shot where it happens, "
+                     "even if the text says muttered/whispered/thought; use the words exactly): "
+                     + " ; ".join('"' + q["q"] + '"' for q in s["quotes"]))
+        cline = ""
+        if card_scene:
+            cline = (("\n  cards (each card = ONE image, shown as numbered cards in this order; one consistent art style; each card shows ONLY the product, object or subject of its own "
+                      "sentence(s); no people unless the sentence itself is about a person): ") if thing_cards else
+                     ("\n  cards (each card = ONE image, shown as numbered storyboard cards in this order; the SAME people, place, light and style in every card; "
+                      "each card shows ONLY the moment of its own sentence(s)): ")) \
+                    + " | ".join(f"card {g}: " + " ".join(s["sents"][i] for i in grp) for g, grp in enumerate(_card_groups(s), 1))
+        lines.append(head + label + body + qline + cline + (f"\n  title: {s['title']}" if s["title"] else ""))
     need_title = any(s["title"] for s in scenes)
     any_script = any(s.get("dialog") and s.get("film") for s in scenes)      # naskah [A]/[B], khusus scene mode film
     any_ai_dialog = any(s.get("ai_dialog") for s in scenes)                     # dialog ditentukan AI, khusus scene mode film
     any_lip_dialog = any(s.get("dialog") and s.get("kind") == "frames" and s.get("mode") == "lipsync" for s in scenes)
     any_dialog = any_script or any_ai_dialog or any_lip_dialog
+    any_film = any(s.get("film") for s in scenes)
+    any_card = any(photo_card and s["kind"] == "image" and not s.get("film") for s in scenes)
+    # scene gambar / video / frame biasa (bukan film, bukan kartu) pada format berpusat tokoh: lokasi tetap + penyambung antar scene
+    plain_flow = lead == "character" and any(not s.get("film") and not (photo_card and s["kind"] == "image") for s in scenes)
+    use_bible = any_film or (any_card and not thing_cards)        # tokoh + lokasi tetap antar klip film / antar kartu foto (bukan untuk kartu produk)
     char_words = max([60] + [24 * (2 + len(s.get("extra") or [])) for s in scenes if s.get("dialog") and s.get("kind") == "frames" and s.get("mode") == "lipsync"])
     schema = ['"style": "global visual style for ALL images: medium, palette, lighting, mood. English, max 25 words"',
               ('"character": "recurring character/subject look (age, clothes, colors) so every image matches; English, max 25 words; empty string if no recurring character"'
                if not any_dialog else
                '"character": "recurring look of ALL speaking characters so every image matches; English, each labeled with the same label used in the dialogue (A, B or the name), e.g. \'A: ... B: ...\' (age, clothes, colors)' + (', fixed left-to-right positions as stated in the scene' if any_lip_dialog else '') + ', max ' + str(char_words) + ' words"')]
+    if use_bible:
+        char_words = max(char_words, 150)
+        schema[1] = ('"character": "every person who appears, ONE entry per person, format \'Name: ...; Name2: ...\' with the names used in the story and no other colons; '
+                     'each entry max 30 words: age, FACE (shape, skin tone), HAIR, build, clothes and key props, so the same face can be drawn in every clip or card. '
+                     'If the story or the theme shows that two names or looks are the SAME person (disguise, undercover, alias; check the theme), keep one entry per name used in the story, '
+                     'give both entries the IDENTICAL age, face, hair and build, change only clothes and accessories, and end each entry with \'(same person as OtherName)\'; '
+                     'max ' + str(char_words) + ' words in total"')
+        schema.append('"locations": [{"id": "short_lowercase_id", "desc": "English, max 22 words: architecture, materials, colors, furniture and props of this place, no people, no time of day"}] '
+                      '(FILM and CARD scenes only: one entry per distinct place in the story; a place that returns in later scenes is ONE entry so it looks identical every time)')
+    elif plain_flow:
+        schema.append('"locations": [{"id": "short_lowercase_id", "desc": "English, max 22 words: architecture, materials, colors, furniture and props of this place, no people, no time of day"}] '
+                      '(one entry per distinct place in the story; a place that returns in later scenes is ONE entry so it looks identical every time)')
     if (intro_text or "").strip():
         schema.append('"intro": "opening title background image prompt, English, max 25 words, no text in image"')
+    if product_mode:
+        schema[1] = ('"character": "shared visual identity of the product line so all products look like one brand: packaging style, colors, materials, props; English, max 25 words; '
+                     'NO people; empty string if the products are unrelated; no brand text or logo letters"')
+    _char_flag = ('"product": "English, max 30 words: the exact product(s) THIS scene is about, true to their physical look (type, shape, color, packaging, contents), taken from the '
+                  'narration and the scene title; different scenes about different products get different descriptions; empty string for a scene that shows only the problem"' if product_mode
+                  else '"char": true if the recurring character appears in this scene, else false')
     scene_fields = ['"i": scene number',
                     '"base": "English, max 35 words: subject, setting, time/weather, mood, composition. Do NOT repeat the global style"',
-                    '"char": true if the recurring character appears in this scene, else false']
+                    _char_flag]
     if need_title:
         scene_fields.append('"title": "only for scenes that have a title: English, max 20 words, background image for that title card"')
-    if any(s.get("film") for s in scenes):
-        scene_fields.insert(2, '"place": "only for FILM scenes: English, max 18 words, the location/time/weather/light ONLY, no character and no action"')
-    scene_fields.append('"deltas": ["only for [frames] scenes with deltas: English, max 12 words each, ONLY what changes vs base (pose, expression, position)"]')
+    if use_bible:
+        scene_fields.insert(2, '"loc": "only for FILM and CARD scenes: id of this scene\'s place from the locations list (the same id whenever the story returns to the same place)"')
+        scene_fields.insert(3, '"light": "only for FILM and CARD scenes: time of day, weather and light of THIS scene only, English, max 8 words"')
+        scene_fields.insert(4, '"place": "only for FILM and CARD scenes whose place is NOT in locations: English, max 18 words, the location/time/weather/light ONLY, no character and no action"')
+        scene_fields.insert(5, '"cast": ["only for FILM and CARD scenes: names of the characters visible anywhere in this scene, exactly as in the character field"]')
+    elif plain_flow:
+        scene_fields[1] = ('"base": "English, max 35 words: subject, action, mood, composition. When "loc" is given do NOT describe the place again '
+                           '(only what happens in it). Do NOT repeat the global style"')
+        scene_fields.insert(2, '"loc": "id of this scene\'s place from the locations list (the same id whenever the story returns to the same place)"')
+        scene_fields.insert(3, '"light": "time of day, weather and light of THIS scene only, English, max 8 words"')
+    if any_card:
+        scene_fields.append('"cards": [{"product": "English, max 30 words: the product, object or subject this card shows, true to its look (from its own sentence)", "shot": "English, max 30 words: composition and angle for THIS card only, one clear main subject centered, no people, no text"}] (only for CARD scenes: exactly the requested number of cards, in order, each card the product or aspect of its own sentence)' if thing_cards else '"cards": [{"cast": ["names of the characters visible in this card, exactly as in the character field, max 3"], '
+                            '"shot": "English, max 30 words: composition, subject and visible action of THIS card only; one clear main subject, key objects separated and fully visible, '
+                            'no text"}] (only for CARD scenes: exactly the requested number of cards, in story order, each card a different moment of the same place)')
+    scene_fields.append('"deltas": ["only for [frames] scenes with deltas: English, max 12 words each, the pose, expression and position in THAT frame, '
+                        'a small step on from the previous frame (frame 1 = a small step from base) so the frames play as one continuous motion; '
+                        'describe ONLY what changes versus the previous frame (pose, expression, position of limbs/objects); NEVER change camera angle, background, light, colors or outfit"]')
     scene_fields.append('"motion": "only for [video] scenes that are NOT FILM scenes: English, max 20 words, camera/subject movement, smooth"')
+    if plain_flow:
+        scene_fields.append('"carry": "English, max 14 words: the state at the END of this scene (where the character is, what they hold or do, the light, the key prop) '
+                            'so the next scene can start from it; omit for FILM and CARD scenes"')
+        scene_fields.append('"cont": true if this scene continues directly from the previous scene (same place, same moment or shortly after), else false; when true, base MUST start from the previous scene\'s carry state (same character position, same place, same light) and only add what happens next')
     if any(s.get("film") for s in scenes):
         scene_fields.append(
             '"shots": [{"action": "only for FILM scenes, one object per shot, exactly the requested count, in story order: English, max 30 words, '
-            'what visibly happens in this shot (action + camera move), must NOT contradict "start". Every shot after the first MUST start exactly where the previous shot ended '
+            'what visibly happens in this shot (action + camera move), must match the start field of this shot. Every shot after the first MUST start exactly where the previous shot ended '
             '(same place, same character, same pose and position, same light); no cuts inside a shot; each shot is about 8-10 seconds'
             + ('. For DIALOG scenes the action must show the characters talking in turns exactly as in that shot\'s dialogue (who speaks, gestures, the listeners reacting)' if any_dialog else '') + '", '
-            + ('"type": "talk" or "see" (VLOG scenes only), ' if any(s.get("vlog") for s in scenes) else '') + '"start": "English, max 12 words: the exact FIRST frame of this shot (character pose/position, camera framing), still pose only, no movement; for shot 2+ identical to the previous shot\'s end (except "see" shots: start on the object itself)", '
-            '"end": "English, max 12 words: the exact final frame of this shot (character pose/position, camera framing); unless the shot is type \"see\", the character\'s face must be large, clearly visible and facing the camera"'
-            + (', "say": [{"who": "character label, same as in character field", "line": "spoken line, max 14 words, same language as the scene description"}]'
+            + ('"type": "talk or see (VLOG scenes only)", ' if any(s.get("vlog") for s in scenes) else '') + '"cast": ["names of the characters visible in this shot, exactly as in the character field, max 3"], "start": "English, max 12 words: the exact FIRST frame of this shot (character pose/position, camera framing), still pose only, no movement; for shot 2+ identical to the previous shot\'s end (except see-type shots: start on the object itself)", '
+            '"end": "English, max 12 words: the exact final frame of this shot (character pose/position, camera framing); unless the shot is see-type, the character\'s face must be large, clearly visible and facing the camera"'
+            + (', "say": [{"who": "character label, same as in character field", "line": "spoken line, max 20 words, same language as the scene description"}]'
                ' (only for scenes marked DIALOG BY AI; 0-3 lines per shot in speaking order; the action must show them speaking; empty list if nobody speaks in this shot)' if any_ai_dialog else '')
             + '}]')
     return (
         "You write prompts for AI image/video generators for a vertical (9:16) narrated short video.\n"
         "Rules: output ONLY valid JSON, English prompts, concise, concrete, visual (no abstract words), "
-        "no text/letters in images, no real people or brand names, keep the same character and art direction across all scenes, "
+        "no text/letters in images, no real people or brand names, keep the same "
+        + ("product look" if lead == "product" else "character") + " and art direction across all scenes, "
         "whole body of people/animals fully visible"
         + (" (except dialogue scenes: natural seated or upper-body framing with clear faces)" if any_lip_dialog else "")
         + ", keep composition simple.\n"
-        "Omit fields that do not apply to a scene (do not output empty ones).\n\n"
+        "Omit fields that do not apply to a scene (do not output empty ones).\n"
+        + ("FILM/CARD continuity rules: (1) the whole film is ONE story: every person keeps the same face, hair, age and outfit in every scene unless the story visibly changes it; "
+           "a disguised person or one who goes by two names is still ONE person with ONE face; (2) call a person by exactly one name in the action/start/end fields, "
+           "never by two names and never just 'the man'; (3) a place that appears again later reuses the same locations entry and loc id, only the light changes; "
+           "(4) cast lists ONLY people actually visible, at most 3 per shot, never people the text does not mention; "
+           "(5) the first shot of a scene shows clearly who is where, and continues logically from the end of the previous scene when the place is the same; "
+           "(6) recurring props (name tag, folder, flash drive, cleaning cart) look identical every time; "
+           "(7) Indonesian 'map' means a paper document folder: write 'folder', never 'map'; "
+           "(8) CARD scenes: the cards of one scene tell ONE continuous story in order, same people and same place in every card, only the moment and the camera angle change.\n" if use_bible else "")
+        + "\n"
+        + script_formats.visual_block(script_format) + "\n"
+        + ("Subject = the PRODUCT of each scene. Field \"product\" gives, per scene, the exact product(s) that scene is about (a video about several products shows a different product in each scene); "
+           "\"character\" is only the shared look of the product line. NEVER invent a recurring person or character; no people unless the narration describes someone using the product, and then only partly (hands, upper body).\n" if lead == "product" else "")
+        + ("No fixed subject: leave \"character\" empty and \"char\" false unless a person truly recurs through the narration; each image shows what its own scene is about.\n" if lead == "subject" else "")
+        + "\n"
         f"Video theme: {theme or '-'}\n"
         + (f"Opening text: {intro_text}\n" if (intro_text or "").strip() else "")
         + (f"Required global visual style (the \"style\" field MUST express this): {style_hint}\n" if style_hint else "")
@@ -363,62 +616,143 @@ def _fix_deltas(deltas, need):
     return ds
 
 
-def compose(scenes, ai, intro_text="", style_hint="", character_hint=""):
+def compose(scenes, ai, intro_text="", style_hint="", character_hint="", photo_card=False, script_format=""):
     """Gabungkan jawaban AI + aturan tetap menjadi daftar prompt final per scene. Mengembalikan (hasil, peringatan)."""
     warnings = []
     style = _words(style_hint, 45) if style_hint else _words(ai.get("style"), 30)   # gaya preset pengguna menang atas pilihan AI
     has_dialog = any((x.get("film") and (x.get("dialog") or x.get("ai_dialog")))
                      or (x.get("dialog") and x.get("kind") == "frames" and x.get("mode") == "lipsync") for x in scenes)   # film atau lipsync percakapan
     _maxc = max([65] + [26 * (2 + len(x.get("extra") or [])) for x in scenes if x.get("dialog") and x.get("kind") == "frames" and x.get("mode") == "lipsync"])
-    character = _words(character_hint, 45) if character_hint else _words(ai.get("character"), _maxc if has_dialog else 30)   # tokoh episode sebelumnya dikunci
+    product_mode = script_formats.visual_lead(script_format) == "product"
+    thing_cards = script_formats.visual_lead(script_format) != "character"
+    char_lead = (script_formats.visual_lead(script_format) if script_format else "character") == "character"      # sama dengan `lead` di build_ai_prompt
+    any_film = any(x.get("film") for x in scenes) or (not thing_cards and any(photo_card and x["kind"] == "image" for x in scenes))
+    if any_film:
+        _maxc = max(_maxc, 150)
+    character = _words(character_hint, 150 if any_film else 45) if character_hint else _words(ai.get("character"), _maxc if (has_dialog or any_film) else 30)   # tokoh episode sebelumnya dikunci
+
     by_i = {}
     for pos, it in enumerate([x for x in (ai.get("scenes") or []) if isinstance(x, dict)]):
         try:
             by_i[int(it.get("i"))] = it
         except (TypeError, ValueError):
             by_i.setdefault(pos + 1, it)      # tanpa nomor: pakai urutan
+    locs = {}
+    for x in (ai.get("locations") if isinstance(ai.get("locations"), list) else []):
+        if isinstance(x, dict) and str(x.get("id") or "").strip() and _words(x.get("desc"), 26):
+            locs[str(x["id"]).strip().lower()] = _words(x.get("desc"), 26)
     res_scenes = []
+    prev_carry = ""; prev_ref = ""       # kondisi akhir scene sebelumnya (field "carry" AI, atau frame terakhir), dipakai scene lanjutan
     for n, s in enumerate(scenes, 1):
         it = by_i.get(n) or {}
         base = _words(it.get("base"), 45)
         if not base:
             base = _words(s["sents"][0], 25)
-            warnings.append(f"Scene {n}: AI tidak memberi deskripsi, memakai kalimat pertama narasi.")
+            if not s.get("film") and not (photo_card and s["kind"] == "image"):        # scene film/kartu memakai place/loc, bukan base
+                warnings.append(f"Scene {n}: AI tidak memberi deskripsi, memakai kalimat pertama narasi.")
         with_char = character if it.get("char") is not False else ""
+        prod_s = _words(it.get("product"), 34) if product_mode else ""
+        if product_mode:          # iklan / review: produk scene ini (+ identitas lini produk), bukan tokoh
+            with_char = _join(prod_s, character) if prod_s else ""
+            if not prod_s and n > 1:
+                warnings.append(f"Scene {n}: AI tidak menyebut produk, gambar mengikuti deskripsi scene saja (cek manual).")
+        if s.get("film"):         # validasi: teks scene film harus berupa adegan yang bisa difilmkan
+            _fc = film_check.check_scene(s.get("text"), vlog=bool(s.get("vlog")))
+            if _fc["level"] != film_check.OK:
+                warnings.append(f"Scene {n} (mode film): teks kurang cocok untuk film ({_fc['score']}/100). " + " ".join(_fc["reasons"][:2]) +
+                                (" Saran: " + _fc["tips"][0] if _fc["tips"] else ""))
         items = []
         kind = s["kind"]
-        if kind == "image":
+        # scene biasa (bukan film/kartu): pakai lokasi + cahaya dari daftar locations dan sambung dari akhir scene sebelumnya,
+        # supaya gambar/video/frame antar scene berkesinambungan (sebelumnya field loc/light/carry/cont diminta ke AI tapi tidak dipakai)
+        place_p, cont_p, end_p, ref_in = "", "", "", ""
+        if not s.get("film") and not (photo_card and kind == "image"):
+            _lp = locs.get(str(it.get("loc") or "").strip().lower())
+            _lt = _words(it.get("light"), 10)
+            place_p = _join(_lp, _lt) if _lp else _lt
+            end_p = _words(it.get("carry"), 16)
+            if it.get("cont") is True and prev_carry:
+                cont_p = "continues directly from the previous scene, same place, same light, same character, opening state: " + prev_carry
+                ref_in = prev_ref      # gambar terakhir scene sebelumnya dipakai sebagai referensi otomatis (bila sudah dibuat)
+            prev_carry = end_p
+        prev_ref = ""                  # diisi lagi di bawah bila scene ini menghasilkan gambar bernama (gambar diam / video / frame)
+        if kind == "image" and photo_card and not s.get("film") and thing_cards:
+            # gabung 2D, iklan / review: tiap kartu menampilkan produk kalimatnya; tanpa tokoh, lokasi, dan cast
+            ai_cards = [c for c in (it.get("cards") if isinstance(it.get("cards"), list) else []) if isinstance(c, dict)]
+            for g, grp in enumerate(_card_groups(s), 1):
+                c = ai_cards[g - 1] if g - 1 < len(ai_cards) else {}
+                sent_txt = " ".join(s["sents"][i] for i in grp)
+                shot = _words(c.get("shot"), 34) or base or _words(sent_txt, 30)
+                prod_c = _words(c.get("product"), 34) or prod_s
+                if not _words(c.get("shot"), 34):
+                    warnings.append(f"Scene {n} kartu {g}: AI tidak memberi deskripsi, memakai deskripsi scene.")
+                items.append({"label": f"Gambar kartu {g} (kalimat {grp[0] + 1})", "file": f"bg_scene_{n}_s{g}",
+                              "prompt": _join(prod_c, shot, character, _strip_ar(style), _SUFFIX_CARD)})
+        elif kind == "image" and photo_card and not s.get("film"):
+            # gabung 2D: SATU kartu per kalimat (maks 4), semua kartu satu scene memakai tokoh, lokasi, dan gaya yang sama
+            _loc = locs.get(str(it.get("loc") or "").strip().lower())
+            place_c = _join(_loc, _words(it.get("light"), 10)) if _loc else (_words(it.get("place"), 22) or base)
+            ai_cards = [c for c in (it.get("cards") if isinstance(it.get("cards"), list) else []) if isinstance(c, dict)]
+            labs_c = _labels_of(character)
+            for g, grp in enumerate(_card_groups(s), 1):
+                c = ai_cards[g - 1] if g - 1 < len(ai_cards) else {}
+                sent_txt = " ".join(s["sents"][i] for i in grp)
+                shot = _words(c.get("shot"), 34)
+                if not shot:
+                    shot = _words(sent_txt, 30)
+                    warnings.append(f"Scene {n} kartu {g}: AI tidak memberi deskripsi, memakai kalimat narasi.")
+                cast = _cast_for_clip(character, labs_c, c.get("cast"), it.get("cast"), shot, sent_txt)
+                items.append({"label": f"Gambar kartu {g} (kalimat {grp[0] + 1})", "file": f"bg_scene_{n}_s{g}",
+                              "prompt": _fix_map(_join(place_c, shot, _prompt_char(character, cast), _strip_ar(style), _SUFFIX_CARD), s["text"])})
+        elif kind == "image":
             items.append({"label": "Gambar scene", "file": f"bg_scene_{n}",
-                          "prompt": _join(base, with_char, style, _SUFFIX_IMAGE)})
+                          "prompt": _join(base, place_p, cont_p, with_char, style, _SUFFIX_IMAGE),
+                          **({"ref_file": ref_in} if ref_in else {})})
+            prev_ref = f"bg_scene_{n}"
         elif kind == "video" and s.get("film"):
             raw = [x for x in (it.get("shots") if isinstance(it.get("shots"), list) else []) if isinstance(x, dict)]
             shots = [(_words(x.get("action"), 34), _words(x.get("end"), 14), _words(x.get("start"), 14),
-                      "see" if (s.get("vlog") and str(x.get("type")).strip().lower() == "see") else "talk") for x in raw if _words(x.get("action"), 34)]
-            place = _words(it.get("place"), 22) or base
+                      "see" if (s.get("vlog") and str(x.get("type")).strip().lower() == "see") else "talk", x.get("cast")) for x in raw if _words(x.get("action"), 34)]
+            _loc = locs.get(str(it.get("loc") or "").strip().lower())
+            if _loc:      # lokasi yang sama di scene berbeda memakai deskripsi yang sama, hanya cahaya/waktu yang berubah
+                place = _join(_loc, _words(it.get("light"), 10))
+            else:
+                place = _words(it.get("place"), 22)
+                if not place:
+                    place = base
+                    warnings.append(f"Scene {n}: AI tidak memberi lokasi, memakai kalimat pertama cerita (cek manual).")
             need = s["n_clips"]
             if len(shots) < need:
                 warnings.append(f"Scene {n}: AI hanya memberi {len(shots)} dari {need} shot; sisanya diisi lanjutan umum, edit manual bila perlu.")
             shots = shots[:need]
             while len(shots) < need:
-                shots.append(("the action continues naturally and smoothly from the previous shot", "", "", "talk"))
+                shots.append(("the action continues naturally and smoothly from the previous shot", "", "", "talk", None))
             prev_end = ""
             parts = _split_turns(s["turns"], need) if (s.get("dialog") and s.get("turns")) else None   # dialog hanya di mode film
             if s.get("ai_dialog"):      # dialog tulisan AI: tiap shot membawa baris bicaranya sendiri
                 parts = []
                 for sh in [x for x in raw if _words(x.get("action"), 34)][:need]:     # sejajar dengan daftar shots
                     lines = sh.get("say") if isinstance(sh.get("say"), list) else []
-                    parts.append([(_who(x.get("who") or "A"), _words(x.get("line"), 18)) for x in lines
-                                  if isinstance(x, dict) and _words(x.get("line"), 18)][:3])
+                    parts.append([(_who(x.get("who") or "A"), _words(x.get("line"), 24)) for x in lines
+                                  if isinstance(x, dict) and _words(x.get("line"), 24)][:3])
                 parts += [[] for _ in range(need - len(parts))]
+                if s.get("quotes"):      # kutipan di teks scene yang terlewat AI ditambahkan ke shot yang sesuai
+                    parts = _merge_quotes(parts, s["quotes"], _labels_of(character), need)
                 if not any(parts):
                     warnings.append(f"Scene {n}: AI tidak membuat dialog (tidak ada tokoh yang bicara menurut ceritanya).")
-            for k, (action, end, start, typ) in enumerate(shots, 1):
+            for k, (action, end, start, typ, scast) in enumerate(shots, 1):
                 see = typ == "see"      # vlog: kamera menyorot objek, tokoh tidak tampak
                 wc = "" if see else with_char
-                say = _say(parts[k - 1], voice=see) if parts else ""
+                _labs = _labels_of(character)
+                _here = [l for l in _labs if _guess_speaker({"before": s["text"], "after": ""}, [l], "") and
+                         re.search(r"(?<!\w)" + re.escape(l.split()[0].lower()) + r"(?!\w)", s["text"].lower())]
+                say = _say(parts[k - 1], voice=see, partner=len(_here) >= 2, alone=len(_labs) >= 2 and len(_here) < 2) if parts else ""
                 if parts and not say and not s.get("ai_dialog"):
                     say = "the characters stay in frame and react silently, no speech"
                 first = prev_end if (k > 1 and prev_end and not see) else start      # pose awal klip = akhir klip sebelumnya
+                # hanya tokoh yang tampil di klip ini yang dideskripsikan (cast AI + nama di aksi/frame/pembicara)
+                _speakers = " ".join(str(_who(sp)) for sp, _t in (parts[k - 1] if parts else []))
+                wc = "" if see else _prompt_char(character, _cast_for_clip(character, _labs, scast, it.get("cast"), " ".join([action, start, end, first, _speakers]), s["text"]))
                 cont = ("continues directly from the last frame of the previous clip, same place, same light" + ("" if see else ", same character with the exact same face and appearance")
                         + (f" (last frame: {prev_end})" if (prev_end and not see) else "")) if k > 1 else ""
                 tail = ("vertical 9:16, handheld smartphone vlog look, natural light, " if s.get("vlog") else "vertical 9:16, ") + \
@@ -437,14 +771,18 @@ def compose(scenes, ai, intro_text="", style_hint="", character_hint=""):
                 items.append({"label": f"Prompt video klip {k} lengkap (text-to-video, berdiri sendiri)", "file": f + ".mp4",
                               "prompt": _join(wc, place, ("opening frame: " + first) if first else "", action, say, style, tail)})
                 prev_end = end or prev_end
+            for _it in items:
+                _it["prompt"] = _fix_map(_it["prompt"], s["text"])
         elif kind == "video":
             motion = _words(it.get("motion"), 26) or "slow gentle camera push-in, subtle natural movement"
             items.append({"label": "Gambar awal (image-to-video)", "file": f"bg_scene_{n}",
-                          "prompt": _join(base, with_char, style, _SUFFIX_IMAGE)})
+                          "prompt": _join(base, place_p, cont_p, with_char, style, _SUFFIX_IMAGE),
+                          **({"ref_file": ref_in} if ref_in else {})})
+            prev_ref = f"bg_scene_{n}"
             items.append({"label": "Gerak (untuk image-to-video)", "file": f"bg_scene_{n}.mp4",
-                          "prompt": _join(motion, "smooth motion, no cuts, no text")})
+                          "prompt": _join(motion, ("ending on: " + end_p) if end_p else "", "smooth motion, no cuts, no text")})
             items.append({"label": "Prompt video lengkap (text-to-video)", "file": f"bg_scene_{n}.mp4",
-                          "prompt": _join(base, motion, with_char, style, "vertical 9:16, smooth motion, no cuts, no text, no watermark")})
+                          "prompt": _join(base, place_p, cont_p, motion, ("ending on: " + end_p) if end_p else "", with_char, style, "vertical 9:16, smooth motion, no cuts, no text, no watermark")})
         else:  # frames
             mode = s["mode"]
             lip_labels = None
@@ -485,8 +823,18 @@ def compose(scenes, ai, intro_text="", style_hint="", character_hint=""):
                                    "keep everything else exactly identical: same characters, faces, seats, outfits, camera angle, background, lighting and colors",
                                    "reference scene: " + _join(base_l, with_char), "vertical 9:16, no text, no watermark")
                 else:
-                    pr = _join(base, d, with_char, style, _SUFFIX_FRAMES)
-                items.append({"label": lab, "file": f"anim_scene_{n}/bg_{i}.png", "prompt": pr})
+                    pr = _join(base, place_p, cont_p, with_char, style,
+                               f"frame {i + 1} of {len(deltas)} of ONE continuous animation, identical to the other frames except: {d}",
+                               _SUFFIX_FRAMES)
+                ref_f = ""
+                if i > 0:      # lipsync: edit dari frame 1; frame biasa: lanjut dari frame sebelumnya
+                    ref_f = f"anim_scene_{n}/bg_0.png" if lip_labels else f"anim_scene_{n}/bg_{i - 1}.png"
+                elif ref_in and not lip_labels:
+                    ref_f = ref_in
+                items.append({"label": lab, "file": f"anim_scene_{n}/bg_{i}.png", "prompt": pr,
+                              **({"ref_file": ref_f} if ref_f else {})})
+            if deltas:
+                prev_ref = f"anim_scene_{n}/bg_{len(deltas) - 1}.png"
         if s["title"]:
             tb = _words(it.get("title"), 28)
             if tb:
@@ -503,7 +851,7 @@ def compose(scenes, ai, intro_text="", style_hint="", character_hint=""):
     return {"style": style, "character": character, "intro": intro, "scenes": res_scenes}, warnings
 
 
-def generate(theme, intro_text, raw_scenes, gemini_api_key=None, model=None, style_hint="", character_hint=""):
+def generate(theme, intro_text, raw_scenes, gemini_api_key=None, model=None, style_hint="", character_hint="", photo_card=False, script_format=""):
     """Satu panggilan AI -> prompt final. Melempar ValueError/RuntimeError dengan pesan Indonesia bila gagal."""
     scenes = prepare_scenes(raw_scenes)
     if not scenes:
@@ -512,10 +860,10 @@ def generate(theme, intro_text, raw_scenes, gemini_api_key=None, model=None, sty
     key = (gemini_api_key or "").strip() or os.environ.get("GEMINI_API_KEY", "")
     if not key and not os.environ.get("GROQ_API_KEY"):
         raise RuntimeError("API key AI belum diatur (GEMINI_API_KEY atau GROQ_API_KEY).")
-    ai = story_gen._ai_json(build_ai_prompt(theme, intro_text, scenes, style_hint, character_hint), key, model or story_gen.GEMINI_DEFAULT_MODEL,
-                            expect="object", max_tokens=(5500 if any(x.get("film") for x in scenes) else 3500), tag="prompt-gambar")
+    ai = story_gen._ai_json(build_ai_prompt(theme, intro_text, scenes, style_hint, character_hint, photo_card, script_format), key, model or story_gen.GEMINI_DEFAULT_MODEL,
+                            expect="object", max_tokens=(7500 if any(x.get("film") for x in scenes) else (6000 if photo_card else 3500)), tag="prompt-gambar")
     if not ai:
         raise RuntimeError("AI tidak menjawab (cek koneksi/API key atau coba lagi).")
-    res, warnings = compose(scenes, ai, intro_text, style_hint, character_hint)
+    res, warnings = compose(scenes, ai, intro_text, style_hint, character_hint, photo_card=photo_card, script_format=script_format)
     res["warnings"] = warnings
     return res

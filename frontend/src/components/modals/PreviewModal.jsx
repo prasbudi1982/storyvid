@@ -3,11 +3,11 @@ import { mediaUrl } from "../../api/client";
 
 /**
  * Modal preview aset (gambar/video) ukuran besar.
- * Props: open, kind, name, isVideo, onClose
+ * Props: open, kind, name, isVideo, onClose, src (opsional: URL sendiri, mis. video hasil render di Gallery)
  */
-export default function PreviewModal({ open, kind, name, isVideo, onClose }) {
+export default function PreviewModal({ open, kind, name, isVideo, onClose, src: srcProp }) {
   if (!open) return null;
-  const src = mediaUrl(`/api/asset/${kind}/${encodeURIComponent(name)}`);
+  const src = srcProp || mediaUrl(`/api/asset/${kind}/${encodeURIComponent(name)}`);
   return (
     <div
       onClick={onClose}

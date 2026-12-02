@@ -183,7 +183,24 @@ def providers(nawaku_key=None, aistudio_key=None):
     return chain
 
 
-def _nawaku(prompt, key, aspect, requests):
+# Penyedia yang menerima gambar referensi (chat/completions multimodal). AI Studio hanya teks.
+_REF_PROVIDERS = ("Nawaku",)
+REF_INSTRUCTION = ("The attached image is the previous frame of the SAME continuous animation/scene. Keep exactly the same place, "
+                   "character design, outfit, art style, colors, light and camera framing; change only what the description below says.\n\n")
+
+
+def _ref_data_uri(ref_image):
+    """Bytes gambar -> data URI untuk content image_url."""
+    import base64
+    mime = "image/png"
+    if ref_image[:3] == b"\xff\xd8\xff":
+        mime = "image/jpeg"
+    elif ref_image[:4] == b"RIFF":
+        mime = "image/webp"
+    return f"data:{mime};base64," + base64.b64encode(ref_image).decode("ascii")
+
+
+def _nawaku(prompt, key, aspect, requests, ref_image=None):
     base = (os.environ.get("NAWAKU_BASE_URL") or NAWAKU_BASE_URL).rstrip("/")
     model = os.environ.get("NAWAKU_IMAGE_MODEL") or NAWAKU_MODEL
     where = f"Nawaku: {base}, model: {model}"
@@ -193,11 +210,18 @@ def _nawaku(prompt, key, aspect, requests):
         raise ImageGenError(f"NAWAKU_BASE_URL menunjuk ke AI Studio ({base}); set ke {NAWAKU_BASE_URL}")
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     full_prompt = f"{prompt}\n\nAspect ratio {aspect}."
+    content = full_prompt
+    if ref_image:
+        full_prompt = REF_INSTRUCTION + full_prompt
+        content = [{"type": "text", "text": full_prompt},
+                   {"type": "image_url", "image_url": {"url": _ref_data_uri(ref_image)}}]
     errors = []
     try:
-        r = _post(requests, f"{base}/images/generations", headers,
+        r = None if ref_image else _post(requests, f"{base}/images/generations", headers,
                   {"model": model, "prompt": full_prompt, "n": 1, "aspect_ratio": aspect})
-        if r.status_code == 200:
+        if r is None:
+            pass   # dengan gambar referensi: langsung ke chat/completions (images/generations hanya menerima teks)
+        elif r.status_code == 200:
             imgs = _extract_images(r.json(), headers, requests)
             if imgs:
                 return imgs[0]
@@ -213,7 +237,7 @@ def _nawaku(prompt, key, aspect, requests):
     try:
         r = _post(requests, f"{base}/chat/completions", headers,
                   {"model": model, "modalities": ["image", "text"],
-                   "messages": [{"role": "user", "content": full_prompt}],
+                   "messages": [{"role": "user", "content": content}],
                    "image_config": {"aspect_ratio": aspect}})
         if r.status_code == 200:
             imgs = _extract_images(r.json(), headers, requests)
@@ -266,7 +290,7 @@ def _aistudio(prompt, key, aspect, requests):
 _RUNNERS = {"Nawaku": _nawaku, "AI Studio": _aistudio}
 
 
-def generate_image(prompt, aspect="9:16", nawaku_key=None, aistudio_key=None):
+def generate_image(prompt, aspect="9:16", nawaku_key=None, aistudio_key=None, ref_image=None, info=None):
     """Buat satu gambar dari prompt lewat rantai penyedia aktif. Mengembalikan bytes gambar (PNG/JPEG/WEBP)."""
     import requests
 
@@ -279,6 +303,21 @@ def generate_image(prompt, aspect="9:16", nawaku_key=None, aistudio_key=None):
         raise ImageGenError("Tidak ada penyedia gambar aktif. Isi NAWAKU_API_KEY dan/atau AISTUDIO_API_KEY di .env "
                             "dan pastikan NAWAKU_IMAGE / AISTUDIO_IMAGE tidak diset false, lalu restart server.")
     errors = []
+    info = info if info is not None else {}
+    info["ref_used"], info["note"] = False, ""
+    if ref_image:
+        ref_errs = []
+        for name, key in chain:
+            if name not in _REF_PROVIDERS:
+                continue
+            try:
+                img = _RUNNERS[name](prompt, key, aspect, requests, ref_image=ref_image)
+                info["ref_used"] = True
+                return img
+            except ImageGenError as e:
+                ref_errs.append(f"[{name}] {e}")
+        detail = " | ".join(ref_errs)[:200] if ref_errs else "tidak ada penyedia aktif yang mendukung referensi"
+        info["note"] = f"Gambar referensi tidak dipakai ({detail}); gambar dibuat dari prompt teks saja."
     for name, key in chain:
         try:
             return _RUNNERS[name](prompt, key, aspect, requests)

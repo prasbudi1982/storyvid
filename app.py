@@ -29,7 +29,7 @@ DEFAULT_VOICE = "id-ID-ArdiNeural"
 TRANSITIONS = ("fade", "slide_left", "slide_right", "zoom_in", "wipe_left", "none")
 
 sys.path.insert(0, str(ROOT))
-from storyvid import aistudio_tts, videogen, imagegen, assets, story_gen, font_styles, tts, tts_presets, scene2d, style_ai, prompt_gen, style_presets, publish_kit, dialog  # noqa: E402
+from storyvid import aistudio_tts, videogen, imagegen, assets, story_gen, font_styles, tts, tts_presets, scene2d, style_ai, prompt_gen, style_presets, publish_kit, dialog, script_formats, film_check  # noqa: E402
 from storyvid.anim import INTRO_ANIMS  # noqa: E402
 
 app = Flask(__name__)
@@ -52,6 +52,7 @@ class ProjectDirs:
         self.root = PROJECTS / name
         self.assets = self.root / "assets"
         self.bg = self.assets / "bg"
+        self.ref = self.assets / "ref"   # gambar awal image-to-video + frame referensi hasil ekstrak (bukan background)
         self.title = self.bg  # gambar judul diarahkan ke assets/bg
         self.bgm = Path(assets.GLOBAL_BGM_DIR)   # BGM global (bukan per projek)
         self.sfx = Path(assets.GLOBAL_SFX_DIR)   # SFX global (bukan per projek)
@@ -62,6 +63,10 @@ class ProjectDirs:
     def ensure(self):
         for d in (self.bg, self.sfx, self.output, self.stories, self.thumbs):
             d.mkdir(parents=True, exist_ok=True)
+        try:
+            assets.migrate_refs(str(self.root))   # gambar awal lama yang sebarisan dengan videonya di bg -> assets/ref
+        except OSError:
+            pass
         return self
 
 
@@ -253,7 +258,7 @@ def _prepare_names(p, pd):
         bg_videos = _pick(p["bg_videos"], assets.list_bg_videos(pd.root), allow_empty=True)
     # Gambar bg kosong boleh jika video bg dipilih (video menjadi sumber latar).
     bg_names = _pick(p["bg_files"], assets.list_bgs(pd.root),
-                      allow_empty=bool(bg_videos) or p.get("bg_source") == "2d")
+                      allow_empty=bool(bg_videos) or p.get("bg_source") == "2d" or p.get("bg_mix") == "card")
     # Video background juga boleh dipilih sebagai bg scene (gabung ke daftar bg yang tersedia untuk AI).
     for v in bg_videos:
         if v not in bg_names:
@@ -379,7 +384,8 @@ def _draft_story(p, pd, progress_cb=None):
             warn_cb=warnings.append,
             style_catalog=style_catalog,
             style_preset=p.get("style_preset") or None,
-            sentences_per_scene=p.get("sentences_per_scene") or None)
+            sentences_per_scene=p.get("sentences_per_scene") or None,
+            script_format=p.get("script_format") or None)
     except Exception as e:  # noqa: BLE001
         raise RuntimeError(f"Gagal generate cerita AI: {e}") from e
     return _merge_scene_hints(story, p["scenes"], pd, ai_style=ai_style), warnings
@@ -436,9 +442,13 @@ def _make_story(p, bg_names, scene_titles):
         sc["effects"] = _norm_effects(sc.get("effects"))
         # Sumber background global menimpa isian per scene (tidak boleh campur 2D / non-2D dalam satu video).
         sc["bg_source"] = p["bg_source"]
+        sc["bg_mix"] = p.get("bg_mix") if p["bg_source"] == "file" else "off"
         sc["bg2d_palette"] = p["bg2d_palette"]
         sc["bg2d_style"] = p["bg2d_style"]
         sc["bg2d_board_theme"] = p["bg2d_board_theme"]
+        sc["bg2d_text_anim"] = p.get("bg2d_text_anim") or ""
+        sc["bg2d_counter"] = p.get("bg2d_counter") or ""
+        sc["bg2d_slide"] = p.get("bg2d_slide") or ""
         if p["bg_source"] == "2d":
             sc["title_image"] = ""
     return story
@@ -450,6 +460,7 @@ def _build_cmd(p, story_path, out_path, titles):
     cmd = [sys.executable, "-u", "main.py", str(story_path),
            "--size", p["size"], "--fps", str(p["fps"]), "--out", str(out_path),
            "--project-root", str(pd.root)]
+    cmd += ["--bg-mix", (p.get("bg_mix") or "off") if p["bg_source"] == "file" else "off"]
     cmd += ["--bg-source", p["bg_source"], "--bg2d-palette", p["bg2d_palette"],
             "--bg2d-style", p["bg2d_style"]]
     if p.get("bg2d_board_theme"):
@@ -702,6 +713,38 @@ def api_image_styles():
     return jsonify({"ok": True, "styles": imagegen.style_list()})
 
 
+def _load_ref_image(pd, ref_file, max_side=1024):
+    """Muat gambar referensi dari aset projek sebagai bytes PNG (sisi terpanjang <= max_side), atau None bila belum ada.
+
+    ref_file memakai penamaan sama seperti 'file' di item prompt:
+      'anim_scene_2/bg_0.png' -> assets/bg/anim_scene_2/bg_0.png; 'bg_scene_2' -> assets/bg/bg_scene_2.* lalu assets/ref/bg_scene_2.*
+    """
+    ref_file = str(ref_file or "").strip().replace("\\", "/")
+    if not ref_file:
+        return None
+    cands = []
+    m = re.fullmatch(r"([\w\-]+)/bg_(\d+)\.png", ref_file)
+    if m:
+        cands.append(pd.bg / assets.safe_name(m.group(1)) / f"bg_{int(m.group(2))}.png")
+    else:
+        stem = assets.safe_name(os.path.splitext(ref_file)[0], default="")
+        if stem:
+            for folder in (pd.bg, pd.ref):
+                cands.extend(folder / f"{stem}{e}" for e in assets.IMG_EXT)
+    for p in cands:
+        if p.is_file():
+            try:
+                with Image.open(p) as im:
+                    im = ImageOps.exif_transpose(im).convert("RGB")
+                    im.thumbnail((max_side, max_side))
+                    buf = io.BytesIO()
+                    im.save(buf, "PNG")
+                    return buf.getvalue()
+            except Exception:  # noqa: BLE001
+                return None
+    return None
+
+
 @app.route("/api/generate-image", methods=["POST"])
 def api_generate_image():
     """Buat gambar dengan AI (rantai Nawaku -> AI Studio, diatur di .env) dari satu prompt, lalu otomatis simpan ke aset projek.
@@ -730,6 +773,7 @@ def api_generate_image():
     file = str(data.get("file") or "").strip().replace("\\", "/")
     overwrite = bool(file)
     folder = idx = None
+    is_ref = bool(data.get("ref"))      # gambar awal / referensi video: disimpan di assets/ref, bukan assets/bg
     if file:
         m = re.fullmatch(r"([\w\-]+)/bg_(\d+)\.png", file)
         if m:
@@ -741,7 +785,7 @@ def api_generate_image():
             base = assets.safe_name(file, default="")
             if not base:
                 return jsonify({"ok": False, "error": "Nama file target tidak valid"}), 400
-            ftype = "title" if base.startswith("judul_") else "bg"
+            ftype = "title" if base.startswith("judul_") else ("ref" if is_ref else "bg")
     else:
         ftype = str(data.get("type") or "bg").strip()
         if ftype not in ("bg", "title"):
@@ -751,12 +795,16 @@ def api_generate_image():
     full_prompt = imagegen.apply_style(prompt, data.get("style"))
     if ftype != "title" and "no text" not in prompt.lower():
         full_prompt += "\n\nNo text, no letters, no captions, no watermark, no logo."
+    ref_image = _load_ref_image(pd, data.get("ref_file")) if data.get("ref_file") else None
+    gen_info = {}
     try:
         raw = imagegen.generate_image(
             full_prompt,
             aspect=aspect,
             nawaku_key=str(data.get("nawaku_api_key") or "").strip() or None,
             aistudio_key=str(data.get("aistudio_api_key") or "").strip() or None,
+            ref_image=ref_image,
+            info=gen_info,
         )
     except imagegen.ImageGenError as e:
         return jsonify({"ok": False, "error": str(e)}), 502
@@ -765,6 +813,7 @@ def api_generate_image():
 
     pd.bg.mkdir(parents=True, exist_ok=True)
     pd.title.mkdir(parents=True, exist_ok=True)
+    pd.ref.mkdir(parents=True, exist_ok=True)
 
     def _taken(n):
         if ftype == "title":
@@ -784,7 +833,12 @@ def api_generate_image():
                 name, i = f"{base}_{i}", i + 1
         elif ftype == "bg" and (pd.bg / name).is_dir():
             return jsonify({"ok": False, "error": f"'{name}' sudah dipakai folder animasi"}), 409
-        target = (pd.title / f"title_{name}.png") if ftype == "title" else (pd.bg / f"{name}.png")
+        target = (pd.title / f"title_{name}.png") if ftype == "title" else ((pd.ref if ftype == "ref" else pd.bg) / f"{name}.png")
+        if overwrite and ftype == "ref":
+            for e in assets.IMG_EXT:   # buang duplikat nama sama beda ekstensi di folder referensi
+                old = pd.ref / f"{name}{e}"
+                if old.exists() and old != target:
+                    old.unlink()
         if overwrite and ftype == "bg":
             for e in assets.IMG_EXT:   # buang duplikat nama sama beda ekstensi (video dibiarkan)
                 old = pd.bg / f"{name}{e}"
@@ -795,8 +849,11 @@ def api_generate_image():
     except ValueError:
         return jsonify({"ok": False, "error": "Gateway mengembalikan data yang bukan gambar valid"}), 502
     used = target.name if ftype == "title" else name
-    saved = target.relative_to(pd.bg).as_posix()
-    return jsonify({"ok": True, "type": ftype, "name": used, "file": target.name, "saved": saved, "path": str(target)})
+    saved = ("ref/" + target.name) if ftype == "ref" else target.relative_to(pd.bg).as_posix()
+    return jsonify({"ok": True, "type": ftype, "name": used, "file": target.name, "saved": saved, "path": str(target),
+                    "ref_used": bool(gen_info.get("ref_used")),
+                    "note": gen_info.get("note") or ("" if ref_image or not data.get("ref_file")
+                                                      else "Gambar referensi belum ada di aset (buat frame/scene sebelumnya dulu); dibuat dari prompt teks saja.")})
 
 
 # ---------------------------------------------------------------- generate video (AI Studio)
@@ -829,7 +886,7 @@ def api_generate_video():
     mode = "sfv" if str(data.get("mode") or "t2v").lower() == "sfv" else "t2v"
     media = None
     if mode == "sfv":   # gambar awal diperiksa sebelum memanggil API berbayar
-        src = next((bg_dir / f"{base}{e}" for e in assets.IMG_EXT if (bg_dir / f"{base}{e}").is_file()), None)
+        src = assets.find_ref(pd.root, base) or next((bg_dir / f"{base}{e}" for e in assets.IMG_EXT if (bg_dir / f"{base}{e}").is_file()), None)
         _prev_clip, _chain, _note, _ref = None, [], "", None
         if not src:
             # Klip lanjutan mode film (bg_scene_<n>_k<k>, k > 1): gambar awal = frame terakhir klip sebelumnya,
@@ -839,13 +896,14 @@ def api_generate_video():
                 _kk = int(_m.group(2))
                 _prev_clip = assets.find_bg_video(pd.root, f"{_m.group(1)}_k{_kk - 1}")
                 _chain = [c for c in (assets.find_bg_video(pd.root, f"{_m.group(1)}_k{j}") for j in range(_kk - 1, 0, -1)) if c][:3]
-                _ref = next((bg_dir / f"{_m.group(1)}_k1{e}" for e in assets.IMG_EXT if (bg_dir / f"{_m.group(1)}_k1{e}").is_file()), None)
+                _ref = assets.find_ref(pd.root, f"{_m.group(1)}_k1") or next((bg_dir / f"{_m.group(1)}_k1{e}" for e in assets.IMG_EXT if (bg_dir / f"{_m.group(1)}_k1{e}").is_file()), None)
         if not src and not _prev_clip:
             return jsonify({"ok": False, "error": f"Gambar awal '{base}' belum ada di aset. Buat gambarnya dulu (item \"Gambar awal\"), "
                                                    "atau untuk klip lanjutan buat klip sebelumnya dulu."}), 400
         try:
             if _prev_clip:
-                _out = str(pd.root / "cache" / f"{base}_startframe.jpg")
+                pd.ref.mkdir(parents=True, exist_ok=True)
+                _out = str(pd.ref / f"{base}_startframe.jpg")      # frame hasil ekstrak = referensi, disimpan di assets/ref (bukan bg)
                 if not os.environ.get("GEMINI_API_KEY"):
                     story_gen._load_env()
                 _gk = str(data.get("gemini_api_key") or "").strip() or os.environ.get("GEMINI_API_KEY", "")
@@ -1141,16 +1199,21 @@ def _clean_video_settings(raw):
     text("highlight_style")
     text("quote_style", ("", "left-border", "bg-shade", "italic-quote"))
     text("emphasis_style", ("", "bold", "underline", "bg-highlight"))
-    text("narasi_display", ("", "full", "highlight"))
+    text("narasi_display", ("", "full", "highlight", "summary"))
     num("title_duration", 0.5, 60.0)
     text("title_media", base=True)
     text("intro_area_effect", assets.AREA_EFFECTS)
     if isinstance(raw.get("intro_effects"), dict):
         out["intro_effects"] = _norm_effects(raw["intro_effects"])
+    text("script_format", ("",) + tuple(script_formats.IDS))      # format naskah ikut tersimpan di JSON (dipakai arah visual prompt gambar)
     text("bg_source", assets.BG_SOURCES)
+    text("bg_mix", assets.BG_MIX)
     text("bg2d_palette", ("auto",) + tuple(scene2d.PALETTES))
     text("bg2d_style", assets.BG2D_STYLES)
     text("bg2d_board_theme", ("",) + tuple(assets.BOARD_THEMES))
+    text("bg2d_text_anim", ("",) + tuple(assets.BOARD_TEXT_ANIMS))
+    text("bg2d_counter", ("", "on", "off"))
+    text("bg2d_slide", ("", "on"))
     text("tts_engine")
     text("tts_voice")
     if isinstance(raw.get("tts_cast"), dict):
@@ -1324,6 +1387,7 @@ def api_assets():
     return jsonify({"backgrounds": assets.list_bgs(pd.root),
                     "bg_anim": assets.list_bg_anim(pd.root),
                     "bg_videos": assets.list_bg_videos(pd.root),
+                    "refs": assets.list_refs(pd.root),
                     "titles": assets.list_titles(pd.root)})
 
 
@@ -1453,12 +1517,27 @@ def api_tts_test():
     return send_file(apath, mimetype="audio/mpeg", as_attachment=False)
 
 
+def _wants_video():
+    """Permintaan ini datang dari elemen <video> (bukan <img>)? Sec-Fetch-Dest: video (Chrome/Firefox/Safari baru),
+    Accept: video/*, atau header Range (Safari lama; <img> tidak pernah mengirim Range)."""
+    h = request.headers
+    return (h.get("Sec-Fetch-Dest", "").lower() == "video"
+            or h.get("Accept", "").lower().startswith("video/")
+            or bool(h.get("Range")))
+
+
 @app.route("/api/asset/<kind>/<path:name>")
 def api_asset_file(kind, name):
     """Kirim gambar aset (untuk thumbnail di frontend)."""
     pd = _pd()
     if kind == "bg":
-        p = assets.find_bg(pd.root, assets.safe_name(name))
+        p = None
+        if _wants_video():
+            # <video> yang meminta nama yang SAMA dengan sebuah gambar (mis. klip_k1.png + klip_k1.mp4) harus dapat videonya,
+            # bukan gambar: kalau tidak, elemen video menerima png dan tidak bisa diputar / dipreview.
+            p = assets.find_bg_video(pd.root, assets.safe_name(name))
+        if not p:
+            p = assets.find_bg(pd.root, assets.safe_name(name))
         if not p:
             # fallback: folder animasi bg (bg_0.png di dalam folder)
             cand = pd.bg / assets.safe_name(name) / "bg_0.png"
@@ -1469,13 +1548,17 @@ def api_asset_file(kind, name):
             p = assets.find_bg_video(pd.root, assets.safe_name(name))
     elif kind == "bg_video":
         p = assets.find_bg_video(pd.root, assets.safe_name(name))
+    elif kind == "ref":
+        p = assets.find_ref(pd.root, assets.safe_name(name))
     elif kind == "title":
         p = pd.title / os.path.basename(name)
     else:
         p = None
     if not p or not Path(p).is_file():
         return jsonify({"ok": False, "error": "Aset tidak ditemukan"}), 404
-    return send_file(p)
+    resp = send_file(p, conditional=True)
+    resp.headers.add("Vary", "Sec-Fetch-Dest, Accept, Range")     # gambar & video bernama sama: respons bergantung jenis permintaan
+    return resp
 
 
 def _purge_video_cache(video_path):
@@ -1527,8 +1610,13 @@ def api_delete():
             return jsonify({"ok": False, "error": "Video background tidak ditemukan"}), 404
         os.remove(target)
         _purge_video_cache(target)
+    elif ftype == "ref":
+        target = assets.find_ref(pd.root, assets.safe_name(name))
+        if not target:
+            return jsonify({"ok": False, "error": "Gambar referensi tidak ditemukan"}), 404
+        os.remove(target)
     else:
-        return jsonify({"ok": False, "error": "type harus 'bg', 'bg_anim', 'title', atau 'bg_video'"}), 400
+        return jsonify({"ok": False, "error": "type harus 'bg', 'bg_anim', 'title', 'bg_video', atau 'ref'"}), 400
     return jsonify({"ok": True})
 
 
@@ -1552,7 +1640,7 @@ def _params_from(data, pd, theme, scenes, size):
         "intro_font": _font_file(data.get("intro_font")),
         "quote_style": _choice(data.get("quote_style"), ("left-border", "bg-shade", "italic-quote")),
         "emphasis_style": _choice(data.get("emphasis_style"), ("bold", "underline", "bg-highlight")),
-        "narasi_display": _choice(data.get("narasi_display"), ("full", "highlight")),
+        "narasi_display": _choice(data.get("narasi_display"), ("full", "highlight", "summary")),
         "intro_style": str(data.get("intro_style") or "").strip() or None,
         "intro_anim": _choice(data.get("intro_anim"), INTRO_ANIMS) or "typewriter",
         # Hook pembuka (kalimat menarik diputar sebelum intro) dan gaya pembuka scene (banner judul | kartu quote)
@@ -1597,9 +1685,13 @@ def _params_from(data, pd, theme, scenes, size):
                            if data.get("intro_duration") not in (None, "") else None),
         # Sumber background GLOBAL (berlaku sama untuk semua scene): file aset atau 2D otomatis dari cerita.
         "bg_source": _choice(data.get("bg_source"), assets.BG_SOURCES) or "file",
+        "bg_mix": _choice(data.get("bg_mix"), assets.BG_MIX) or "off",      # gabung bg gambar + 2D (hanya sumber file)
         "bg2d_palette": _choice(data.get("bg2d_palette"), assets.BG2D_PALETTES) or "auto",
         "bg2d_style": _choice(data.get("bg2d_style"), assets.BG2D_STYLES) or "board",
         "bg2d_board_theme": _choice(data.get("bg2d_board_theme"), assets.BOARD_THEMES) or "",
+        "bg2d_text_anim": _choice(data.get("bg2d_text_anim"), assets.BOARD_TEXT_ANIMS) or "",
+        "bg2d_counter": _choice(data.get("bg2d_counter"), ("on", "off")) or "",
+        "bg2d_slide": _choice(data.get("bg2d_slide"), ("on",)) or "",
         "bg_files": data.get("bg_files") or [],
         "bg_videos": (data.get("bg_videos") if isinstance(data.get("bg_videos"), list) else None),
         "title_images": data.get("title_images") or [],            # gambar intro/pre-roll global
@@ -1845,6 +1937,21 @@ def api_preview_file(name):
     return resp
 
 
+@app.route("/api/film-check", methods=["POST"])
+def api_film_check():
+    """Validasi kecocokan teks scene untuk mode film (voice over mati). Body: {text, film_style?} atau {scenes: [{text, film_style?}]}."""
+    data = request.get_json(silent=True) or {}
+    if isinstance(data.get("scenes"), list):
+        return jsonify({"ok": True, "results": film_check.check_scenes(data["scenes"])})
+    return jsonify({"ok": True, "result": film_check.check_scene(data.get("text"), vlog=str(data.get("film_style") or "").lower() == "vlog")})
+
+
+@app.route("/api/script-formats", methods=["GET"])
+def api_script_formats():
+    """Daftar format naskah untuk dropdown generate draft (cerita, edukasi, drama, vlog, ...)."""
+    return jsonify({"ok": True, "formats": script_formats.list_formats()})
+
+
 @app.route("/api/style-presets", methods=["GET"])
 def api_style_presets():
     """Daftar preset gaya video untuk dropdown di UI."""
@@ -1892,6 +1999,7 @@ def api_story_draft():
                          if style_presets.get(data.get("style_preset")) else ""),
     }
     params["ai_style"] = params["ai_style"] or bool(params["style_preset"])
+    params["script_format"] = script_formats.clean_id(data.get("script_format"))      # format naskah (cerita/edukasi/drama/vlog/...); "" = otomatis
     # Batas kalimat per scene untuk narasi AI (story_gen.SENT_LIMIT_RANGE); kosong = bawaan story_gen.
     params["sentences_per_scene"] = _num(data, "sentences_per_scene", story_gen.SENT_LIMIT_DEFAULT, int,
                                          story_gen.SENT_LIMIT_RANGE[0], story_gen.SENT_LIMIT_RANGE[1])
@@ -1905,7 +2013,7 @@ def api_story_draft():
     return jsonify({"ok": True, "title": story.get("title") or theme,
                     "intro_text": story.get("intro_text") or "",
                     "description": story.get("description") or "",
-                    "scenes": scenes, "warnings": warnings,
+                    "scenes": scenes, "warnings": warnings, "script_format": params.get("script_format") or "",
                     # Pengaturan tingkat video pilihan AI (font narasi/intro, highlight, transisi pembuka, cinematic intro, ...),
                     # divalidasi seperti "pengaturan_video" JSON impor; kosong bila ai_style dimatikan.
                     "settings": _clean_video_settings(story.get("settings")) if params["ai_style"] else {}})
@@ -1997,7 +2105,8 @@ def api_story_extend():
         story = story_gen.generate_story(
             theme, bg_names=bg_names, gemini_api_key=gemini_key or None, gemini_model="gemini-3.5-flash-lite",
             nvidia_api_key=str(data.get("nvidia_api_key") or "").strip() or None,
-            warn_cb=warnings.append, sentences_per_scene=n_sent, continuation=cont)
+            warn_cb=warnings.append, sentences_per_scene=n_sent, continuation=cont,
+            script_format=script_formats.clean_id(data.get("script_format")) or None)
     except Exception as e:  # noqa: BLE001
         return jsonify({"ok": False, "error": f"Gagal membuat episode lanjutan: {e}"}), 500
     scenes = [x for x in (story.get("scenes") or []) if isinstance(x, dict)]
@@ -2040,7 +2149,8 @@ def api_story_extend():
                 [{"text": x["text"], "title": x.get("title") or "", "bg": x.get("bg") or "",
                   "bg_frame_mode": x.get("bg_frame_mode") or "fps", "kind": _scene_kind(x, anim_names, video_names)}
                  for x in scenes],
-                gemini_api_key=gemini_key, style_hint=style, character_hint=character)
+                gemini_api_key=gemini_key, style_hint=style, character_hint=character,
+                script_format=script_formats.clean_id(data.get("script_format")))
         except Exception as e:  # noqa: BLE001
             warnings.append(f"Prompt gambar episode baru belum dibuat ({e}). Tekan \"Buat prompt\" di tab Scene; "
                             "tokoh dan gaya gambar lama tetap tersimpan di serial.")
@@ -2083,7 +2193,9 @@ def api_scene_prompts():
             str(data.get("video_theme") or "").strip(), str(data.get("intro_text") or "").strip(), scenes,
             gemini_api_key=str(data.get("gemini_api_key") or "").strip(),
             # gaya gambar pilihan pengguna (realistik, sketsa, ...) menang atas gaya preset
-            style_hint=imagegen.style_directive(data.get("image_style")) or style_presets.image_style(data.get("style_preset")))
+            style_hint=imagegen.style_directive(data.get("image_style")) or style_presets.image_style(data.get("style_preset")),
+            photo_card=str(data.get("bg_mix") or "off") == "card",      # gabung 2D: gambar jadi kartu foto (komposisi persegi)
+            script_format=script_formats.clean_id(data.get("script_format")))      # format naskah: arah visual (iklan = produk, tutorial = langkah, ...)
     except ValueError as e:
         return jsonify({"ok": False, "error": str(e)}), 400
     except Exception as e:  # noqa: BLE001

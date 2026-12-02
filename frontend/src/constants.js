@@ -63,6 +63,11 @@ export const TRANSITION_OPTIONS = [
 
 // Sumber background GLOBAL (sama dengan assets.BG_SOURCES): gambar/video aset, atau digambar otomatis dari isi cerita.
 // Berlaku sama untuk semua scene, judul scene, dan intro; diatur di tab Cerita (bukan per scene).
+// Gabung bg gambar + papan 2D (hanya bila sumber = gambar/video aset). annotate (overlay di atas foto) menyusul.
+export const BG_MIX_OPTIONS = [
+  ["off", "Tidak (gambar/video penuh)"],
+  ["card", "Kartu foto di papan 2D"],
+];
 export const BG_SOURCE_OPTIONS = [
   ["file", "Gambar/video (aset)"],
   ["2d", "2D otomatis dari cerita"],
@@ -73,6 +78,185 @@ export const BOARD_THEME_OPTIONS = [
   ["chalk", "Papan tulis hijau"], ["paper", "Kertas kotak-kotak"], ["slide", "Slide bersih"], ["dark", "Gelap"],
   ["whiteboard", "Papan putih (spidol)"], ["blueprint", "Cetak biru (blueprint)"], ["sticky", "Mading (kertas tempel)"],
   ["comic", "Komik (panel)"], ["notebook", "Buku catatan (bergaris)"],
+];
+
+// Cadangan daftar format naskah (sama dengan storyvid/script_formats.py) bila /api/script-formats gagal dimuat.
+export const SCRIPT_FORMAT_FALLBACK = [
+  {
+    "id": "film",
+    "label": "Film pendek (adegan visual)",
+    "desc": "Naskah untuk mode film: tiap kalimat satu adegan yang terlihat, dialog bernama, satu tempat per scene.",
+    "style": "plain",
+    "film": "good",
+    "film_note": "Cocok untuk mode film: isinya adegan dan dialog yang bisa difilmkan."
+  },
+  {
+    "id": "cerita",
+    "label": "Cerita (naratif)",
+    "desc": "Narasi orang ketiga dengan tokoh, konflik, dan penutup: orientasi, komplikasi, resolusi.",
+    "style": "rich",
+    "film": "good",
+    "film_note": "Cocok untuk mode film: isinya adegan dan dialog yang bisa difilmkan."
+  },
+  {
+    "id": "storyteller",
+    "label": "Story teller (pendongeng)",
+    "desc": "Narator hangat bercerita langsung ke penonton, dengan jeda dramatis dan ajakan membayangkan.",
+    "style": "rich",
+    "film": "poor",
+    "film_note": "Kurang cocok untuk mode film: isinya penjelasan atau narasi yang tidak akan dibacakan. Pakai voice over aktif."
+  },
+  {
+    "id": "drama",
+    "label": "Drama (naskah dialog)",
+    "desc": "Hanya dialog antar tokoh bertanda [Nama]. Lokasi dan suasana ada di judul scene, tanpa narasi.",
+    "style": "dialog",
+    "film": "good",
+    "film_note": "Cocok untuk mode film: isinya adegan dan dialog yang bisa difilmkan."
+  },
+  {
+    "id": "podcast",
+    "label": "Podcast / obrolan 2 orang",
+    "desc": "Dua pembicara [A] dan [B] ngobrol santai: sapaan, pembahasan, tanggapan, penutup.",
+    "style": "dialog",
+    "film": "ok",
+    "film_note": "Bisa untuk mode film dengan syarat: gambar harus menampilkan isinya (obrolan, atau langkah yang diperagakan)."
+  },
+  {
+    "id": "wawancara",
+    "label": "Wawancara",
+    "desc": "[Host] mewawancarai [Tamu] dengan pertanyaan yang menggali dan jawaban berisi cerita.",
+    "style": "dialog",
+    "film": "ok",
+    "film_note": "Bisa untuk mode film dengan syarat: gambar harus menampilkan isinya (obrolan, atau langkah yang diperagakan)."
+  },
+  {
+    "id": "edukasi",
+    "label": "Edukasi (seperti guru mengajar)",
+    "desc": "Gaya guru di kelas: tujuan belajar, penjelasan bertahap, contoh, pertanyaan pemancing, rangkuman.",
+    "style": "plain",
+    "film": "poor",
+    "film_note": "Kurang cocok untuk mode film: isinya penjelasan atau narasi yang tidak akan dibacakan. Pakai voice over aktif."
+  },
+  {
+    "id": "tutorial",
+    "label": "Tutorial / cara melakukan",
+    "desc": "Panduan langkah demi langkah: kebutuhan, urutan langkah, tips, kesalahan umum, hasil akhir.",
+    "style": "plain",
+    "film": "ok",
+    "film_note": "Bisa untuk mode film dengan syarat: gambar harus menampilkan isinya (obrolan, atau langkah yang diperagakan)."
+  },
+  {
+    "id": "explainer",
+    "label": "Explainer (jelaskan konsep)",
+    "desc": "Penjelasan ringkas: pertanyaan pemantik, kenapa penting, inti dengan analogi, contoh, salah kaprah.",
+    "style": "plain",
+    "film": "poor",
+    "film_note": "Kurang cocok untuk mode film: isinya penjelasan atau narasi yang tidak akan dibacakan. Pakai voice over aktif."
+  },
+  {
+    "id": "vlog",
+    "label": "Vlog (bercerita ala vlogger)",
+    "desc": "Orang pertama, santai, bicara ke kamera: sapaan, kejadian hari ini, reaksi spontan, penutup.",
+    "style": "plain",
+    "film": "good",
+    "film_note": "Cocok untuk mode film: isinya adegan dan dialog yang bisa difilmkan."
+  },
+  {
+    "id": "berita",
+    "label": "Berita (reportase)",
+    "desc": "Gaya presenter berita: kepala berita 5W1H, kronologi, keterangan narasumber, penutup.",
+    "style": "plain",
+    "film": "poor",
+    "film_note": "Kurang cocok untuk mode film: isinya penjelasan atau narasi yang tidak akan dibacakan. Pakai voice over aktif."
+  },
+  {
+    "id": "dokumenter",
+    "label": "Dokumenter",
+    "desc": "Narator tenang dan berwibawa: pengamatan, fakta, suasana, tanpa menyapa penonton.",
+    "style": "plain",
+    "film": "poor",
+    "film_note": "Kurang cocok untuk mode film: isinya penjelasan atau narasi yang tidak akan dibacakan. Pakai voice over aktif."
+  },
+  {
+    "id": "motivasi",
+    "label": "Motivasi / pidato inspiratif",
+    "desc": "Menyapa 'kamu', retoris, pengulangan berirama, kisah singkat, ajakan bertindak.",
+    "style": "rich",
+    "film": "poor",
+    "film_note": "Kurang cocok untuk mode film: isinya penjelasan atau narasi yang tidak akan dibacakan. Pakai voice over aktif."
+  },
+  {
+    "id": "horor",
+    "label": "Horor / misteri",
+    "desc": "Ketegangan perlahan, detail indera, kalimat pendek di puncak, akhir yang mengganggu.",
+    "style": "rich",
+    "film": "good",
+    "film_note": "Cocok untuk mode film: isinya adegan dan dialog yang bisa difilmkan."
+  },
+  {
+    "id": "review",
+    "label": "Review / ulasan",
+    "desc": "Kesan pertama, fitur utama, kelebihan, kekurangan, cocok untuk siapa, vonis akhir.",
+    "style": "plain",
+    "film": "poor",
+    "film_note": "Kurang cocok untuk mode film: isinya penjelasan atau narasi yang tidak akan dibacakan. Pakai voice over aktif."
+  },
+  {
+    "id": "komedi",
+    "label": "Komedi / stand-up",
+    "desc": "Humor observasional: setup dan punchline, plesetan, callback, tanpa menyerang kelompok.",
+    "style": "plain",
+    "film": "ok",
+    "film_note": "Bisa untuk mode film dengan syarat: gambar harus menampilkan isinya (obrolan, atau langkah yang diperagakan)."
+  },
+  {
+    "id": "promosi",
+    "label": "Iklan / promosi",
+    "desc": "Hook masalah, solusi, manfaat, bukti sosial, penawaran, ajakan bertindak (jujur).",
+    "style": "plain",
+    "film": "poor",
+    "film_note": "Kurang cocok untuk mode film: isinya penjelasan atau narasi yang tidak akan dibacakan. Pakai voice over aktif."
+  },
+  {
+    "id": "fakta",
+    "label": "Fakta unik / daftar",
+    "desc": "Daftar fakta atau hitung mundur: satu fakta mengejutkan per scene dengan angka dan 'jadi kenapa'.",
+    "style": "plain",
+    "film": "poor",
+    "film_note": "Kurang cocok untuk mode film: isinya penjelasan atau narasi yang tidak akan dibacakan. Pakai voice over aktif."
+  },
+  {
+    "id": "dongeng",
+    "label": "Dongeng anak",
+    "desc": "Kata sederhana, pengulangan, tokoh hewan atau ajaib, bunyi lucu, pesan moral lembut.",
+    "style": "rich",
+    "film": "good",
+    "film_note": "Cocok untuk mode film: isinya adegan dan dialog yang bisa difilmkan."
+  },
+  {
+    "id": "sejarah",
+    "label": "Kisah sejarah",
+    "desc": "Kronologis dengan tokoh, tanggal, sebab-akibat, dan makna bagi masa kini.",
+    "style": "plain",
+    "film": "poor",
+    "film_note": "Kurang cocok untuk mode film: isinya penjelasan atau narasi yang tidak akan dibacakan. Pakai voice over aktif."
+  }
+];
+
+// Animasi teks papan 2D (sama dengan board_fx.TEXT_ANIMS); kosong = ikut spesifikasi scene (bawaan: typewriter).
+export const BOARD_TEXT_ANIM_OPTIONS = [
+  ["", "Otomatis (typewriter + kursor)"],
+  ["type", "Typewriter (ketik huruf + kursor)"], ["word", "Kata demi kata"], ["fade", "Fade (memudar)"],
+  ["slide", "Naik + memudar"], ["pop", "Naik memantul"], ["none", "Langsung tampil"],
+];
+// Counter angka di teks papan 2D (75%, Rp 1.500.000 berhitung naik dari 0); kosong = ikut spesifikasi (bawaan: hidup).
+export const BOARD_COUNTER_OPTIONS = [
+  ["", "Otomatis (hidup)"], ["on", "Hidup: angka berhitung naik"], ["off", "Mati: angka langsung tampil"],
+];
+
+export const BOARD_SLIDE_OPTIONS = [
+  ["", "Mati: semua elemen di satu papan"], ["on", "Hidup: slide bergantian + efek panah"],
 ];
 
 // Quote style intro (sama dengan anim.QUOTE_PARTS): boleh dikombinasikan; kosongkan semua = teks polos.
@@ -126,8 +310,10 @@ export const SCENE_STYLE_GROUPS = {
   area: ["area_effect"],
   animasi: ["bg_frame_mode", "bg_fps", "frame_transition", "frame_transition_duration", "frame_sfx"],
   cinematic: ["effects"],
+  // Voice over + mode film (tidak ikut diwariskan ke scene baru lewat pickSceneStyle; bg/bg_clips sengaja tidak disalin).
+  voiceover: ["narration", "film_auto", "clip_xfade", "film_duration"],
 };
-const STYLE_KEYS = Object.values(SCENE_STYLE_GROUPS).flat();
+const STYLE_KEYS = Object.entries(SCENE_STYLE_GROUPS).filter(([g]) => g !== "voiceover").flatMap(([, keys]) => keys);
 
 /** Gaya dari sebuah scene, dipakai agar scene berikutnya memulai dengan gaya yang sama. */
 export const pickSceneStyle = (scene) => {
@@ -168,6 +354,7 @@ export const TITLE_EFFECT_LABEL = {
 export const GEN_SUBTABS = [
   { key: "cerita", icon: "📖", label: "Cerita" },
   { key: "scene", icon: "🎬", label: "Scene" },
+  { key: "prompt", icon: "✍️", label: "Prompt" },
   { key: "tampilan", icon: "🎨", label: "Tampilan" },
   { key: "audio", icon: "🔊", label: "Audio" },
 ];

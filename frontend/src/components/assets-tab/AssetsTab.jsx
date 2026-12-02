@@ -14,7 +14,7 @@ export default function AssetsTab() {
   const assetsApi = useAssets();
   const bgm = useBgm();
   const sfx = useSfx();
-  const [open, setOpen] = React.useState({ bg: true, title: false, bgm: false, sfx: false });
+  const [open, setOpen] = React.useState({ bg: true, ref: false, title: false, bgm: false, sfx: false });
   const [preview, setPreview] = React.useState({ open: false, kind: "", name: "", isVideo: false });
   const toggle = (k) => setOpen((p) => ({ ...p, [k]: !p[k] }));
 
@@ -39,6 +39,14 @@ export default function AssetsTab() {
         <AssetGrid kind="bg" items={assetsApi.assets.backgrounds.filter((n) => !assetsApi.assets.bgVideos.includes(n))} animNames={assetsApi.assets.bgAnim} isOn={() => true} onDelete={(n) => { if (window.confirm(`Hapus ${n}?`)) assetsApi.deleteAsset("bg", n); }} rev={assetsApi.rev} onPreview={(kind, n, isVideo) => setPreview({ open: true, kind, name: n, isVideo })} />
         <AssetSubhead text="Video" />
         <AssetGrid kind="bg" items={assetsApi.assets.bgVideos} isOn={() => true} isVideo onDelete={(n) => { if (window.confirm(`Hapus video ${n}?`)) assetsApi.deleteAsset("bg_video", n); }} rev={assetsApi.rev} onPreview={(kind, n, isVideo) => setPreview({ open: true, kind, name: n, isVideo })} />
+      </AssetSection>
+
+      <AssetSection
+        icon="📌" title="Referensi Video" count={(assetsApi.assets.refs || []).length}
+        open={open.ref} onToggleOpen={() => toggle("ref")}
+      >
+        <div style={{ fontSize: 11, color: "#94a3b8" }}>Gambar awal image-to-video dan frame referensi klip. Terpisah dari Background, jadi tidak bentrok dengan video bernama sama.</div>
+        <AssetGrid kind="ref" items={assetsApi.assets.refs || []} isOn={() => true} onDelete={(n) => { if (window.confirm(`Hapus ${n}?`)) assetsApi.deleteAsset("ref", n); }} rev={assetsApi.rev} onPreview={(kind, n, isVideo) => setPreview({ open: true, kind, name: n, isVideo })} />
       </AssetSection>
 
       <AssetSection

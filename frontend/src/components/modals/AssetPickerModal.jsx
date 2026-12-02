@@ -40,7 +40,7 @@ export default function AssetPickerModal({
           >
             {items.map((n) => {
               const isVideo = bgVideos.includes(n);
-              const src = mediaUrl(`/api/asset/${kind}/${encodeURIComponent(n)}`, { v: rev });
+              const src = mediaUrl(`/api/asset/${isVideo ? "bg_video" : kind}/${encodeURIComponent(n)}`, { v: rev });
               const chosen = selected === n;
               return (
                 <div key={n} style={{ width: 84, fontSize: 11, textAlign: "center" }}>

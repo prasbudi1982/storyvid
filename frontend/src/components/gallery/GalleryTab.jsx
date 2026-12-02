@@ -1,13 +1,23 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { api, mediaUrl } from "../../api/client";
-import Card from "../common/Card";
+import AssetSection from "../assets/AssetSection";
+import PreviewModal from "../modals/PreviewModal";
 import PublishKitModal from "../modals/PublishKitModal";
+
+// Gallery Video: tampilan sama seperti tab Aset (kartu lipat + grid thumbnail kecil, ketuk untuk preview).
+const btn = (bg) => ({
+  display: "block", boxSizing: "border-box", width: "100%", padding: "4px 0", fontSize: 11, fontWeight: 600,
+  background: bg, color: "#fff", border: "none", borderRadius: 10, cursor: "pointer",
+  textAlign: "center", textDecoration: "none",
+});
 
 export default function GalleryTab() {
   const [videos, setVideos] = useState([]);
-  const [playing, setPlaying] = useState({});
+  const [open, setOpen] = useState(true);
+  const [preview, setPreview] = useState({ open: false, name: "" });
   const [kitFor, setKitFor] = useState(null);   // nama video yang sedang dibuatkan thumbnail & judul
-  const videoRefs = useRef({});
+  const [failed, setFailed] = useState({});     // thumbnail yang gagal dimuat -> tampilkan ikon putar
+
   const load = useCallback(async () => {
     try {
       const data = await api("/api/videos");
@@ -17,115 +27,64 @@ export default function GalleryTab() {
 
   useEffect(() => { load(); }, [load]);
 
-  const togglePlay = (name, el) => {
-    if (!el) return;
-    if (el.paused) {
-      el.play();
-      setPlaying((prev) => ({ ...prev, [name]: true }));
-    } else {
-      el.pause();
-      setPlaying((prev) => ({ ...prev, [name]: false }));
-    }
-  };
-
-  const toggleFullscreen = (el) => {
-    if (!el) return;
-    if (document.fullscreenElement) {
-      document.exitFullscreen();
-    } else {
-      el.requestFullscreen().catch(() => {});
-    }
-  };
-
   const remove = async (name) => {
     if (!window.confirm(`Hapus video "${name}"?`)) return;
     try {
       await api(`/api/video/${encodeURIComponent(name)}`, { method: "DELETE" });
       setVideos((prev) => prev.filter((v) => v.name !== name));
-      setPlaying((prev) => { const { [name]: _, ...rest } = prev; return rest; });
     } catch (e) {
       alert("Gagal hapus: " + e.message);
     }
   };
 
+  const thumbBox = {
+    position: "relative", width: "100%", aspectRatio: "1 / 1", background: "#e2e8f0", borderRadius: 4,
+    cursor: "pointer", overflow: "hidden", boxShadow: "0 1px 2px rgba(0,0,0,0.1)",
+  };
+
   return (
-    <Card title="Gallery Video">
-      {videos.length === 0 ? (
-        <div style={{ fontSize: 13, color: "#94a3b8" }}>Belum ada video.</div>
-      ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 14 }}>
-          {videos.map((v) => {
-            const dlPath = `/api/download/${encodeURIComponent(v.name)}`;
-            const dlUrl = mediaUrl(dlPath);
-            const dlLink = mediaUrl(dlPath, { dl: 1 });
-            const sizeMB = ((v.size || 0) / 1024 / 1024).toFixed(2);
-            const isPlaying = playing[v.name];
-            return (
-              <div key={v.name} style={{ border: "1px solid #E5E7EB", borderRadius: 10, overflow: "hidden", background: "#fff", display: "flex", flexDirection: "column" }}>
-                <div style={{ position: "relative", width: "100%", aspectRatio: "16 / 9", background: "#000", overflow: "hidden" }}>
-                  <video
-                    ref={(el) => { videoRefs.current[v.name] = el; }}
-                    src={dlUrl}
-                    muted playsInline
-                    style={{ width: "100%", height: "100%", objectFit: "contain", display: "block", background: "#000" }}
-                    onError={(e) => { e.target.style.display = "none"; }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => togglePlay(v.name, videoRefs.current[v.name])}
-                    style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", width: 44, height: 44, borderRadius: "50%", background: "rgba(0,0,0,0.6)", color: "#fff", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 3 }}
-                  >
-                    {isPlaying ? "⏸" : "▶"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleFullscreen(videoRefs.current[v.name])}
-                    style={{ position: "absolute", right: 8, bottom: 8, width: 30, height: 30, borderRadius: 6, background: "rgba(0,0,0,0.5)", color: "#fff", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 3, fontSize: 12 }}
-                  >
-                    ⛶
-                  </button>
-                  <div style={{ position: "absolute", bottom: 6, right: 8, background: "rgba(0,0,0,0.55)", color: "#fff", padding: "2px 8px", borderRadius: 4, fontSize: 11, fontWeight: 600, zIndex: 2 }}>
-                    {sizeMB} MB
+    <>
+      <AssetSection icon="🎬" title="Gallery Video" count={videos.length} open={open} onToggleOpen={() => setOpen((o) => !o)}>
+        {videos.length === 0 ? (
+          <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 4 }}>Belum ada video.</div>
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(84px, 1fr))", gap: 10, marginTop: 8 }}>
+            {videos.map((v) => {
+              const sizeMB = ((v.size || 0) / 1024 / 1024).toFixed(1);
+              const thumb = mediaUrl(`/api/thumbnail/${encodeURIComponent(v.name)}`, { v: Math.round(v.mtime || 0) });
+              return (
+                <div key={v.name} style={{ fontSize: 11, textAlign: "center", display: "flex", flexDirection: "column", gap: 4 }}>
+                  <div style={thumbBox} onClick={() => setPreview({ open: true, name: v.name })}>
+                    {!failed[v.name] && (
+                      <img
+                        src={thumb} alt={v.name} loading="lazy"
+                        onError={() => setFailed((p) => ({ ...p, [v.name]: true }))}
+                        style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
+                      />
+                    )}
+                    <div style={{
+                      position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", width: 26, height: 26,
+                      borderRadius: "50%", background: "rgba(0,0,0,0.55)", color: "#fff", fontSize: 11,
+                      display: "flex", alignItems: "center", justifyContent: "center", paddingLeft: 2, boxSizing: "border-box",
+                    }}>▶</div>
                   </div>
+                  <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#1F2937" }} title={v.name}>{v.name}</div>
+                  <div style={{ fontSize: 10, color: "#6B7280", marginTop: -3 }}>{sizeMB} MB</div>
+                  <a href={mediaUrl(`/api/download/${encodeURIComponent(v.name)}`, { dl: 1 })} style={btn("#10B981")}>Download</a>
+                  <button type="button" onClick={() => setKitFor(v.name)} style={btn("#F59E0B")} title="Thumbnail & Judul">Thumbnail</button>
+                  <button type="button" onClick={() => remove(v.name)} style={btn("#ef4444")}>Hapus</button>
                 </div>
-                <div style={{ padding: 10, display: "flex", flexDirection: "column", gap: 6 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.name}</div>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <a
-                      href={dlUrl}
-                      target="_blank" rel="noreferrer"
-                      style={{ padding: "4px 10px", background: "#6366F1", color: "#fff", textDecoration: "none", borderRadius: 6, fontSize: 11, fontWeight: 600 }}
-                    >
-                      Buka
-                    </a>
-                    <a
-                      href={dlLink}
-                      style={{ padding: "4px 10px", background: "#10B981", color: "#fff", textDecoration: "none", borderRadius: 6, fontSize: 11, fontWeight: 600 }}
-                    >
-                      Download
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => setKitFor(v.name)}
-                      style={{ padding: "4px 10px", background: "#F59E0B", color: "#fff", border: "none", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: "pointer" }}
-                    >
-                      Thumbnail & Judul
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => remove(v.name)}
-                      style={{ padding: "4px 10px", background: "#ef4444", color: "#fff", border: "none", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: "pointer", marginLeft: "auto" }}
-                    >
-                      Hapus
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+              );
+            })}
+          </div>
+        )}
+      </AssetSection>
+      <PreviewModal
+        open={preview.open} isVideo name={preview.name}
+        src={preview.name ? mediaUrl(`/api/download/${encodeURIComponent(preview.name)}`) : ""}
+        onClose={() => setPreview({ open: false, name: "" })}
+      />
       <PublishKitModal open={!!kitFor} video={kitFor} onClose={() => setKitFor(null)} />
-    </Card>
+    </>
   );
 }

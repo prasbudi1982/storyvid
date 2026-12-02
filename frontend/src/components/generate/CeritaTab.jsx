@@ -5,7 +5,7 @@ import Select from "../common/Select";
 import Slider from "../common/Slider";
 import { inputStyle } from "../../styles/theme";
 import { api } from "../../api/client";
-import { TRANSITION_OPTIONS, BG_SOURCE_OPTIONS, BOARD_THEME_OPTIONS, INTRO_ANIM_OPTIONS, HOOK_MODE_OPTIONS, OPEN_MODE_OPTIONS, RECAP_MODE_OPTIONS } from "../../constants";
+import { TRANSITION_OPTIONS, BG_SOURCE_OPTIONS, BG_MIX_OPTIONS, BOARD_THEME_OPTIONS, BOARD_TEXT_ANIM_OPTIONS, BOARD_COUNTER_OPTIONS, BOARD_SLIDE_OPTIONS, INTRO_ANIM_OPTIONS, HOOK_MODE_OPTIONS, OPEN_MODE_OPTIONS, RECAP_MODE_OPTIONS } from "../../constants";
 
 export default function CeritaTab({
   assetsApi, fonts,
@@ -19,10 +19,11 @@ export default function CeritaTab({
   recapPoints = "", setRecapPoints,
   hookMode = "off", setHookMode, hookText = "", setHookText, hookAnim = "word", setHookAnim,
   openMode = "title", setOpenMode, openAnim = "fade", setOpenAnim,
-  bgSource, setBgSource, bg2dPalette, setBg2dPalette,
-  bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme,
+  bgSource, setBgSource, bgMix = "off", setBgMix, bg2dPalette, setBg2dPalette,
+  bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme, bg2dTextAnim, setBg2dTextAnim, bg2dCounter, setBg2dCounter, bg2dSlide, setBg2dSlide,
   onUploadStoryJson, onDraft, drafting, sceneCount,
   aiStyle, setAiStyle, stylePreset = "", setStylePreset, stylePresets = [], onApplyPreset,
+  scriptFormat = "", setScriptFormat, scriptFormats = [], scriptFormatsErr = false,
   sentencesPerScene = 6, setSentencesPerScene,
   onSaveStory, promptResult,
   onExtend, extending = false, series = { episode: 1 }, extendDirection = "", setExtendDirection, onResetSeries,
@@ -69,6 +70,26 @@ export default function CeritaTab({
             <b>AI atur gaya video</b> (transisi, font, cinematic)
           </span>
         </label>
+        <Field label="Format naskah" hint="Cara AI menulis draft">
+          <Select
+            value={scriptFormat}
+            onChange={setScriptFormat}
+            options={[["", "Otomatis (sesuai tema)"], ...scriptFormats.filter((f) => f.main !== false || f.id === scriptFormat).map((f) => [f.id, f.label + (f.main === false ? " (format lama)" : "") + (f.film === "good" ? " 🎬" : "")])]}
+          />
+        </Field>
+        {scriptFormatsErr && (
+          <div style={{ fontSize: 11, color: "#B45309", marginTop: -4, marginBottom: 8 }}>
+            ⚠ Server belum memuat daftar format. Memakai daftar cadangan; format baru baru berpengaruh setelah backend diperbarui dan server di-restart.
+          </div>
+        )}
+        {scriptFormat && (
+          <div style={{ fontSize: 11, color: "#6B7280", marginTop: -4, marginBottom: 8 }}>
+            {(scriptFormats.find((f) => f.id === scriptFormat) || {}).desc}
+            <div style={{ marginTop: 3, color: { good: "#047857", ok: "#B45309", poor: "#B91C1C" }[(scriptFormats.find((f) => f.id === scriptFormat) || {}).film] || "#6B7280" }}>
+              🎬 {(scriptFormats.find((f) => f.id === scriptFormat) || {}).film_note}
+            </div>
+          </div>
+        )}
         <Field label="Gaya video">
           <Select
             value={stylePreset}
@@ -167,10 +188,27 @@ export default function CeritaTab({
         >
           <Select value={bgSource} onChange={setBgSource} options={BG_SOURCE_OPTIONS} />
         </Field>
-        {bgSource === "2d" && (
+        {bgSource === "file" && (
+          <Field
+            label="Gabung 2D"
+            hint="Satu kartu foto per kalimat (maks 4): bg_scene_<n>_s1, _s2, ... Tanpa itu, bg scene jadi satu kartu. Tidak untuk video / mode film"
+          >
+            <Select value={bgMix} onChange={setBgMix} options={BG_MIX_OPTIONS} />
+          </Field>
+        )}
+        {(bgSource === "2d" || (bgSource === "file" && bgMix === "card")) && (
           <>
             <Field label="Tema papan">
               <Select value={bg2dBoardTheme} onChange={setBg2dBoardTheme} options={BOARD_THEME_OPTIONS} />
+            </Field>
+            <Field label="Animasi teks papan" hint="Cara teks, daftar, dan tabel muncul">
+              <Select value={bg2dTextAnim} onChange={setBg2dTextAnim} options={BOARD_TEXT_ANIM_OPTIONS} />
+            </Field>
+            <Field label="Counter angka" hint="75%, Rp 1.500.000 berhitung naik dari 0">
+              <Select value={bg2dCounter} onChange={setBg2dCounter} options={BOARD_COUNTER_OPTIONS} />
+            </Field>
+            <Field label="Slide papan" hint="Tiap kalimat satu layar besar yang bergeser bergantian; panah antar elemen jadi efek geser">
+              <Select value={bg2dSlide} onChange={setBg2dSlide} options={BOARD_SLIDE_OPTIONS} />
             </Field>
           </>
         )}

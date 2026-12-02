@@ -6,7 +6,7 @@ import random
 
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFont, ImageOps, ImageFilter
 
-from . import assets, board2d, font_styles, scene2d
+from . import assets, board2d, font_styles, narasi_summary, scene2d
 from .anim import _make_gradient, QuoteCard
 from .easing import bump, out_cubic, clamp
 from .lipsync import lip_index, smooth_env
@@ -40,7 +40,8 @@ EMPHASIS_STYLES = ("", "bold", "underline", "bg-highlight")
 # Tampilan teks narasi di layar (dipilih dari UI -> main.py --narasi-display). Suara TTS SELALU narasi penuh.
 #   "" / "full"  = semua kata narasi tampil
 #   "highlight"  = hanya kata di dalam "kutipan" dan **penegasan** yang tampil (kata biasa disembunyikan)
-NARASI_DISPLAYS = ("", "full", "highlight")
+#   "summary"    = ringkasan: tiap kalimat hanya menampilkan kata kunci (angka, nama, penegasan, kata isi terpanjang)
+NARASI_DISPLAYS = ("", "full", "highlight", "summary")
 ITALIC_SHEAR = 0.22
 TITLE_BAND = 0.17        # tinggi area judul scene (x tinggi video)
 TITLE_BANNER = 0.15      # tinggi banner gelap di belakang judul
@@ -1333,6 +1334,7 @@ class SceneRender:
         # tampilan teks: per-scene (JSON cerita) menimpa global; hanya memengaruhi gambar, bukan audio/timing TTS
         _nd = str(scene.get("narasi_display") or narasi_display or "").strip().lower()
         self.highlight_only = _nd == "highlight"
+        self.summary_only = _nd == "summary"
         self.env_lip = smooth_env(env)  # envelope halus untuk memilih frame lipsync
         # Mode animasi bg: fps (berdasarkan waktu) | sentence (ganti frame tiap kalimat) | lipsync (suara)
         _mode = str(scene.get("bg_frame_mode") or "").strip().lower()
@@ -1456,6 +1458,9 @@ class SceneRender:
             # papan presentasi: kotak, tabel, panah, sorotan (satu-satunya gaya latar 2D)
             self.scene2d = board2d.Board2D(_spec, W, H, self.sent_starts or [self.title_dur], base_t=self.title_dur,
                                            palette=str(scene.get("bg2d_board_theme") or "").strip().lower(),
+                                           fx={"text_anim": scene.get("bg2d_text_anim") or None,
+                                               "counter": {"on": True, "off": False}.get(str(scene.get("bg2d_counter") or "").lower()),
+                                               "slide": str(scene.get("bg2d_slide") or "").strip().lower() == "on"},
                                            title_sentences=[self.title] if self.title else None)
             self.bg_frames = []
             self.scene2d.fit_title_timeline(self.title_dur)   # jadwal menggambar objek di kartu judul
@@ -1575,7 +1580,10 @@ class SceneRender:
 
         # indeks kata yang tampil: semua kata, atau hanya kata kutipan/penegasan (mode "highlight").
         # Kata tersembunyi tetap ada di self.words (waktu TTS tidak berubah), hanya tidak digambar/ditata.
-        idxs = [k for k in range(s, e + 1) if self._is_shown(self.words[k])]
+        if self.summary_only:                  # mode ringkasan: hanya kata kunci tiap kalimat
+            idxs = [s + r for r in narasi_summary.pick_keywords(self.words[s:e + 1])]
+        else:
+            idxs = [k for k in range(s, e + 1) if self._is_shown(self.words[k])]
         ws = [self.words[k] for k in idxs]
         fs_max = int(W * FS_MAX_RATIO)
         fs_min = max(14, int(W * FS_MIN_RATIO))

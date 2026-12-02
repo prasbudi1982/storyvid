@@ -7,11 +7,36 @@ import AssetPickerModal from "../modals/AssetPickerModal";
 import AudioPreviewBtn from "../common/AudioPreviewBtn";
 import { askName } from "../common/NamePrompt";
 import { inputStyle } from "../../styles/theme";
+import { api } from "../../api/client";
 import { OPEN_MODE_OPTIONS, TITLE_EFFECT_LABEL, SCENE_STYLE_GROUPS, TRANSITION_OPTIONS, BG_MODE_OPTIONS, AREA_EFFECT_OPTIONS, TEXT_POS_GRID, TITLE_POS_OPTIONS, TITLE_SIZE_OPTIONS, baseName, CINE_DEFAULT, CINE_PRESET, canonAsset, AMBIENCE_MAX, AMBIENCE_VOLUME_DEFAULT } from "../../constants";
 
 const BOX = { border: "1px solid #E5E7EB", borderRadius: 12, padding: 10, marginBottom: 10 };
 const H = { fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6 };
 const HEAD = { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 };
+
+// Validasi teks scene untuk mode film (voice over mati): teks harus berupa adegan yang bisa difilmkan.
+function FilmFit({ text, filmStyle }) {
+  const [res, setRes] = useState(null);
+  useEffect(() => {
+    if (!String(text || "").trim()) { setRes(null); return undefined; }
+    let live = true;
+    const t = setTimeout(() => {
+      api("/api/film-check", { method: "POST", json: { text, film_style: filmStyle || "" } })
+        .then((d) => { if (live) setRes(d.result || null); }).catch(() => {});
+    }, 600);
+    return () => { live = false; clearTimeout(t); };
+  }, [text, filmStyle]);
+  if (!res) return null;
+  const col = { ok: ["#ECFDF5", "#047857"], warn: ["#FFFBEB", "#B45309"], bad: ["#FEF2F2", "#B91C1C"] }[res.level] || ["#F3F4F6", "#374151"];
+  const head = { ok: "✓ Teks cocok untuk mode film", warn: "⚠ Teks kurang cocok untuk mode film", bad: "✕ Teks tidak cocok untuk mode film" }[res.level];
+  return (
+    <div style={{ background: col[0], color: col[1], borderRadius: 8, padding: "6px 8px", fontSize: 11, marginTop: 8 }}>
+      <b>{head} ({res.score}/100)</b>
+      {(res.reasons || []).map((r, i) => <div key={"r" + i} style={{ marginTop: 2 }}>• {r}</div>)}
+      {(res.tips || []).map((r, i) => <div key={"t" + i} style={{ marginTop: 2, opacity: 0.9 }}>→ {r}</div>)}
+    </div>
+  );
+}
 
 function SfxSelect({ value, onChange, sfx }) {
   return (
@@ -156,6 +181,7 @@ export default function SceneForm({
       <div style={BOX}>
         <div style={HEAD}>
           <div style={{ ...H, marginBottom: 0 }}>Voice Over</div>
+          <ApplyAll group="voiceover" label="pengaturan voice over / mode film" onApplyAll={onApplyAll} />
         </div>
         <Select
           value={sceneForm.narration || "on"}
@@ -164,6 +190,7 @@ export default function SceneForm({
         />
         {sceneForm.narration === "off" && (
           <>
+            <FilmFit text={sceneForm.text} filmStyle={sceneForm.film_style} />
             {!bgIs2d && (
               <>
                 <Field label="Video latar">

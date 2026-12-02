@@ -6,11 +6,12 @@ import useSfx from "../../hooks/useSfx";
 import useFonts from "../../hooks/useFonts";
 import useScenes from "../../hooks/useScenes";
 import { api } from "../../api/client";
-import { GEN_SUBTABS, CINE_DEFAULT } from "../../constants";
+import { GEN_SUBTABS, CINE_DEFAULT, SCRIPT_FORMAT_FALLBACK } from "../../constants";
 import { buildStoryJson, downloadJson } from "../../storyExport";
 import SubTabBar from "../layout/SubTabBar";
 import CeritaTab from "./CeritaTab";
 import SceneTab from "./SceneTab";
+import PromptTab from "./PromptTab";
 import TampilanTab from "./TampilanTab";
 import AudioTab from "./AudioTab";
 
@@ -70,15 +71,19 @@ export default function GenerateForm({ render, active = true }) {
   const [highlightStyle, setHighlightStyle] = useState("");
   const [quoteStyle, setQuoteStyle] = useState("");
   const [emphasisStyle, setEmphasisStyle] = useState("");
-  const [narasiDisplay, setNarasiDisplay] = useState("full");   // full = semua kata | highlight = hanya quote & emphasis (suara tetap penuh)
+  const [narasiDisplay, setNarasiDisplay] = useState("full");   // full = semua kata | highlight = hanya quote & emphasis | summary = kata kunci per kalimat (suara tetap penuh)
   const [introQuote, setIntroQuote] = useState(null);        // null = bawaan (semua aktif); [] = teks polos
   const [introFontMode, setIntroFontMode] = useState("auto");  // auto = sesuai jumlah karakter | manual
   const [introFontPct, setIntroFontPct] = useState(7.5);       // % lebar video (mode manual)
   // Sumber background GLOBAL (semua scene, judul scene, intro): "file" (aset) | "2d" (otomatis dari cerita)
   const [bgSource, setBgSource] = useState("file");
+  const [bgMix, setBgMix] = useState("off");                   // gabung bg gambar + 2D (hanya sumber file): off | card
   const [bg2dPalette, setBg2dPalette] = useState("auto");
   const [bg2dStyle, setBg2dStyle] = useState("board");          // gaya 2D tunggal: papan presentasi (explainer)
   const [bg2dBoardTheme, setBg2dBoardTheme] = useState("");     // tema papan (kosong = AI memilih)
+  const [bg2dTextAnim, setBg2dTextAnim] = useState("");           // animasi teks papan (kosong = typewriter)
+  const [bg2dCounter, setBg2dCounter] = useState("");             // counter angka papan (kosong = hidup)
+  const [bg2dSlide, setBg2dSlide] = useState("");                 // slide papan 2D (kosong = mati, "on" = slide bergantian)
   const [titleDuration, setTitleDuration] = useState(10.0);
   const [selectedTitleMedia, setSelectedTitleMedia] = useState("");
   const [introEffects, setIntroEffects] = useState({ ...CINE_DEFAULT });   // cinematic gambar intro / judul pre-roll
@@ -115,10 +120,14 @@ export default function GenerateForm({ render, active = true }) {
     set("tts_unit", (v) => setTtsUnit(v === "sentence" ? "sentence" : "scene"));
     set("narasi_font", fonts.setNarasiFont); set("intro_font", fonts.setIntroFont);
     set("highlight_style", setHighlightStyle); set("quote_style", setQuoteStyle); set("emphasis_style", setEmphasisStyle);
-    set("narasi_display", (v) => setNarasiDisplay(v === "highlight" ? "highlight" : "full"));
-    set("bg_source", setBgSource); set("bg2d_palette", setBg2dPalette);
+    set("narasi_display", (v) => setNarasiDisplay(v === "highlight" || v === "summary" ? v : "full"));
+    set("script_format", setScriptFormat);
+    set("bg_source", setBgSource); set("bg_mix", setBgMix); set("bg2d_palette", setBg2dPalette);
     set("bg2d_style", setBg2dStyle);
     set("bg2d_board_theme", setBg2dBoardTheme);
+    set("bg2d_text_anim", setBg2dTextAnim);
+    set("bg2d_counter", setBg2dCounter);
+    set("bg2d_slide", setBg2dSlide);
     set("title_duration", setTitleDuration); set("title_media", setSelectedTitleMedia);
     if (st.intro_effects && typeof st.intro_effects === "object") setIntroEffects({ ...CINE_DEFAULT, ...st.intro_effects });
     set("intro_area_effect", setIntroAreaEffect);
@@ -164,7 +173,7 @@ export default function GenerateForm({ render, active = true }) {
       openTransition, openTransitionDuration, openSfx, sfxVolume, sentencePause, pauseScale, ttsUnit, typingSound, typingSoundVolume,
       ttsEngine: tts.engine, ttsVoice: tts.voice, ttsCast: tts.cast, ttsPreset: tts.preset,
       bgm: bgm.selected, bgmVolume: bgm.volume, bgmFadeIn: bgm.fadeIn, bgmFadeOut: bgm.fadeOut, bgmDucking: bgm.ducking, bgmDuckDepth: bgm.duckDepth, bgmDuckHold: bgm.duckHold,
-      titleDuration, titleMedia: selectedTitleMedia, bgSource, bg2dPalette, bg2dStyle, bg2dBoardTheme,
+      titleDuration, titleMedia: selectedTitleMedia, scriptFormat, bgSource, bgMix, bg2dPalette, bg2dStyle, bg2dBoardTheme, bg2dTextAnim, bg2dCounter, bg2dSlide,
       introAreaEffect, introEffects,
       scenes: scenesApi.scenes, promptResult, series,
     });
@@ -203,6 +212,20 @@ export default function GenerateForm({ render, active = true }) {
   // Preset gaya video ("" = otomatis / AI memilih sendiri). Dipakai saat membuat draft atau lewat "Terapkan ke semua scene".
   const [stylePreset, setStylePreset] = useState("");
   const [stylePresets, setStylePresets] = useState([]);
+  // Format naskah untuk draft AI ("" = otomatis dari tema): cerita, edukasi, drama (dialog), vlog, explainer, ...
+  const [scriptFormat, setScriptFormat] = useState("");
+  const [scriptFormats, setScriptFormats] = useState(SCRIPT_FORMAT_FALLBACK);
+  const [scriptFormatsErr, setScriptFormatsErr] = useState(false);     // true = server belum punya /api/script-formats (belum diperbarui/restart)
+  useEffect(() => {
+    let live = true;
+    api("/api/script-formats").then((d) => {
+      if (!live) return;
+      const l = Array.isArray(d.formats) ? d.formats : [];
+      setScriptFormats(l.length ? l : SCRIPT_FORMAT_FALLBACK);
+      setScriptFormatsErr(!l.length);
+    }).catch(() => { if (live) { setScriptFormats(SCRIPT_FORMAT_FALLBACK); setScriptFormatsErr(true); } });
+    return () => { live = false; };
+  }, []);
   useEffect(() => {
     let live = true;
     api("/api/style-presets").then((d) => { if (live) setStylePresets(d.presets || []); }).catch(() => {});
@@ -244,6 +267,7 @@ export default function GenerateForm({ render, active = true }) {
           scenes: scenesApi.scenes,
           ai_style: aiStyle,
           style_preset: stylePreset,
+          script_format: scriptFormat,
           sentences_per_scene: Number(sentencesPerScene) || 6,
         },
       });
@@ -253,6 +277,9 @@ export default function GenerateForm({ render, active = true }) {
       // Teks intro (opening typewriter) & deskripsi tema ikut terisi dari AI.
       if (data.intro_text) setIntroText(data.intro_text);
       setGenSub("scene");
+      if (scriptFormat && data.script_format !== scriptFormat) {
+        alert("Format naskah belum dipakai: server belum diperbarui. Salin file backend terbaru (app.py, storyvid/) lalu restart server.");
+      }
       if (data.warnings && data.warnings.length) alert(data.warnings.join("\n"));
     } catch (err) {
       alert("Gagal membuat draft: " + err.message);
@@ -278,7 +305,7 @@ export default function GenerateForm({ render, active = true }) {
           video_theme: theme, intro_text: introText, scenes: scenesApi.scenes,
           prompts: promptResult, series, direction: extendDirection, main_bgm: bgm.selected || "",
           bg_files: assetsApi.useBg, bg_videos: assetsApi.useBgVideo, bg_source: bgSource,
-          sentences_per_scene: Number(sentencesPerScene) || 6, make_prompts: true,
+          sentences_per_scene: Number(sentencesPerScene) || 6, script_format: scriptFormat, make_prompts: true,
           archive: buildStoryObj(),   // JSON lengkap episode lama (dipakai server sebagai arsip)
         },
       });
@@ -354,9 +381,13 @@ export default function GenerateForm({ render, active = true }) {
     intro_font_pct: introFontMode === "manual" ? Number(introFontPct) : null,
     scenes: scenesApi.scenes,
     bg_source: bgSource,             // global: berlaku sama untuk semua scene (diatur di tab Cerita)
+    bg_mix: bgSource === "file" ? bgMix : "off",   // gabung bg gambar + papan 2D (kartu foto)
     bg2d_palette: bg2dPalette,
     bg2d_style: bg2dStyle,
     bg2d_board_theme: bg2dBoardTheme,
+    bg2d_text_anim: bg2dTextAnim,
+    bg2d_counter: bg2dCounter,
+    bg2d_slide: bg2dSlide,
     tts_engine: tts.engine,
     tts_voice: tts.voice,
     tts_cast: Object.keys(tts.cast || {}).length ? tts.cast : undefined,
@@ -365,7 +396,7 @@ export default function GenerateForm({ render, active = true }) {
     intro_font: fonts.introFont || undefined,
     quote_style: quoteStyle || undefined,
     emphasis_style: emphasisStyle || undefined,
-    narasi_display: narasiDisplay === "highlight" ? "highlight" : undefined,
+    narasi_display: narasiDisplay === "highlight" || narasiDisplay === "summary" ? narasiDisplay : undefined,
   });
 
   const onSubmit = async (e) => {
@@ -402,14 +433,16 @@ export default function GenerateForm({ render, active = true }) {
     highlightStyle, setHighlightStyle, quoteStyle, setQuoteStyle,
     emphasisStyle, setEmphasisStyle, narasiDisplay, setNarasiDisplay, introQuote, setIntroQuote,
     introFontMode, setIntroFontMode, introFontPct, setIntroFontPct,
-    bgSource, setBgSource, bg2dPalette, setBg2dPalette,
+    bgSource, setBgSource, bgMix, setBgMix, bg2dPalette, setBg2dPalette,
     bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme,
+    bg2dTextAnim, setBg2dTextAnim, bg2dCounter, setBg2dCounter, bg2dSlide, setBg2dSlide,
     titleDuration, setTitleDuration, selectedTitleMedia, setSelectedTitleMedia,
     introEffects, setIntroEffects, introAreaEffect, setIntroAreaEffect,
     introTransition, setIntroTransition,
     onUploadStoryJson, onDraft, drafting, sceneCount: scenesApi.scenes.length,
     onExtend, extending, series, extendDirection, setExtendDirection, onResetSeries: () => setSeries(DEFAULT_SERIES),
     aiStyle, setAiStyle, stylePreset, setStylePreset, stylePresets, onApplyPreset,
+    scriptFormat, setScriptFormat, scriptFormats, scriptFormatsErr,
     promptResult, setPromptResult, onSaveStory,
   };
 
@@ -426,6 +459,9 @@ export default function GenerateForm({ render, active = true }) {
       </div>
       <div style={{ display: genSub === "scene" ? "block" : "none" }}>
         <SceneTab {...props} />
+      </div>
+      <div style={{ display: genSub === "prompt" ? "block" : "none" }}>
+        <PromptTab {...props} />
       </div>
       <div style={{ display: genSub === "tampilan" ? "block" : "none" }}>
         <TampilanTab {...props} />

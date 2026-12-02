@@ -4,7 +4,7 @@ import { baseName } from "../constants";
 
 const EMPTY_ASSETS = {
   backgrounds: [], bgAnim: [],
-  bgVideos: [], titles: [],
+  bgVideos: [], refs: [], titles: [],
 };
 
 /**
@@ -29,6 +29,7 @@ export default function useAssets() {
         backgrounds: data.backgrounds || [],
         bgAnim: data.bg_anim || [],
         bgVideos: data.bg_videos || [],
+        refs: data.refs || [],
         titles: data.titles || [],
       });
       setSelTitle((prev) => prev.filter((t) => (data.titles || []).includes(t)));

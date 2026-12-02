@@ -276,6 +276,7 @@ export default function TampilanTab({
             options={[
               ["full", "Narasi penuh"],
               ["highlight", "Hanya quote & emphasis"],
+              ["summary", "Ringkasan narasi (kata kunci)"],
             ]}
           />
         </Field>

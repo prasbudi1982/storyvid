@@ -1,12 +1,11 @@
 import React, { useState } from "react";
 import SceneForm from "./SceneForm";
 import SceneList from "./SceneList";
-import PromptPanel from "./PromptPanel";
 import ScenePreviewModal from "../modals/ScenePreviewModal";
 import Card from "../common/Card";
 import { primaryBtn, secondaryBtn } from "../../styles/theme";
 
-export default function SceneTab({ assetsApi, fonts, bgm, sfx, tts, scenesApi, bgSource, theme, introText, stylePreset, promptResult, setPromptResult, buildPayload }) {
+export default function SceneTab({ assetsApi, fonts, bgm, sfx, tts, scenesApi, bgSource, buildPayload }) {
   const [previewIdx, setPreviewIdx] = useState(null);
   const { sceneForm, setSceneForm, editingSceneIdx, addOrUpdate, reset } = scenesApi;
   const applyAll = (keys, label) => {
@@ -38,8 +37,6 @@ export default function SceneTab({ assetsApi, fonts, bgm, sfx, tts, scenesApi, b
         )}
       </div>
       <SceneList scenesApi={scenesApi} onPreview={setPreviewIdx} />
-      <PromptPanel assetsApi={assetsApi} scenesApi={scenesApi} theme={theme} introText={introText} bgSource={bgSource} stylePreset={stylePreset}
-        promptResult={promptResult} setPromptResult={setPromptResult} />
       <ScenePreviewModal
         open={previewIdx !== null}
         onClose={() => setPreviewIdx(null)}

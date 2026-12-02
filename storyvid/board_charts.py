@@ -31,7 +31,7 @@ import re
 
 from PIL import Image, ImageDraw
 
-from . import board_icons
+from . import board_fx, board_icons
 from .scene2d import partial_path
 
 SS = 2                                  # supersampling (sama dengan board2d)
@@ -1451,7 +1451,8 @@ def d_funnel(cv, p):
         ta = a * _clamp(a * 1.4 - 0.2)
         if d["value"] and d["text"]:
             cv.block(d["text"], x, y - bh * 0.18, bw, bh * 0.56, _hi(cv, 0.9), a=ta, lo=8)
-            cv.block(d["value"], x, y + bh * 0.28, bw, bh * 0.40, _hi(cv, 0.8), col=cv.th["accent"], a=ta, lo=8, title=True)
+            cv.block(board_fx.count_string(d["value"], _ease(_grow(p, st + 0.06, st + 0.56))), x, y + bh * 0.28, bw, bh * 0.40, _hi(cv, 0.8),
+                     col=cv.th["accent"], a=ta, lo=8, title=True)
         else:
             cv.block(d["text"] or d["value"], x, y, bw, bh, _hi(cv, 0.95), a=ta, lo=8)
 

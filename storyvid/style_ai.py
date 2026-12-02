@@ -92,6 +92,7 @@ AREA_EFFECT_HELP = {
 NARASI_DISPLAY_HELP = {
     "full": "semua kata narasi tampil (bawaan)",
     "highlight": "hanya kutipan dan kata tebal yang tampil, suara tetap penuh (minimalis, kuat untuk quote)",
+    "summary": "ringkasan: tiap kalimat hanya menampilkan kata kunci (angka, nama, penegasan, kata isi), suara tetap penuh (cocok explainer cepat)",
 }
 TEXT_POS_HELP = "salah satu dari: " + ", ".join(assets.TEXT_POSITIONS)
 
@@ -437,7 +438,7 @@ def _settings_extra(raw, cat, out):
             out[k] = v
     for k, allowed in (("open_mode", assets.OPEN_MODES), ("hook_mode", assets.HOOK_MODES),
                        ("recap_mode", assets.RECAP_MODES), ("intro_area_effect", assets.AREA_EFFECTS),
-                       ("narasi_display", ("full", "highlight"))):
+                       ("narasi_display", ("full", "highlight", "summary"))):
         v = _canon(raw.get(k), allowed)
         if v:
             out[k] = v

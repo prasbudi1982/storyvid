@@ -208,6 +208,51 @@ def list_bg_anim(root):
     return sorted(out)
 
 
+def list_refs(root):
+    """Nama gambar referensi video (tanpa ekstensi) di assets/ref/: gambar awal image-to-video + frame hasil ekstrak.
+    Sengaja TERPISAH dari assets/bg supaya gambar awal bernama sama dengan videonya tidak berebut nama dengan video itu."""
+    d = os.path.join(root, "assets", "ref")
+    if not os.path.isdir(d):
+        return []
+    return sorted({os.path.splitext(f)[0] for f in os.listdir(d) if os.path.splitext(f)[1].lower() in IMG_EXT})
+
+
+def find_ref(root, name):
+    """Path gambar referensi (assets/ref) untuk sebuah nama, dengan/tanpa ekstensi. None jika tak ada."""
+    d = os.path.join(root, "assets", "ref")
+    name = os.path.basename(str(name or ""))
+    if not name or not os.path.isdir(d):
+        return None
+    stem = os.path.splitext(name)[0] if os.path.splitext(name)[1].lower() in IMG_EXT else name
+    for cand in [name] + [stem + e for e in IMG_EXT] + [stem + e.upper() for e in IMG_EXT]:
+        p = os.path.join(d, cand)
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def migrate_refs(root):
+    """Pindahkan gambar di assets/bg yang punya VIDEO bernama sama (gambar awal lama) ke assets/ref. Return jumlah dipindah.
+    Tidak menimpa file yang sudah ada di ref (dibiarkan di bg)."""
+    d = os.path.join(root, "assets", "bg")
+    if not os.path.isdir(d):
+        return 0
+    files = [f for f in os.listdir(d) if os.path.isfile(os.path.join(d, f))]
+    vids = {os.path.splitext(f)[0] for f in files if os.path.splitext(f)[1].lower() in VIDEO_EXT}
+    if not vids:
+        return 0
+    rd, moved = os.path.join(root, "assets", "ref"), 0
+    for f in files:
+        stem, ext = os.path.splitext(f)
+        if ext.lower() in IMG_EXT and stem in vids and not f.startswith("title_"):
+            os.makedirs(rd, exist_ok=True)
+            dst = os.path.join(rd, f)
+            if not os.path.exists(dst):
+                os.replace(os.path.join(d, f), dst)
+                moved += 1
+    return moved
+
+
 def list_bg_videos(root):
     """Nama background video (tanpa ekstensi) yang ada di assets/bg/."""
     d = os.path.join(root, "assets", "bg")
@@ -596,11 +641,19 @@ def sanitize_story(story, bg_names=()):
         # Sumber latar: file aset atau 2D otomatis dari cerita (+ palet pilihan; auto = dari cerita)
         bsrc = str(sc.get("bg_source") or "file").strip().lower()
         sc["bg_source"] = bsrc if bsrc in BG_SOURCES else "file"
+        bmix = str(sc.get("bg_mix") or "off").strip().lower()
+        sc["bg_mix"] = bmix if bmix in BG_MIX else "off"
         bpal = str(sc.get("bg2d_palette") or "auto").strip().lower()
         sc["bg2d_palette"] = bpal if bpal in BG2D_PALETTES else "auto"
         sc["bg2d_style"] = "board"          # gaya 2D tunggal; nilai lama ("scene") otomatis jadi papan presentasi
         bth = str(sc.get("bg2d_board_theme") or "").strip().lower()
         sc["bg2d_board_theme"] = bth if bth in BOARD_THEMES else ""
+        bta = str(sc.get("bg2d_text_anim") or "").strip().lower()
+        sc["bg2d_text_anim"] = bta if bta in BOARD_TEXT_ANIMS else ""       # kosong = ikut spesifikasi (bawaan typewriter)
+        bct = str(sc.get("bg2d_counter") or "").strip().lower()
+        sc["bg2d_counter"] = bct if bct in ("on", "off") else ""            # kosong = ikut spesifikasi (bawaan hidup)
+        bsl = str(sc.get("bg2d_slide") or "").strip().lower()
+        sc["bg2d_slide"] = "on" if bsl == "on" else ""                      # slide papan: kosong = mati (semua elemen di satu papan)
         # Efek suara (nama file di assets/sfx); kosong = tanpa suara
         for _k in ("transition_sfx", "title_transition_sfx", "frame_sfx"):
             sc[_k] = os.path.basename(str(sc.get(_k) or "").strip())
@@ -768,8 +821,10 @@ DEFAULT_TEXT_POS = "bottom-center"
 AREA_EFFECTS = ("auto", "zoom", "none")
 # Sumber latar scene: "file" = gambar/video dari aset; "2d" = digambar otomatis dari isi cerita (scene2d).
 BG_SOURCES = ("file", "2d")
+BG_MIX = ("off", "card")          # gabung bg gambar + papan 2D: off | card (foto jadi kartu di papan)
 BG2D_PALETTES = ("auto",) + tuple(_scene2d.PALETTES)
 BG2D_STYLES = ("board",)                 # gaya latar 2D: hanya papan presentasi (kotak, tabel, panah) untuk video explainer
+BOARD_TEXT_ANIMS = tuple(_board2d.board_fx.TEXT_ANIMS)      # animasi teks papan: type | word | fade | slide | pop | none
 BOARD_THEMES = tuple(_board2d.THEMES)     # tema papan: chalk | paper | slide | dark
 # Jenis efek yang bisa dipilih AI per kalimat (dan digambar renderer). Efek baru: tambahkan di sini,
 # beri deskripsi untuk AI, lalu tambahkan fungsi gambarnya di renderer.
@@ -1130,6 +1185,24 @@ def pick_hook(story):
             if score > best_score:
                 best, best_score = plain, score
     return _trim_words(best, HOOK_MAX_CHARS)
+
+
+def locate_sentence(story, text):
+    """Cari kalimat naskah asal sebuah teks hook -> (indeks scene, indeks kalimat) dari 0.
+
+    Hook bisa kalimat penuh, isi kutipan, versi terpotong, atau teks karangan sendiri: kalimat dengan irisan kata terbanyak
+    (minimal 60% kata hook) yang dipakai, seri = yang lebih awal. Tidak ketemu -> (0, 0)."""
+    def _w(s):
+        return set(re.findall(r"\w+", _plain(s).lower()))
+    hw = _w(text)
+    best, best_sc = (0, 0), 0.0
+    if hw:
+        for si, sc in enumerate((story or {}).get("scenes") or []):
+            for k, sent in enumerate(split_into_sentences(str((sc or {}).get("text") or ""))):
+                ov = len(hw & _w(sent)) / float(len(hw))
+                if ov > best_sc + 1e-9:
+                    best, best_sc = (si, k), ov
+    return best if best_sc >= 0.6 else (0, 0)
 
 
 def scene_title_dur(sc):

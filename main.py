@@ -66,7 +66,9 @@ def _resolve_board(sc, n, sentences, title, api_key=None):
         else:
             spec = None
     if spec is None:
-        key = hashlib.sha1(json.dumps(["board-v1", sentences, title], ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
+        _cards = [(("foto" if len(sc.get("_mix_photos") or []) == 1 else f"foto{k + 1}"), ph["sentence"])
+                  for k, ph in enumerate(sc.get("_mix_photos") or [])]
+        key = hashlib.sha1(json.dumps(["board-v2p" if _cards else "board-v1", sentences, title, _cards], ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
         cache_file = os.path.join(PROJ, "cache", "scene2d", f"board-{key}.json")
         if os.path.isfile(cache_file):
             try:
@@ -77,7 +79,8 @@ def _resolve_board(sc, n, sentences, title, api_key=None):
         if spec is None:
             story_gen._load_env()
             print(f"[scene {n}] papan: AI menyusun elemen dari cerita ...", flush=True)
-            spec = story_gen.board_spec_for_scene(sentences, api_key or os.environ.get("GEMINI_API_KEY"), tag=f"scene {n}")
+            spec = story_gen.board_spec_for_scene(sentences, api_key or os.environ.get("GEMINI_API_KEY"), tag=f"scene {n}",
+                                                  photos=_cards)
             if spec is None:
                 print(f"[scene {n}] papan: AI tidak tersedia -> alur kotak dari kalimat", flush=True)
                 spec = board2d.heuristic_board_spec(sentences, title=title)    # tidak di-cache
@@ -87,10 +90,54 @@ def _resolve_board(sc, n, sentences, title, api_key=None):
                     json.dump(spec, open(cache_file, "w", encoding="utf-8"), ensure_ascii=False)
                 except OSError:
                     pass
+    _photos = sc.get("_mix_photos") or []
+    if _photos and not any(e.get("type") == "photo" for e in spec["elements"]):
+        # gabung 2D (kartu foto): satu kartu per kalimat (maks 4), muncul saat kalimatnya dibacakan; panah menghubungkan urutannya
+        cards, arrows = [], []
+        for k, ph in enumerate(_photos):
+            cid = "foto" if len(_photos) == 1 else f"foto{k + 1}"
+            cards.append({"type": "photo", "id": cid, "sentence": ph["sentence"], "src": ph["src"]})
+            if k > 0:
+                arrows.append({"type": "arrow", "from": cards[k - 1]["id"], "to": cid, "sentence": ph["sentence"]})
+        spec = dict(spec, elements=cards + arrows + list(spec["elements"]))
     sc["scene2d"] = spec
     sc.pop("title_scene2d", None)
     print(f"[scene {n}] papan: tema {sc.get('bg2d_board_theme') or spec['theme']}, elemen: "
           + ", ".join(f"{e['type']}@{e['sentence']}" for e in spec["elements"]), flush=True)
+    return True
+
+
+def _apply_bg_mix(sc, n):
+    """Gabung bg gambar + 2D (bg_mix=card): scene ber-bg gambar diam dirender sebagai papan 2D dengan foto sebagai kartu.
+
+    Satu kartu per kalimat (maks 4): gambar bg_scene_<n>_s1, _s2, ... (urut); tiap kartu muncul saat kalimatnya dibacakan.
+    Bila gambar per kalimat tidak ada, bg scene (satu gambar diam) dipakai sebagai satu kartu. Kalimat lebih banyak dari gambar
+    dibagi rata (kartu k muncul di kalimat pertama kelompoknya). Tidak untuk video/frame, mode film, atau bg kosong."""
+    sc.pop("_mix_photos", None)
+    if str(sc.get("bg_mix") or "off").lower() != "card" or str(sc.get("bg_source") or "file").lower() != "file":
+        return False
+    if _narration_off(sc):
+        print(f"[scene {n}] gabung 2D dilewati: mode film tidak didukung", flush=True)
+        return False
+    found = []
+    for k in range(1, 5):
+        p = assets.find_bg(PROJ, f"bg_scene_{n}_s{k}")
+        if not p:
+            break
+        found.append(p)
+    n_sent = max(1, len([x for x in assets.split_into_sentences(str(sc.get("text", ""))) if x.strip()]))
+    if found:
+        found = found[:n_sent]
+        photos = [{"src": p, "sentence": next(i for i in range(n_sent) if i * len(found) // n_sent == k)} for k, p in enumerate(found)]
+    else:
+        p = assets.find_bg(PROJ, sc.get("bg", ""))
+        if not p:
+            print(f"[scene {n}] gabung 2D dilewati: tidak ada gambar kartu (bg_scene_{n}_s1 / bg scene bukan gambar diam) -> latar biasa", flush=True)
+            return False
+        photos = [{"src": p, "sentence": 0}]
+    sc["_mix_photos"] = photos
+    sc["bg_source"] = "2d"          # dirender sebagai papan; foto masuk lewat elemen kartu
+    print(f"[scene {n}] gabung 2D: {len(photos)} kartu foto (kalimat " + ", ".join(str(x['sentence'] + 1) for x in photos) + ")", flush=True)
     return True
 
 
@@ -416,6 +463,35 @@ def _title_ref_image(sc):
     return p or _bg_reference(sc)
 
 
+def _hook_background(story, scenes, title_imgs, hook_text, W, H):
+    """Latar hook. Urutan:
+    (1) scene asal kalimat hook berlatar 2D -> papan presentasi bertema teks hook, TIDAK digelapkan;
+    (2) gambar judul scene (title_image) dari scene tempat kalimat hook diambil (digelapkan);
+    (3) gambar intro (title_imgs[0]) bila scene itu tidak punya gambar judul (digelapkan);
+    (4) polos gelap bila keduanya tidak ada."""
+    _dark = lambda im: Image.blend(im, Image.new("RGB", (W, H), (0, 0, 0)), 0.55)
+    scs = story.get("scenes") or []
+    si, _k = assets.locate_sentence(story, hook_text)
+    sc = scs[si] if si < len(scs) and isinstance(scs[si], dict) else {}
+    if str(sc.get("bg_source") or "file").lower() == "2d":
+        try:
+            _sd = sc.get("scene2d") if isinstance(sc.get("scene2d"), dict) else {}
+            _theme = str(sc.get("bg2d_board_theme") or _sd.get("theme") or "")
+            print(f"[hook] latar: papan presentasi 2D (scene {si + 1})", flush=True)
+            return board2d.theme_image(W, H, _theme, text=hook_text).convert("RGB")
+        except Exception as e:
+            print(f"[hook] papan 2D gagal: {e}", flush=True)
+    _timg = getattr(scenes[si], "title_img", None) if si < len(scenes) else None
+    if _timg is not None:
+        print(f"[hook] latar: gambar judul scene {si + 1}", flush=True)
+        return _dark(_timg.convert("RGB"))
+    if title_imgs:
+        print("[hook] latar: gambar intro (scene asal tanpa gambar judul)", flush=True)
+        return _dark(Image.frombytes("RGB", (W, H), title_imgs[0][2]))
+    print("[hook] latar: polos gelap (tanpa gambar judul scene maupun intro)", flush=True)
+    return Image.new("RGB", (W, H), (12, 14, 20))
+
+
 def _resolve_title_area(ref, text, kind, tag, api_key=None):
     """Area animasi AI (dict: box, effect, label, living) untuk SATU gambar kartu judul / intro, atau None.
 
@@ -722,6 +798,8 @@ def main():
     ap.add_argument("--bg-source", choices=list(assets.BG_SOURCES), default=None,
                     help="sumber background GLOBAL untuk semua scene: file (aset) atau 2d (otomatis dari cerita); "
                          "tanpa opsi ini nilai bg_source di JSON cerita dipakai")
+    ap.add_argument("--bg-mix", choices=list(assets.BG_MIX), default=None,
+                    help="gabung bg gambar + papan 2D (hanya sumber file): off | card (foto jadi kartu di papan)")
     ap.add_argument("--bg2d-palette", metavar="PALET", default=None,
                     help="palet latar 2D global (auto = dari cerita / kata kunci)")
     ap.add_argument("--bg2d-style", choices=list(assets.BG2D_STYLES), default=None,
@@ -785,9 +863,13 @@ def main():
     ap.add_argument("--emphasis-style", metavar="GAYA", default=None,
                     choices=["bold", "underline", "bg-highlight"],
                     help="gaya penegasan kata **bold**: bold | underline | bg-highlight (default: emas + tebal)")
+    ap.add_argument("--script-format", metavar="FORMAT", default=None,
+                    help="format naskah untuk --generate: cerita | storyteller | drama | podcast | wawancara | edukasi | tutorial | explainer | vlog | "
+                         "berita | dokumenter | motivasi | horor | review | komedi | promosi | fakta | dongeng | sejarah (kosong = otomatis dari tema)")
     ap.add_argument("--narasi-display", metavar="MODE", default=None,
-                    choices=["full", "highlight"],
-                    help="tampilan teks narasi di layar: full (semua kata, default) | highlight (hanya kutipan & penegasan). "
+                    choices=["full", "highlight", "summary"],
+                    help="tampilan teks narasi di layar: full (semua kata, default) | highlight (hanya kutipan & penegasan) | "
+                         "summary (ringkasan: hanya kata kunci tiap kalimat). "
                          "Suara TTS tetap membaca narasi penuh")
     ap.add_argument("--tts-preset", metavar="PRESET", default=None,
                     help="intonasi suara TTS: " + ", ".join(tts_presets.names()) + " (scene bisa menimpa lewat field 'tone')")
@@ -846,6 +928,7 @@ def main():
             bg_names=bg_names,
             bg_map=bg_map,
             gemini_api_key=a.gemini_key,
+            script_format=getattr(a, "script_format", None),
         )
         story_path = os.path.join(BUILD, "story_generated.json")
         with open(story_path, "w", encoding="utf-8") as f:
@@ -887,6 +970,8 @@ def main():
         # Sumber background global: berlaku sama untuk semua scene (tidak ada campuran 2D / non-2D).
         if a.bg_source:
             _sc["bg_source"] = a.bg_source
+        if a.bg_mix:
+            _sc["bg_mix"] = a.bg_mix
         if a.bg2d_palette:
             _sc["bg2d_palette"] = a.bg2d_palette if a.bg2d_palette in assets.BG2D_PALETTES else "auto"
         if a.bg2d_style:
@@ -937,6 +1022,7 @@ def main():
         if _turns:
             sc["text_dialog"] = sc["text"]
             sc["text"] = dialog.display_text(_turns)
+        _apply_bg_mix(sc, n)
         _resolve_clip_chain(sc, n, W, H, a.fps)
         narr_off = _narration_off(sc)
         if narr_off:        # mode film: teks scene hanya catatan; tidak dibacakan dan tidak ditampilkan
@@ -1486,10 +1572,8 @@ def main():
             emit(fx.apply(base.copy(), fi / float(a.fps), fi).tobytes())
 
     if hook_frames:
-        # Hook: kartu quote di atas latar intro yang digelapkan (gambar judul intro / papan 2D / polos), zoom pelan.
-        _hk_base = (Image.frombytes("RGB", (W, H), title_imgs[0][2]) if title_imgs
-                    else Image.new("RGB", (W, H), (12, 14, 20)))
-        _hk_base = Image.blend(_hk_base, Image.new("RGB", (W, H), (0, 0, 0)), 0.55)
+        # Hook: kartu quote di atas latar: papan 2D / gambar judul scene asal kalimat hook / gambar intro / polos gelap (digelapkan kecuali papan 2D), zoom pelan.
+        _hk_base = _hook_background(story, scenes, title_imgs, hook_text, W, H)
         _hk_card = QuoteCard(hook_text, W, H, style_id=a.intro_style, quote=a.intro_quote,
                              font_name=a.intro_font or a.title_font, font_size_pct=a.intro_font_pct)
         _hk_dur = hook_frames / float(a.fps)

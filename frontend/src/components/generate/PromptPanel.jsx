@@ -3,7 +3,7 @@ import Select from "../common/Select";
 import { api } from "../../api/client";
 import { inputStyle } from "../../styles/theme";
 
-// Panel "Prompt Gambar/Video" di tab Scene. Menulis prompt bahasa Inggris (9:16) untuk gambar diam, video,
+// Panel "Prompt Gambar/Video" di tab Prompt. Menulis prompt bahasa Inggris (9:16) untuk gambar diam, video,
 // atau frame animasi tiap scene di daftar, memakai satu panggilan AI (/api/scene-prompts). Tidak berlaku untuk latar 2D.
 // Ditulis dengan React.createElement (tanpa JSX) agar mudah diuji di Node tanpa bundler.
 const h = React.createElement;
@@ -103,9 +103,9 @@ function GenBtn({ item, assetsApi }) {
     if (busy) return;
     setSt({ phase: "busy", text: "" });
     try {
-      const d = await api("/api/generate-image", { method: "POST", json: { prompt: item.prompt, file: item.file, aspect: "9:16" } });
+      const d = await api("/api/generate-image", { method: "POST", json: { prompt: item.prompt, file: item.file, aspect: "9:16", ref: /^Gambar awal/i.test(String(item.label || "")), ref_file: item.ref_file || undefined } });
       if (assetsApi && assetsApi.loadAssets) await assetsApi.loadAssets();
-      setSt({ phase: "done", text: "Tersimpan di aset: " + d.saved });
+      setSt({ phase: "done", text: "Tersimpan di aset: " + d.saved + (d.ref_used ? " · memakai referensi " + item.ref_file : "") + (d.note ? " · " + d.note : "") });
     } catch (err) {
       setSt({ phase: "error", text: err.message || "Gagal membuat gambar" });
     }
@@ -171,7 +171,8 @@ function PromptItem({ item, assetsApi }) {
     h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 3 } },
       h("div", { style: { minWidth: 0, fontSize: 11 } },
         h("strong", { style: { color: "#374151" } }, item.label),
-        h("div", { style: { color: "#6B7280", fontFamily: "monospace", wordBreak: "break-all" } }, item.file)),
+        h("div", { style: { color: "#6B7280", fontFamily: "monospace", wordBreak: "break-all" } }, item.file),
+        item.ref_file ? h("div", { style: { color: "#7C3AED", fontSize: 10 } }, "↳ referensi otomatis: " + item.ref_file + " (bila sudah dibuat)") : null),
       h("div", { style: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 4, flexShrink: 0, maxWidth: "55%" } },
         canGenerateImage(item) ? h(GenBtn, { item, assetsApi }) : null,
         canGenerateVideo(item) ? h(VideoGenBtn, { item, assetsApi }) : null,
@@ -184,7 +185,7 @@ function PromptItem({ item, assetsApi }) {
     }));
 }
 
-export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bgSource, stylePreset = "", promptResult, setPromptResult }) {
+export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bgSource, bgMix = "off", stylePreset = "", scriptFormat = "", promptResult, setPromptResult }) {
   const [kindOverride, setKindOverride] = useState("auto");
   const [loading, setLoading] = useState(false);
   const [imageStyle, setImageStyle] = useState("auto");   // gaya gambar: realistik, sketsa, ilustrasi, ...
@@ -219,7 +220,7 @@ export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bg
     narration: isFilmScene(s) ? "off" : (s.narration || "on"), film_clips: filmClipsMode === "auto" ? "auto" : filmClips, film_dialog: filmDialog, film_style: filmStyle,
     kind: sceneKind(s, assets, kindOverride),
   }));
-  const signature = (list) => `${imageStyle}\n` + list.map((s) => `${s.kind}|${s.bg_frame_mode}|${s.narration}|${s.narration === "off" ? `${s.film_clips}|${s.film_dialog}|${s.film_style}` : ""}|${s.text}`).join("\n");
+  const signature = (list) => `${imageStyle}|${scriptFormat}\n` + list.map((s) => `${s.kind}|${s.bg_frame_mode}|${s.narration}|${s.narration === "off" ? `${s.film_clips}|${s.film_dialog}|${s.film_style}` : ""}|${s.text}`).join("\n");
 
   const onMake = async () => {
     if (loading) return;
@@ -229,7 +230,7 @@ export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bg
     try {
       const data = await api("/api/scene-prompts", {
         method: "POST",
-        json: { video_theme: theme || "", intro_text: introText || "", bg_source: bgSource || "file", style_preset: stylePreset || "", image_style: imageStyle === "auto" ? "" : imageStyle, scenes: list },
+        json: { video_theme: theme || "", intro_text: introText || "", bg_source: bgSource || "file", bg_mix: bgSource === "file" ? bgMix : "off", style_preset: stylePreset || "", script_format: scriptFormat || "", image_style: imageStyle === "auto" ? "" : imageStyle, scenes: list },
       });
       setResult({ ...data, sig: signature(list) });
     } catch (err) {

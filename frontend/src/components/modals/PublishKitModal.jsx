@@ -14,6 +14,7 @@ const ASPECTS = [["16:9", "16:9 (YouTube)"], ["9:16", "9:16 (Shorts/Reels/TikTok
 const TEXT_STYLES = [["yellow", "Kuning + kontur"], ["white", "Putih + kontur"], ["box", "Kotak gelap"]];
 const TEXT_POS = [["", "Otomatis"], ["top", "Atas"], ["center", "Tengah"], ["bottom", "Bawah"]];
 
+const INK = "#1F2937";   // warna teks modal: sistem gelap (prefers-color-scheme: dark) membuat teks bawaan abu-abu/putih di atas kartu putih
 const lbl = { fontSize: 12, fontWeight: 600, color: "#374151", margin: "10px 0 4px", display: "block" };
 const box = { border: "1px solid #E5E7EB", borderRadius: 10, padding: 10, marginTop: 10 };
 
@@ -87,11 +88,13 @@ export default function PublishKitModal({ open, onClose, video }) {
   };
 
   const seg = (on) => ({ ...secondaryBtn, flex: 1, padding: "7px 6px", fontSize: 12, background: on ? "#6366F1" : "#fff", color: on ? "#fff" : "#374151" });
-  const chip = { padding: "6px 10px", borderRadius: 8, border: "1px solid #D1D5DB", background: "#F9FAFB", fontSize: 12, cursor: "pointer", textAlign: "left" };
+  const chip = { padding: "6px 10px", borderRadius: 8, border: "1px solid #D1D5DB", background: "#F9FAFB", color: INK, fontSize: 12, fontFamily: "inherit", lineHeight: 1.4, cursor: "pointer", textAlign: "left" };
+  const chipOn = { ...chip, background: "#EEF2FF", borderColor: "#6366F1", color: "#312E81", fontWeight: 700 };
+  const tag = { display: "inline-block", marginRight: 6, padding: "1px 6px", borderRadius: 4, background: "#E0E7FF", color: "#3730A3", fontSize: 10, fontWeight: 700, letterSpacing: 0.3 };
 
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 16, padding: 14, width: "100%", maxWidth: 480, maxHeight: "94vh", overflowY: "auto", boxSizing: "border-box" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 16, padding: 14, width: "100%", maxWidth: 480, maxHeight: "94vh", overflowY: "auto", boxSizing: "border-box", color: INK, colorScheme: "light" }}>
         <div style={{ fontWeight: 700, fontSize: 15 }}>Thumbnail & Judul{video ? ` · ${video}` : ""}</div>
         {note && <div style={{ fontSize: 12, color: "#047857", fontWeight: 600, marginTop: 4 }}>{note}</div>}
 
@@ -110,8 +113,8 @@ export default function PublishKitModal({ open, onClose, video }) {
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 {kit.titles.map((t, i) => (
                   <button key={i} type="button" style={chip} onClick={() => copy(t.text, "Judul")}>
-                    <span style={{ color: "#6366F1", fontSize: 10, fontWeight: 700 }}>{(t.angle || "judul").toUpperCase()}</span>{" "}
-                    {t.text}{t.too_long ? <span style={{ color: "#B45309" }}> (agak panjang)</span> : null}
+                    <span style={tag}>{(t.angle || "judul").toUpperCase()}</span>
+                    {t.text}{t.too_long ? <span style={{ color: "#92400E", fontWeight: 600 }}> (agak panjang)</span> : null}
                   </button>
                 ))}
               </div>
@@ -126,9 +129,9 @@ export default function PublishKitModal({ open, onClose, video }) {
               )}
               {kit.thumb?.texts?.length > 0 && (
                 <>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", margin: "10px 0 4px" }}>Teks thumbnail (ketuk untuk memakai)</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: "#374151", margin: "10px 0 4px" }}>Pilih cepat teks thumbnail (ketuk untuk memakai)</div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {kit.thumb.texts.map((t, i) => <button key={i} type="button" style={chip} onClick={() => setText(t)}>{t.replace(/\*\*/g, "")}</button>)}
+                    {kit.thumb.texts.map((t, i) => <button key={i} type="button" style={text === t ? chipOn : chip} onClick={() => setText(t)}>{t.replace(/\*\*/g, "")}</button>)}
                   </div>
                 </>
               )}

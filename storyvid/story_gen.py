@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 
-from . import assets, scene2d, style_ai, style_presets
+from . import assets, scene2d, script_formats, style_ai, style_presets
 
 try:
     from openai import OpenAI
@@ -125,6 +125,7 @@ Jika topik adalah FIKSI (dongeng, kisah, drama, cerita rakyat, dll.):
 - Tokoh utama WAJIB konsisten (nama dan peran sama) di seluruh scene dari awal hingga akhir.
 - Struktur narasi: Orientasi (perkenalan tokoh dan latar) → Komplikasi (konflik atau tantangan) → Resolusi (penyelesaian dan pesan moral).
 - Jika permintaan user menyebut nama tokoh, gunakan nama itu sebagai tokoh utama di semua scene.
+- Bila ada 2 tokoh atau lebih, tulis DIALOG LANGSUNG antar tokoh: kutipan "..." dengan penyebut pembicara yang jelas (mis. kata Ibu, sahut Raka), dan tokoh lain menjawab atau bereaksi dengan ucapan, bukan hanya gumaman atau batin satu tokoh. Scene yang melibatkan dua tokoh sebaiknya memuat minimal dua giliran bicara bergantian. Sebut nama tokoh yang bicara di kalimat yang sama.
 
 "anim" salah satu dari: karaoke, popin, typewriter.
 """
@@ -152,7 +153,7 @@ def apply_bg_naming(story, bg_names=()):
     return story
 
 
-def build_system_prompt(bg_names=(), base=None, style_catalog=None, sentences_per_scene=None):
+def build_system_prompt(bg_names=(), base=None, style_catalog=None, sentences_per_scene=None, script_format=None):
     """Prompt dasar + aturan aset (+ skema gaya video bila style_catalog diberikan).
     Aturan aset mengalahkan aturan lain bila bertabrakan."""
     rule = scene_length_rule(sentences_per_scene)
@@ -162,6 +163,9 @@ def build_system_prompt(bg_names=(), base=None, style_catalog=None, sentences_pe
     else:                                   # prompt dasar kustom tanpa penanda: aturan panjang ditambahkan di akhir
         base_text = base_text.rstrip() + "\n\nPANJANG NARASI: " + rule
     parts = [base_text]
+    fmt_block = script_formats.system_block(script_format)       # format naskah pilihan pengguna (cerita, edukasi, drama, vlog, ...)
+    if fmt_block:
+        parts.append(fmt_block)
     if style_catalog:
         parts.append(style_ai.style_prompt(style_catalog))
     rules = []
@@ -286,7 +290,7 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
                    scene_bg_paths=None, nvidia_api_key=None, nvidia_model=NVIDIA_DEFAULT_MODEL,
                    gemini_api_key=None, gemini_model=GEMINI_DEFAULT_MODEL,
                    progress_cb=None, warn_cb=None, style_catalog=None, style_preset=None,
-                   nawaku_api_key=None, nawaku_model=None, sentences_per_scene=None, continuation=None):
+                   nawaku_api_key=None, nawaku_model=None, sentences_per_scene=None, continuation=None, script_format=None):
     """Generate cerita dalam bentuk dict (format JSON storyvid) dari prompt teks.
 
     bg_names: nama background yang boleh dipakai AI. Hasil akhir selalu disinkronkan
@@ -329,7 +333,8 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
 
     _prog("Menyiapkan generate cerita...", 5)
 
-    sys_prompt = build_system_prompt(bg_names, system_prompt, style_catalog, sentences_per_scene)
+    script_format = script_formats.clean_id(script_format)
+    sys_prompt = build_system_prompt(bg_names, system_prompt, style_catalog, sentences_per_scene, script_format)
     _lo_s, _hi_s = _sent_limits(sentences_per_scene)
 
     user_content = prompt or "Cerita"
@@ -356,18 +361,20 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
             "\n- Field 'bg' WAJIB pakai nama aset yang tersedia (jangan membuat nama baru)."
         )
         user_content += hints
-        user_content += (
-            "\n\nGAYA NARASI (WAJIB): "
-            "Gunakan **kata** untuk penekanan (maks 2 per scene), "
-            "\"kutipan\" untuk dialog/monolog, "
-            "variasikan tempo (kalimat pendek untuk drama, panjang untuk refleksi), "
-            "pembuka scene JANGAN selalu 'Pada suatu hari'."
-        )
+        if script_formats.style_mode(script_format) == "rich":
+            user_content += (
+                "\n\nGAYA NARASI (WAJIB): "
+                "Gunakan **kata** untuk penekanan (maks 2 per scene), "
+                "\"kutipan\" untuk dialog/monolog, "
+                "variasikan tempo (kalimat pendek untuk drama, panjang untuk refleksi), "
+                "pembuka scene JANGAN selalu 'Pada suatu hari'."
+            )
 
     # Siapkan content user: selalu string (model openai/gpt-oss-120b via Groq
     # tidak menerima content sebagai array multimodal).
     # === INSTRUKSI GAYA (WAJIB, langsung di user_content) ===
-    user_content += (
+    user_content += script_formats.user_reminder(script_format)
+    _gaya_default = (
 
         "\n\n=== INSTRUKSI GAYA WAJIB (abaikan jika kosong) ===\n"
         "Narasi HARUS bervariasi gaya. ATURAN KERAS:\n"
@@ -386,6 +393,8 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
         "yang lebih besar dari sekadar bertahan hidup.\n\n"
         "SEKARANG tulis narasi dengan pola yang SAMA: ada **bold**, ada \"kutipan\", ada variasi tempo.\n"
     )
+    _gaya_fmt = script_formats.user_style_block(script_format)       # format non-"rich" tidak memaksa bold + kutipan
+    user_content += _gaya_default if _gaya_fmt is None else _gaya_fmt
 
     if style_catalog and style_presets.get(style_preset):
         user_content += (
@@ -465,6 +474,7 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
             prompt or "Cerita",
             scene_hints or [],
             bg_names,
+            rich=script_formats.style_mode(script_format) == "rich",
         )
 
     # Validasi: apakah ada **bold** dan "quote" di narasi?
@@ -475,7 +485,7 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
                 return False
         return True
 
-    if not _has_style(story):
+    if script_formats.style_mode(script_format) == "rich" and not _has_style(story):
         print("[style] narasi tidak variatif, retry 1x dengan instruksi lebih tegas...", flush=True)
         try:
             story2 = _ask(user_content +
@@ -496,7 +506,8 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
                 "Naikkan batas kalimat atau edit manual di tab Scene.")
 
     # Fallback ringan: scene tanpa **bold** diberi 1 kata kunci tebal (tanpa mengubah isi kalimat).
-    story = _enrich_narration(story, add_quotes=False)
+    if script_formats.style_mode(script_format) == "rich":      # format dialog/plain: isi naskah tidak disisipi bold otomatis
+        story = _enrich_narration(story, add_quotes=False)
     if style_catalog:
         # Validasi gaya dari AI + lengkapi yang kosong (sebelum sanitize agar kunci yang sengaja dikosongkan terbaca).
         story = style_ai.apply_ai_style(story, style_catalog, preset=style_preset)
@@ -895,7 +906,7 @@ def _enrich_narration(story, add_quotes=True):
     return story
 
 
-def _build_manual_story(prompt, scene_hints, bg_names):
+def _build_manual_story(prompt, scene_hints, bg_names, rich=True):
     """Fallback cerita manual saat Groq/OpenAI error (413, 429, dll).
 
     - Jika ada scene_hints dari UI: gunakan bg/title/anim dari hint,
@@ -947,7 +958,8 @@ def _build_manual_story(prompt, scene_hints, bg_names):
     }
 
     # Tambahkan **bold** dan "quote" minimal agar lolos validasi gaya
-    story = _enrich_narration(story, add_quotes=True)
+    if rich:
+        story = _enrich_narration(story, add_quotes=True)
     story = assets.sanitize_story(story, bg_names)
     return story
 
@@ -1307,9 +1319,24 @@ _BOARD_EXAMPLE = json.dumps({"theme": "chalk", "elements": [
     ensure_ascii=False, separators=(",", ":"))
 
 
-def _board_prompt(sentences):
+def _board_prompt(sentences, photos=None):
     narasi = "\n".join(f"{i}. {s}" for i, s in enumerate(sentences))
-    return (
+    photos = photos or []
+    if len(photos) == 1:
+        photo_note = (
+            "KARTU FOTO: sebuah foto latar scene SUDAH tampil di bagian atas papan (id \"foto\", muncul di kalimat 0). JANGAN membuat elemen foto. "
+            "Ruang elemen lain hanya di bawah foto, jadi pakai sedikit elemen (maks 4 kotak/teks). Bila kalimat membahas isi gambar, "
+            "boleh pakai panah dari \"foto\" ke sebuah kotak (from: \"foto\") atau sorotan dengan target \"foto\" (shape rect).\n\n")
+    elif photos:
+        ids = ", ".join(f"{cid} (kalimat {sent})" for cid, sent in photos)
+        photo_note = (
+            f"KARTU FOTO: {len(photos)} foto SUDAH tampil berurutan di bagian atas papan dengan panah dan nomor antar foto: {ids}. "
+            "JANGAN membuat elemen foto atau panah antar foto. Ruang elemen lain sempit di bawah foto, jadi pakai SEDIKIT elemen: "
+            + ("maksimal 1 elemen (judul atau teks kesimpulan)" if len(photos) >= 3 else "maksimal 2 elemen (teks atau kotak ringkas)")
+            + ". Sorotan dengan target id foto boleh dipakai bila sebuah kalimat membahas isi gambar itu.\n\n")
+    else:
+        photo_note = ""
+    return photo_note + (
         "Kamu menyusun PAPAN PRESENTASI untuk video penjelasan (layar portrait 9:16, area papan hanya bagian atas layar). "
         "Dari narasi berikut (indeks kalimat mulai 0), pilih elemen papan yang menjelaskan isi tiap kalimat.\n"
         f"{narasi}\n\n"
@@ -1355,12 +1382,12 @@ def _board_prompt(sentences):
         'Output HANYA JSON object: {"theme": "...", "elements": [...]}')
 
 
-def board_spec_for_scene(sentences, api_key, model=GEMINI_DEFAULT_MODEL, tag="scene"):
+def board_spec_for_scene(sentences, api_key, model=GEMINI_DEFAULT_MODEL, tag="scene", photos=None):
     """Spesifikasi papan presentasi satu scene dari AI (Gemini lalu Groq), sudah dinormalisasi. None bila gagal/kosong."""
     if not sentences:
         return None
     from . import board2d
-    raw = _ai_json(_board_prompt(sentences), api_key, model, expect="object", max_tokens=3072, tag=f"{tag} papan")
+    raw = _ai_json(_board_prompt(sentences, photos), api_key, model, expect="object", max_tokens=3072, tag=f"{tag} papan")
     if raw is None:
         return None
     spec = board2d.normalize_board_spec(raw, len(sentences))

@@ -30,22 +30,27 @@ from functools import lru_cache
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-from . import board_charts, board_icons
+from . import board_charts, board_fx, board_icons
 from .scene2d import partial_path, _down
 
 SS = 2                          # supersampling
 STAGE_RATIO = 0.64              # bagian atas layar untuk papan (sisanya zona teks narasi)
 MAX_ELEMENTS = 24
+MAX_CARDS = 4                     # kartu foto maksimal per layar papan (gabung 2D)
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "assets", "fonts")
 
-KINDS = ("title", "text", "box", "list", "table", "arrow", "highlight", "chart", "diagram")
+KINDS = ("title", "text", "box", "list", "table", "arrow", "highlight", "chart", "diagram", "photo")
 SYNONYMS = {"judul": "title", "heading": "title", "teks": "text", "textbox": "text", "label": "text", "kotak": "box",
             "rect": "box", "node": "box", "daftar": "list", "bullets": "list", "tabel": "table", "panah": "arrow",
-            "connector": "arrow", "sorot": "highlight", "sorotan": "highlight", "mark": "highlight"}   # + alias grafik/diagram: board_charts.type_alias
+            "connector": "arrow", "sorot": "highlight", "sorotan": "highlight", "mark": "highlight", "foto": "photo", "gambar": "photo", "image": "photo", "picture": "photo"}   # + alias grafik/diagram: board_charts.type_alias
 SHAPES = ("circle", "underline", "rect", "mark")
 CAMERA_MODES = {"off": 1.0, "soft": 1.16, "normal": 1.32, "strong": 1.5}   # mode kamera virtual -> zoom maksimum
 CAM_LIMIT = 0.665                # bagian bawah konten papan tidak boleh melewati 66,5% tinggi layar (zona narasi di bawahnya)
 CAM_MOVE = 0.9                   # detik: durasi gerak kamera ke elemen berikutnya
+SLIDE_DUR = 0.55                 # mode slide: detik geser antar layar
+STRIP_H = 0.05                   # mode slide: tinggi (fraksi tinggi video) strip langkah di bawah papan
+SLIDE_BODY = ("title", "text", "box", "list", "table", "chart", "diagram", "photo")
+SLIDE_BIG = ("text", "box", "list", "table", "chart", "diagram")     # satu-satunya isi layar -> dibuat besar
 
 COLORS = {"blue": (66, 133, 244), "red": (234, 67, 53), "green": (52, 168, 83), "yellow": (251, 188, 5),
           "purple": (156, 99, 219), "orange": (245, 124, 0), "teal": (0, 172, 193), "pink": (236, 64, 122),
@@ -135,12 +140,30 @@ def _fit(text, fname, max_w, max_h, hi, lo):
 
 
 # batas atas ukuran font (x lebar layar) per jenis elemen; makin sedikit elemen di layar makin besar (lihat _boost)
-BASE_CAP = {"box": 0.058, "text": 0.050, "title": 0.080, "list": 0.052, "table": 0.045, "chart": 0.040, "diagram": 0.050}
+BASE_CAP = {"photo": 0.040, "box": 0.058, "text": 0.050, "title": 0.080, "list": 0.052, "table": 0.045, "chart": 0.040, "diagram": 0.050}
 
 
 def _boost(n):
     """Pengali ukuran bila elemen sedikit: layar tidak terkesan kosong."""
     return {0: 1.0, 1: 1.3, 2: 1.18, 3: 1.08, 4: 1.0}.get(n, 1.0)
+
+
+@lru_cache(maxsize=16)
+def _photo_size(path):
+    """(lebar, tinggi) gambar setelah diputar sesuai EXIF; None bila tidak terbaca."""
+    try:
+        with Image.open(path) as im:
+            im = ImageOps.exif_transpose(im)
+            return im.size
+    except Exception:       # noqa: BLE001
+        return None
+
+
+@lru_cache(maxsize=16)
+def _photo_pix(path, iw, ih):
+    """Gambar foto dipas ke iw x ih (potong tengah bila rasio berbeda). Hasil dibagi pakai; jangan diubah."""
+    im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    return ImageOps.fit(im, (int(iw), int(ih)), Image.LANCZOS)
 
 
 def _hi(it, W):
@@ -238,12 +261,22 @@ def normalize_board_spec(spec, nsent):
              "x": _num(el.get("x")), "y": _num(el.get("y")), "w": _num(el.get("w")), "h": _num(el.get("h"))}
         if e["color"] not in COLORS:
             e["color"] = None
+        _an = el.get("anim", el.get("text_anim"))
+        if _an is not None or el.get("counter") is not None:      # pengaturan efek khusus elemen ini
+            e["fx"] = {"anim": board_fx.norm_anim(_an, None) if _an is not None else None,
+                       "counter": board_fx.norm_bool(el.get("counter"), True) if el.get("counter") is not None else None}
         if t in ("title", "text", "box"):
             e["text"] = _txt(el.get("text"), {"title": 80, "text": 140, "box": 64}[t])
             if not e["text"]:
                 continue
             if t == "box":
                 e["icon"] = board_icons.keep(el.get("icon"), board_icons.resolve(el.get("icon"), e["text"], auto=icons_ok))
+        elif t == "photo":
+            e["text"] = _txt(el.get("text") or el.get("caption"), 40)       # keterangan opsional di bawah foto
+            e["src"] = str(el.get("src") or "")
+            e["id"] = e["id"] or "foto"
+            if not e["src"] or not os.path.isfile(e["src"]) or _photo_size(e["src"]) is None:
+                continue
         elif t == "list":
             items = [_txt(x, 70) for x in (el.get("items") or []) if _txt(x, 70)][:6]
             if not items:
@@ -276,6 +309,8 @@ def normalize_board_spec(spec, nsent):
             e["shape"] = shape if shape in SHAPES else None
             if not e["target"]:
                 continue
+            if e["target"].strip().lower().startswith("foto") and e["shape"] in (None, "circle"):
+                e["shape"] = "rect"          # kartu foto besar: bingkai persegi lebih rapi daripada elips
         if e["id"]:
             if e["id"] in ids:
                 e["id"] = None
@@ -286,7 +321,78 @@ def normalize_board_spec(spec, nsent):
             break
     cam = str(spec.get("camera") or "").strip().lower()
     cam = cam if cam in CAMERA_MODES else "normal"
-    return {"style": "board", "theme": theme, "icons": bool(icons_ok), "camera": cam, "elements": out}
+    return {"style": "board", "theme": theme, "icons": bool(icons_ok), "camera": cam, "elements": out,
+            "text_anim": board_fx.norm_anim(spec.get("text_anim", spec.get("anim"))),
+            "counter": board_fx.norm_bool(spec.get("counter"), True),
+            "cursor": board_fx.norm_bool(spec.get("cursor"), True),
+            "pop": board_fx.norm_bool(spec.get("pop"), True)}
+
+
+def slideify_spec(spec):
+    """Mode slide: satu layar (slide) per kalimat yang punya elemen; layar tampil bergantian dengan efek geser.
+
+    - Elemen satu kalimat = satu slide. Bila isinya SATU elemen isi (teks, kotak, daftar, tabel, grafik, diagram),
+      elemen itu dibuat besar memenuhi papan (judul tetap di atas).
+    - Panah antara dua elemen di slide BERBEDA tidak digambar sebagai garis; ia menjadi efek panah saat geser dari
+      slide pertama ke slide berikutnya (hanya untuk slide yang berurutan). Panah dalam satu slide tetap digambar biasa.
+    Hasil: (spesifikasi baru, daftar panah transisi [{a, b, label, color}])."""
+    els = [dict(e) for e in spec.get("elements") or []]
+    body = [e for e in els if e["type"] in SLIDE_BODY]
+    sents = sorted({e["sentence"] for e in body})
+    if not sents:
+        return dict(spec, elements=els), []
+    sl_of = {s_: i for i, s_ in enumerate(sents)}
+
+    def slide_at(sentence):
+        prev = [s_ for s_ in sents if s_ <= sentence]
+        return sl_of[prev[-1]] if prev else 0
+
+    for e in els:
+        e["slide"] = sl_of[e["sentence"]] if e["type"] in SLIDE_BODY else slide_at(e["sentence"])
+
+    def look(ref):
+        r = str(ref or "").strip().lower()
+        if not r:
+            return None
+        for e in body:
+            if e.get("id") and e["id"].lower() == r:
+                return e
+        txt = [e for e in body if e["type"] in ("box", "text", "title")]
+        for e in txt:
+            if e.get("text", "").lower() == r:
+                return e
+        for e in txt:
+            if r in e.get("text", "").lower():
+                return e
+        return None
+
+    arrows_out, out = [], []
+    for e in els:
+        if e["type"] == "arrow" and not e.get("pts"):
+            a, b = look(e.get("from")), look(e.get("to"))
+            if not a or not b or a is b:
+                continue
+            if a["slide"] != b["slide"]:
+                if b["slide"] == a["slide"] + 1:
+                    arrows_out.append({"a": a["slide"], "b": b["slide"], "label": e.get("label") or "", "color": e.get("color")})
+                continue                       # panah antar layar jadi efek geser, bukan elemen
+            e["slide"] = a["slide"]
+        out.append(e)
+    by = {}
+    for e in out:
+        if e["type"] in SLIDE_BODY:
+            by.setdefault(e["slide"], []).append(e)
+    for grp in by.values():
+        content = [e for e in grp if e["type"] != "title"]
+        titles = [e for e in grp if e["type"] == "title"]
+        if len(content) != 1 or content[0]["type"] not in SLIDE_BIG or any(e["type"] == "photo" for e in grp):
+            continue
+        e = content[0]
+        y0 = 0.18 if titles else 0.03
+        e["x"], e["w"] = 0.5, 0.94
+        e["y"], e["h"] = (y0 + 0.97) / 2.0, 0.97 - y0
+        e["_big"] = True
+    return dict(spec, elements=out), arrows_out
 
 
 def heuristic_board_spec(sentences, title=None):
@@ -651,6 +757,8 @@ def _default_h(e):
         return min(0.8, 0.085 * (len(e["rows"]) + (1 if e["cols"] else 0)) + 0.02)
     if t in ("chart", "diagram"):
         return board_charts.default_size(e)[1]
+    if t == "photo":
+        return 0.3
     return 0.1
 
 
@@ -793,7 +901,7 @@ def layout_board(spec, W, H):
     (lurus bila bebas, siku-siku bila terhalang), (3) label panah diletakkan di tempat kosong."""
     th = THEMES.get(spec.get("theme"), THEMES[DEFAULT_THEME])
     sx0, sx1 = int(0.05 * W), int(0.95 * W)
-    sy0, sy1 = int(0.035 * H), int(STAGE_RATIO * H) - int(0.01 * H)
+    sy0, sy1 = int(0.035 * H), int(STAGE_RATIO * H) - int(0.01 * H) - (int(STRIP_H * H) if spec.get("_strip") else 0)
     SW, SH = sx1 - sx0, sy1 - sy0
     bounds = (sx0, sy0, sx1, sy1)
     items = []
@@ -805,8 +913,56 @@ def layout_board(spec, W, H):
     # lain di layar itu, di tengah bila sendirian. Kotak/teks alur: pola bervariasi (kolom, baris, zigzag, ular,
     # segitiga, cincin, diagonal) -> arah panah beragam; ukuran sel/font membesar bila elemen sedikit.
     crowd, last_pat = {}, None
+    stage_y0 = {}            # layar (slide) -> y atas panggung elemen lain (di bawah kartu foto bila ada)
     for slide in sorted({it["slide"] for it in items}):
-        body = [it for it in items if it["slide"] == slide and it["type"] not in ("arrow", "highlight")]
+        phs = [i for i in items if i["slide"] == slide and i["type"] == "photo"]
+        if not phs:
+            continue
+        for extra in phs[MAX_CARDS:]:                       # lebih dari 4 kartu per layar: sisanya diabaikan
+            extra["rect"] = None
+            extra["type"] = "skip"
+        phs = phs[:MAX_CARDS]
+        n_ph = len(phs)
+        n_other = len([i for i in items if i["slide"] == slide and i["type"] not in ("arrow", "highlight", "photo", "title", "skip")])
+        mat = 0.0          # kartu tanpa bingkai: foto memenuhi seluruh kartu
+        if n_ph == 1:
+            ph = phs[0]
+            frac = 0.34 if n_other <= 2 else (0.29 if n_other <= 3 else (0.24 if n_other <= 5 else 0.19))
+            cols, rows, gx, gy, band = 1, 1, 0.0, 0.0, frac * H
+        elif n_ph == 2:
+            cols, rows, gx, gy, band = 2, 1, 0.10 * W, 0.0, 0.30 * H
+        elif n_ph == 3:
+            cols, rows, gx, gy, band = 3, 1, 0.07 * W, 0.0, 0.24 * H
+        else:
+            cols, rows, gx, gy, band = 2, 2, 0.10 * W, 0.045 * H, 0.46 * H
+        cw = ((0.90 * W if n_ph > 1 else 0.90 * W) - gx * (cols - 1)) / cols
+        ch = (band - gy * (rows - 1)) / rows
+        bottoms = []
+        for k, ph in enumerate(phs):
+            r_, c_ = divmod(k, cols)
+            cap_h = 0.045 * H if (ph.get("text") and n_ph == 1) else mat
+            pw0, ph0 = _photo_size(ph["src"]) or (1, 1)
+            asp = pw0 / float(ph0)
+            in_w = min(cw - 2 * mat, (ch - mat - cap_h) * asp)
+            in_w = max(in_w, 0.12 * W)
+            in_h = in_w / asp
+            card_w, card_h = in_w + 2 * mat, in_h + mat + cap_h
+            n_in_row = min(cols, n_ph - r_ * cols)
+            row_w = n_in_row * cw + (n_in_row - 1) * gx
+            x_cell = (W - row_w) / 2.0 + c_ * (cw + gx)
+            x0 = int(x_cell + (cw - card_w) / 2.0)
+            y0 = int(sy0 + r_ * (ch + gy))
+            ph["rect"] = (x0, y0, int(x0 + card_w), int(y0 + card_h))
+            ph["_inner"] = (int(mat), int(mat), int(card_w - mat), int(card_h - cap_h))
+            ph["fs"] = BASE_CAP["photo"] * W
+            ph["ink"] = ph["rect"]
+            ph["badge"] = k + 1 if n_ph > 1 else 0
+            bottoms.append(ph["rect"][3])
+        stage_y0[slide] = min(sy1 - 0.2 * H, max(bottoms) + 0.025 * H)
+    items = [i for i in items if i["type"] != "skip"]
+    for slide in sorted({it["slide"] for it in items}):
+        SH_s = sy1 - stage_y0.get(slide, sy0)
+        body = [it for it in items if it["slide"] == slide and it["type"] not in ("arrow", "highlight", "photo", "skip")]
         crowd[slide] = len([i for i in body if i["type"] != "title"])
         free = [it for it in body if it["x"] is None or it["y"] is None]
         if not free:
@@ -837,11 +993,11 @@ def layout_board(spec, W, H):
             pat, flip = _pick_pattern(n, flow, closed, short, seed, last_pat)
             last_pat = pat
             g = (0.105 if flow else 0.035) * W
-            ya, yb = (top + 0.0) * SH, (1.0 - 0.02) * SH
-            for it, (cx, cy, cw, ch) in zip(nodes, _cells(pat, n, SW, SH, g, ya, yb, flip)):
-                it["x"], it["y"] = cx / SW, cy / SH
+            ya, yb = (top + 0.0) * SH_s, (1.0 - 0.02) * SH_s
+            for it, (cx, cy, cw, ch) in zip(nodes, _cells(pat, n, SW, SH_s, g, ya, yb, flip)):
+                it["x"], it["y"] = cx / SW, cy / SH_s
                 if not it["_user_size"]:
-                    it["w"], it["h"] = cw / SW, ch / SH
+                    it["w"], it["h"] = cw / SW, ch / SH_s
             continue
         gap = 0.10 if arrows else 0.03   # ruang untuk panah
         hs = [it["h"] or _default_h(it) for it in free]
@@ -863,21 +1019,23 @@ def layout_board(spec, W, H):
             it["x"], it["y"], it["h"] = 0.5 if it["x"] is None else it["x"], y + h * k / 2.0, h * k
             y += h * k + gap_
     for it in items:
-        if it["type"] in ("arrow", "highlight"):
+        if it["type"] in ("arrow", "highlight", "photo", "skip"):
             continue
+        sy0_s = stage_y0.get(it["slide"], sy0)
+        SH_i = sy1 - sy0_s
         n_sl = crowd.get(it["slide"], 0)
         boost = (1.3 if n_sl == 0 else 1.0) if it["type"] == "title" else _boost(n_sl)
-        cap = BASE_CAP[it["type"]] * W * boost
+        cap = BASE_CAP[it["type"]] * W * boost * (1.45 if it.get("_big") else 1.0)
         mult = min(1.35, boost)
         w = (it["w"] or _default_w(it, mult)) * SW
-        h = (it["h"] or min(0.30, _default_h(it) * mult if it["type"] in ("box", "text") else _default_h(it))) * SH
+        h = (it["h"] or min(0.30, _default_h(it) * mult if it["type"] in ("box", "text") else _default_h(it))) * SH_i
         cx = sx0 + (0.5 if it["x"] is None else it["x"]) * SW
-        cy = sy0 + (0.5 if it["y"] is None else it["y"]) * SH
+        cy = sy0_s + (0.5 if it["y"] is None else it["y"]) * SH_i
         it["fs"] = cap
         if it["type"] in ("box", "text") and not it["_user_size"]:
             w, h = _hug(it, th, W, w, h, cap)
         x0 = int(_clamp(cx - w / 2.0, sx0, sx1 - w))
-        y0 = int(_clamp(cy - h / 2.0, sy0, sy1 - h))
+        y0 = int(_clamp(cy - h / 2.0, sy0_s, sy1 - h))
         it["rect"] = (x0, y0, int(x0 + w), int(y0 + h))
         it["ink"] = _ink_rect(it, th, W)
 
@@ -1044,7 +1202,10 @@ def _lw(W):
     return max(2, int(round(0.0055 * W))) * SS
 
 
-def _typed(d, lines, font, lh, xs, y0, fill, prog):
+def _typed(d, lines, font, lh, xs, y0, fill, prog, fx=None, accent=None):
+    if fx is not None:        # efek teks: typewriter + kursor, counter angka, kata demi kata, fade, dll (board_fx)
+        board_fx.draw_text(d, lines, font, lh, xs, y0, fill, prog, fx, accent=accent)
+        return
     total = sum(len(x) for x in lines)
     n = int(round(_clamp(prog) * total))
     y = y0
@@ -1097,12 +1258,35 @@ def render_item(it, p, th, W):
         font, lines, lh = _fit(it["text"], th["body_font"], tw_, th_, _hi(it, W), 9)
         y = T(tcy) - len(lines) * lh / 2.0
         xs = [T(tcx) - font.getlength(x) / 2.0 for x in lines]
-        _typed(dtx, lines, font, lh, xs, y, ink, pt)
+        _typed(dtx, lines, font, lh, xs, y, ink, pt, it.get("fx_eff"), th["accent"])
+    elif t == "photo":
+        ix0, iy0, ix1, iy1 = it["_inner"]
+        try:                                                                                        # tanpa bingkai / bayangan: foto penuh di kartu
+            pix = _photo_pix(it["src"], (ix1 - ix0) * SS, (iy1 - iy0) * SS)
+            fl.paste(pix, (int(T(ix0)), int(T(iy0))))
+        except Exception:       # noqa: BLE001  foto tak terbaca -> kartu kosong
+            pass
+        pf = _clamp(p / 0.4)
+        if it.get("badge"):          # nomor urut kartu (alur 1 -> 2 -> 3)
+            br = max(11, int(0.032 * W))
+            bcx, bcy = ix0 + br * 1.15, iy0 + br * 1.15      # badge di dalam foto
+            dfl.ellipse((T(bcx - br), T(bcy - br), T(bcx + br), T(bcy + br)), fill=tuple(th["accent"]) + (255,))
+            bf = _font(th["title_font"], int(br * 1.25 * SS))
+            lab = str(it["badge"])
+            dtx.text((T(bcx) - bf.getlength(lab) / 2.0, T(bcy) - br * 0.78 * SS), lab, font=bf, fill=(255, 255, 255, 255))
+        if it.get("text"):
+            capw, caph = w * 0.9, (h - iy1) * 0.82
+            font, lines, lh = _fit(it["text"], th["body_font"], capw, caph, _hi(it, W), 9)
+            yy = T(iy1 + (h - iy1) / 2.0) - len(lines) * lh / 2.0
+            xs = [T(w / 2.0) - font.getlength(x) / 2.0 for x in lines]
+            _typed(dtx, lines, font, lh, xs, yy, ink, _clamp((p - 0.4) / 0.6), it.get("fx_eff"), th["accent"])
+        fl = _alpha(fl, pf)
+        ln = _alpha(ln, pf)
     elif t == "title":
         font, lines, lh = _fit(it["text"], th["title_font"], w * 0.96, h * 0.82, _hi(it, W), 12)
         y = T(h / 2.0) - len(lines) * lh / 2.0 - 0.01 * h * SS
         xs = [T(w / 2.0) - font.getlength(x) / 2.0 for x in lines]
-        _typed(dtx, lines, font, lh, xs, y, ink, _clamp(p / 0.7))
+        _typed(dtx, lines, font, lh, xs, y, ink, _clamp(p / 0.7), it.get("fx_eff"), th["accent"])
         pu = _clamp((p - 0.6) / 0.4)
         if pu > 0:
             yl = min(T(h), y + len(lines) * lh + 0.03 * h * SS)
@@ -1114,7 +1298,7 @@ def render_item(it, p, th, W):
         font, lines, lh = _fit(it["text"], th["body_font"], w * 0.96, h * 0.9, _hi(it, W), 9)
         y = T(h / 2.0) - len(lines) * lh / 2.0
         xs = [T(w / 2.0) - font.getlength(x) / 2.0 for x in lines]
-        _typed(dtx, lines, font, lh, xs, y, ink, _clamp(p / 0.9))
+        _typed(dtx, lines, font, lh, xs, y, ink, _clamp(p / 0.9), it.get("fx_eff"), th["accent"])
     elif t == "list":
         n = len(it["items"])
         icons = it.get("icons")
@@ -1136,7 +1320,7 @@ def render_item(it, p, th, W):
             else:
                 dfl.ellipse((T(0.01 * W) - r, o + i * row_h + row_h / 2.0 - r, T(0.01 * W) + r, o + i * row_h + row_h / 2.0 + r),
                             fill=bullet + (int(255 * _clamp(pi * 3)),))
-            _typed(dtx, lines, font, lh, [T(tx0)] * len(lines), ty, ink, pi)
+            _typed(dtx, lines, font, lh, [T(tx0)] * len(lines), ty, ink, pi, it.get("fx_eff"), th["accent"])
     elif t == "table":
         cols, rows = it["cols"], it["rows"]
         ncol = max(len(cols), max((len(r) for r in rows), default=0)) or 1
@@ -1180,7 +1364,8 @@ def render_item(it, p, th, W):
         lh = int(size * SS * 1.2)
         for r in range(nr):
             start = 0.35 + 0.65 * r / nr
-            a = _clamp((p - start) / 0.12)
+            _fxe = it.get("fx_eff")
+            a = _clamp((p - start) / (0.30 if _fxe and _fxe.get("counter") and any(board_fx.has_countable(x) for x in grid[r]) else 0.12))
             if a <= 0:
                 continue
             for c in range(ncol):
@@ -1193,8 +1378,19 @@ def render_item(it, p, th, W):
                     if board_icons.usable(ik):
                         board_icons.paste(fl, ik, T(x_a + t_isz / 2.0), T(r * rh + rh / 2.0), int(t_isz * SS), a)
                     cx = T((x_a + t_isz + xe[1]) / 2.0)
-                dtx.text((cx - font.getlength(s) / 2.0, T(r * rh + rh / 2.0) - lh / 2.0), s, font=font,
-                         fill=th["ink"] + (int(255 * a),))
+                _fa = (_fxe or {}).get("anim", "fade")
+                if _fxe and _fxe.get("counter") and board_fx.has_countable(s):     # angka di sel tabel berhitung naik
+                    shown, _sx = board_fx.count_string(s, a), cx - font.getlength(s) / 2.0
+                    dtx.text((_sx + font.getlength(s) - font.getlength(shown), T(r * rh + rh / 2.0) - lh / 2.0), shown, font=font,
+                             fill=th["ink"] + (int(255 * _clamp(a * 3)),))
+                elif _fa == "type":                                              # sel diketik huruf demi huruf
+                    k = int(round(a * len(s)))
+                    dtx.text((cx - font.getlength(s) / 2.0, T(r * rh + rh / 2.0) - lh / 2.0), s[:k], font=font, fill=th["ink"] + (255,))
+                elif _fa == "none":
+                    dtx.text((cx - font.getlength(s) / 2.0, T(r * rh + rh / 2.0) - lh / 2.0), s, font=font, fill=th["ink"] + (255,))
+                else:
+                    dtx.text((cx - font.getlength(s) / 2.0, T(r * rh + rh / 2.0) - lh / 2.0), s, font=font,
+                             fill=th["ink"] + (int(255 * a),))
     elif t in ("chart", "diagram"):
         fl, ln, tx = board_charts.draw(it, p, th, W, w, h, o, (fl, ln, tx))
     elif t == "arrow":
@@ -2088,7 +2284,7 @@ class Board2D:
 
     FADE_OUT = 0.35
 
-    def __init__(self, spec, W, H, sent_starts=None, base_t=0.0, palette=None, title_sentences=None, title_spec=None):
+    def __init__(self, spec, W, H, sent_starts=None, base_t=0.0, palette=None, title_sentences=None, title_spec=None, fx=None):
         self.W, self.H = int(W), int(H)
         nsent = max(1, len(sent_starts or []))
         spec = normalize_board_spec(spec, nsent)
@@ -2096,9 +2292,27 @@ class Board2D:
             spec = dict(spec, theme=str(palette).lower())
         self.spec = spec
         self.theme = THEMES[spec["theme"]]
+        for k_ in ("text_anim", "counter", "cursor", "pop"):      # pengaturan dari proyek/scene menimpa spesifikasi
+            v_ = (fx or {}).get(k_)
+            if v_ not in (None, ""):
+                spec[k_] = board_fx.norm_anim(v_) if k_ == "text_anim" else board_fx.norm_bool(v_, True)
+        self.slide_mode = bool((fx or {}).get("slide"))       # layar bergantian (geser) + efek panah antar layar
+        self.slide_arrows = []
+        if self.slide_mode:
+            _sp, self.slide_arrows = slideify_spec(spec)
+            spec["elements"] = _sp["elements"]
+            spec["camera"] = "off"                              # elemen sudah besar: tanpa zoom kamera
+        self.strip_n = len({e["slide"] for e in spec["elements"] if e["type"] in SLIDE_BODY}) if self.slide_mode else 0
+        if self.strip_n >= 2:
+            spec["_strip"] = True                               # sisakan pita di bawah papan untuk strip langkah
         self.items, self.stage = layout_board(spec, self.W, self.H)
         for it in self.items:
             it["pad"] = max(4, int(0.012 * self.W))
+            own = it.get("fx") or {}
+            it["fx_eff"] = {"anim": own.get("anim") or spec["text_anim"],
+                            "counter": spec["counter"] if own.get("counter") is None else own["counter"],
+                            "cursor": spec["cursor"], "dur": 2.0}
+            it["pop_in"] = bool(spec["pop"]) and it["type"] in ("box", "photo")
         self.sent_starts = list(sent_starts or [base_t])
         self.base_t = float(base_t)
         self.base = self._make_base()
@@ -2131,10 +2345,13 @@ class Board2D:
             base_dur = []
             for it in group:
                 tp = it["type"]
+                _cnt = bool((it.get("fx_eff") or {}).get("counter"))
+                _nums = _cnt and any(board_fx.has_countable(x) for x in (it.get("items") or []) + [it.get("text") or ""]
+                                     + [c for r_ in (it.get("rows") or []) for c in r_])
                 if tp == "list":
-                    d = 0.5 * len(it["items"]) + 0.5
+                    d = (0.8 if _nums else 0.5) * len(it["items"]) + 0.5
                 elif tp == "table":
-                    d = 0.45 * (len(it["rows"]) + 1) + 0.9
+                    d = 0.45 * (len(it["rows"]) + 1) + (1.7 if _nums else 0.9)
                 elif tp == "chart":
                     d = min(3.4, 2.0 + 0.14 * len(it.get("labels") or it.get("points") or []))
                 elif tp == "diagram":
@@ -2145,6 +2362,10 @@ class Board2D:
                     d = max(1.0, len(it["text"]) * 0.05)
                 else:
                     d = max(0.9, len(it.get("text", "")) * 0.04)
+                    if _nums:
+                        d = max(d, 1.9)        # angka berhitung naik butuh waktu cukup agar terbaca
+                if tp == "title" and _nums:
+                    d = max(d, 1.9)
                 base_dur.append(d)
             stagger = 0.4
             need = 0.1 + stagger * (len(group) - 1) + max(base_dur)
@@ -2152,6 +2373,13 @@ class Board2D:
             for n, (it, d) in enumerate(zip(group, base_dur)):
                 it["t0"] = starts[k] + 0.10 * f + stagger * f * n
                 it["dur"] = max(0.3, d * f)
+                if it.get("fx_eff"):
+                    it["fx_eff"]["dur"] = it["dur"]
+        # kartu foto: setelah kartu berikutnya muncul, kartu sebelumnya diredupkan (fokus pindah ke yang baru)
+        for sl in {i["slide"] for i in self.items if i["type"] == "photo"}:
+            cards = sorted([i for i in self.items if i["slide"] == sl and i["type"] == "photo"], key=lambda o: o["idx"])
+            for a_, b_ in zip(cards, cards[1:]):
+                a_["_next_t0"] = b_["t0"]
         # layar: layar berikutnya menghapus papan sebelumnya
         first = {}
         for it in self.items:
@@ -2159,6 +2387,19 @@ class Board2D:
         order = sorted(first)
         self._slide_end = {s: (first[order[i + 1]] if i + 1 < len(order) else None) for i, s in enumerate(order)}
         self._slide_first = first
+        # mode slide: jendela geser antar layar berurutan (layar lama keluar ke kiri, layar baru masuk dari kanan)
+        self._tr, self._tr_in, self._tr_out = [], {}, {}
+        if self.slide_mode:
+            by_t = sorted(first, key=lambda s_: first[s_])
+            arrows = {(a_["a"], a_["b"]): a_ for a_ in self.slide_arrows}
+            for i, a_ in enumerate(by_t[:-1]):
+                b_ = by_t[i + 1]
+                gap = (first[by_t[i + 2]] - first[b_]) if i + 2 < len(by_t) else 1e9
+                ar = arrows.get((a_, b_))
+                dur = max(0.25, min(SLIDE_DUR, 0.8 * gap))
+                tr = {"t0": first[b_], "dur": dur, "out": a_, "in": b_, "arrow": ar}
+                self._tr.append(tr)
+                self._tr_in[b_], self._tr_out[a_] = tr, tr
         try:
             self._build_camera()
         except Exception as exc:       # noqa: BLE001  kamera gagal -> papan tetap diam
@@ -2273,7 +2514,12 @@ class Board2D:
         for it in body + marks:
             if t < it["t0"]:
                 continue
-            end = self._slide_end.get(it["slide"])
+            end = None if self.slide_mode else self._slide_end.get(it["slide"])
+            dx = 0
+            if self.slide_mode:
+                dx = self._slide_dx(it["slide"], t)
+                if dx is None:
+                    continue
             fade = 1.0
             if end is not None:
                 if t >= end + self.FADE_OUT:
@@ -2282,18 +2528,96 @@ class Board2D:
                     fade = 1.0 - (t - end) / self.FADE_OUT
             p = (t - it["t0"]) / it["dur"]
             spr = self._final(it) if p >= 1.0 else render_item(it, max(p, 1e-3), self.theme, self.W)
+            _nx = it.get("_next_t0")
+            if _nx is not None and t >= _nx:
+                fade = fade * (1.0 - 0.45 * _clamp((t - _nx) / 0.6))
             if fade < 1.0:
                 spr = _alpha(spr, fade)
-            img.paste(spr, (it["rect"][0] - it["pad"], it["rect"][1] - it["pad"]), spr)
+            ox, oy = it["rect"][0] - it["pad"], it["rect"][1] - it["pad"]
+            if it.get("pop_in") and p < 0.34:        # kotak muncul membesar dengan pantulan kecil
+                sc_ = board_fx.pop_scale(p)
+                sw, sh = max(2, int(spr.width * sc_)), max(2, int(spr.height * sc_))
+                spr = spr.resize((sw, sh), Image.BILINEAR)
+                ox, oy = ox + (it["rect"][2] - it["rect"][0] + 2 * it["pad"] - sw) // 2, oy + (it["rect"][3] - it["rect"][1] + 2 * it["pad"] - sh) // 2
+            img.paste(spr, (ox + dx, oy), spr)
             if it["type"] == "arrow" and p >= 1.0 and it.get("path"):
-                self._packets(img, it, t - (it["t0"] + it["dur"]), fade)
+                self._packets(img, it, t - (it["t0"] + it["dur"]), fade, dx)
+        if self.slide_mode:
+            self._draw_step_strip(img, t)
         return self._apply_camera(img, t) if self.cam_kf else img
+
+    # ---- mode slide: geser antar layar + efek panah
+    @staticmethod
+    def _ease(u):
+        u = _clamp(u)
+        return u * u * (3.0 - 2.0 * u)
+
+    def _slide_dx(self, slide, t):
+        """Geseran horizontal (px) layar `slide` pada waktu t; None = layar sudah keluar sepenuhnya."""
+        tr = self._tr_in.get(slide)
+        if tr and tr["t0"] <= t < tr["t0"] + tr["dur"]:
+            return int(round((1.0 - self._ease((t - tr["t0"]) / tr["dur"])) * self.W))
+        tr = self._tr_out.get(slide)
+        if tr and t >= tr["t0"]:
+            u = (t - tr["t0"]) / tr["dur"]
+            return None if u >= 1.0 else -int(round(self._ease(u) * self.W))
+        return 0
+
+    def _draw_step_strip(self, img, t):
+        """Strip langkah tipis di bawah papan: satu titik per layar, penanda aktif bergeser mengikuti slide.
+        Konektor antar titik terisi saat geser; panah antar-layar dari spesifikasi jadi kepala panah di konektornya
+        (label panah tampil kecil di atasnya bila muat). Tidak menutupi isi slide."""
+        n = self.strip_n
+        if n < 2 or t < min(self._slide_first.values()):
+            return
+        W, H, th = self.W, self.H, self.theme
+        hs, S = int(STRIP_H * H), 3
+        pos = 0.0
+        for tr in self._tr:
+            if t >= tr["t0"]:
+                pos = tr["out"] + self._ease((t - tr["t0"]) / tr["dur"])
+        sp = min(0.10 * W, 0.84 * W / (n - 1))
+        r = max(3.0, min(0.0115 * W, sp * 0.2))
+        xs = [W / 2.0 + (i - (n - 1) / 2.0) * sp for i in range(n)]
+        cy = hs / 2.0
+        ink, acc, bg = tuple(th["ink"]), tuple(th["accent"]), tuple(th["bg"])
+        arrows = {(a["a"], a["b"]): a for a in self.slide_arrows}
+        lw = max(2, int(0.0045 * W * S))
+        im = Image.new("RGBA", (W * S, hs * S), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        for i in range(n - 1):
+            x0, x1, y = (xs[i] + r * 1.7) * S, (xs[i + 1] - r * 1.7) * S, cy * S
+            d.line([(x0, y), (x1, y)], fill=ink + (80,), width=lw)
+            prog = _clamp(pos - i)
+            if prog > 0:
+                d.line([(x0, y), (x0 + (x1 - x0) * prog, y)], fill=acc + (255,), width=lw + S)
+            ar = arrows.get((i, i + 1))
+            if ar:
+                hl = r * 1.1 * S
+                head = [(x1 - hl, y - hl), (x1 + hl * 0.15, y), (x1 - hl, y + hl)]
+                d.line(head, fill=(acc if prog >= 0.98 else ink) + ((255,) if prog >= 0.98 else (110,)), width=lw + S, joint="curve")
+                lab = str(ar.get("label") or "")[:10]
+                if lab:
+                    f = _font(th["body_font"], int(0.024 * W * S))
+                    if f.getlength(lab) <= (x1 - x0) * 1.15:
+                        d.text(((x0 + x1) / 2.0 - f.getlength(lab) / 2.0, y - r * 1.5 * S - 0.026 * W * S), lab, font=f, fill=ink + (190,))
+        for i, x in enumerate(xs):
+            if pos >= i - 1e-6:
+                d.ellipse((( x - r) * S, (cy - r) * S, (x + r) * S, (cy + r) * S), fill=acc + (255,))
+            else:
+                d.ellipse(((x - r) * S, (cy - r) * S, (x + r) * S, (cy + r) * S), fill=bg + (255,), outline=ink + (120,), width=lw)
+        fi = min(int(pos), n - 1)
+        px = xs[fi] + (xs[min(n - 1, fi + 1)] - xs[fi]) * (pos - fi)
+        R = r * 1.75
+        d.ellipse(((px - R) * S, (cy - R) * S, (px + R) * S, (cy + R) * S), outline=acc + (255,), width=lw)
+        strip = im.resize((W, hs), Image.LANCZOS)
+        img.paste(strip, (0, self.stage[3]), strip)
 
     # ---- paket data yang meluncur di sepanjang panah (setelah panah selesai digambar)
     PKT_PERIOD = 1.7          # detik per lintasan
     PKT_GAP = 0.9             # jeda diam antar lintasan (detik)
 
-    def _packets(self, img, it, tt, fade):
+    def _packets(self, img, it, tt, fade, dx=0):
         path = it["path"]
         cum = it.get("_cum")
         if cum is None:
@@ -2334,7 +2658,7 @@ class Board2D:
             dt.ellipse((c0 - rs, c0 - rs, c0 + rs, c0 + rs), fill=col + (int(255 * fa),),
                        outline=self.theme["bg"] + (int(255 * fa),), width=max(1, S))
             tile = tile.resize((box * 2, box * 2), Image.LANCZOS)
-            img.paste(tile, (int(x) - box, int(y) - box), tile)
+            img.paste(tile, (int(x) + dx - box, int(y) - box), tile)
 
     # ---- kartu judul: papan kosong (teks judul scene digambar renderer di atasnya)
     def fit_title_timeline(self, total):
