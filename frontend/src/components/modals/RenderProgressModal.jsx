@@ -1,13 +1,6 @@
 import React from "react";
 import { mediaUrl } from "../../api/client";
 
-/**
- * Modal progress render. Tutup otomatis saat sukses (lihat useRender),
- * dan tetap terbuka saat error agar user bisa melihat pesan error.
- *
- * Props:
- *   open, status {running, message, progress, error, output}, onClose
- */
 export default function RenderProgressModal({ open, status, onClose, onCancel }) {
   if (!open) return null;
   const { message, progress = 0, error, output } = status || {};

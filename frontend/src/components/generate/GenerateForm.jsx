@@ -15,11 +15,7 @@ import PromptTab from "./PromptTab";
 import TampilanTab from "./TampilanTab";
 import AudioTab from "./AudioTab";
 
-/**
- * Form utama Generate. Mengorkestrasi semua hook + sub-tab.
- * State form disimpan di sini (theme, size, fps, dll.) agar sub-tab tetap presentational.
- */
-export default function GenerateForm({ render, active = true }) {
+export default function GenerateForm({ render, active = true, entitiesApi }) {
   const assetsApi = useAssets();
   const tts = useTts();
   const bgm = useBgm();
@@ -28,14 +24,31 @@ export default function GenerateForm({ render, active = true }) {
   const [openTransitionDuration, setOpenTransitionDuration] = useState(0.8);
   const [openSfx, setOpenSfx] = useState("");
   const [sfxVolume, setSfxVolume] = useState(0.8);
-  const [sentencePause, setSentencePause] = useState("dynamic");   // jeda antar kalimat: dynamic | off
-  const [pauseScale, setPauseScale] = useState(1.0);               // pengali jeda dinamis (0.3-2.0)
-  const [ttsUnit, setTtsUnit] = useState("scene");                    // satuan sintesis suara: scene | sentence (cache per kalimat)
-  const [sentencesPerScene, setSentencesPerScene] = useState(6);   // batas kalimat per scene untuk draft AI
+  const [sentencePause, setSentencePause] = useState("dynamic");
+  const [pauseScale, setPauseScale] = useState(1.0);
+  const [ttsUnit, setTtsUnit] = useState("scene");
+  const [sentencesPerScene, setSentencesPerScene] = useState(6);
   const fonts = useFonts();
   const scenesApi = useScenes();
 
-  // Aset/BGM bisa berubah di tab Aset: muat ulang tiap kali tab Generate aktif lagi.
+  const entityIdsKey = (entitiesApi.entities || []).map((e) => e.id).join("|");
+  const { setScenes } = scenesApi;
+  useEffect(() => {
+    const valid = new Set((entitiesApi.entities || []).map((e) => e.id));
+    setScenes((prev) => {
+      let changed = false;
+      const next = prev.map((s) => {
+        const list = Array.isArray(s.entities) ? s.entities : [];
+        const kept = list.filter((id) => valid.has(id));
+        if (kept.length === list.length) return s;
+        changed = true;
+        return { ...s, entities: kept };
+      });
+      return changed ? next : prev;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entityIdsKey, setScenes]);
+
   const { loadAssets } = assetsApi;
   const reloadBgm = bgm.reload;
   const reloadSfx = sfx.reload;
@@ -43,10 +56,8 @@ export default function GenerateForm({ render, active = true }) {
     if (active) { loadAssets(); reloadBgm(); reloadSfx(); }
   }, [active, loadAssets, reloadBgm, reloadSfx]);
 
-  // Sub-tab aktif
   const [genSub, setGenSub] = useState("cerita");
 
-  // State form tingkat-atas
   const [theme, setTheme] = useState("");
   const [size, setSize] = useState("540x960");
   const [fps, setFps] = useState(15);
@@ -64,6 +75,8 @@ export default function GenerateForm({ render, active = true }) {
     const [hookMode, setHookMode] = useState("off");
     const [hookText, setHookText] = useState("");
     const [hookAnim, setHookAnim] = useState("word");
+    const [introBg, setIntroBg] = useState("");
+    const [concept, setConcept] = useState("off");
     const [openMode, setOpenMode] = useState("title");
     const [openAnim, setOpenAnim] = useState("fade");
     const [typingSound, setTypingSound] = useState(false);
@@ -71,38 +84,34 @@ export default function GenerateForm({ render, active = true }) {
   const [highlightStyle, setHighlightStyle] = useState("");
   const [quoteStyle, setQuoteStyle] = useState("");
   const [emphasisStyle, setEmphasisStyle] = useState("");
-  const [narasiDisplay, setNarasiDisplay] = useState("full");   // full = semua kata | highlight = hanya quote & emphasis | summary = kata kunci per kalimat (suara tetap penuh)
-  const [introQuote, setIntroQuote] = useState(null);        // null = bawaan (semua aktif); [] = teks polos
-  const [introFontMode, setIntroFontMode] = useState("auto");  // auto = sesuai jumlah karakter | manual
-  const [introFontPct, setIntroFontPct] = useState(7.5);       // % lebar video (mode manual)
-  // Sumber background GLOBAL (semua scene, judul scene, intro): "file" (aset) | "2d" (otomatis dari cerita)
+  const [narasiDisplay, setNarasiDisplay] = useState("full");
+  const [introQuote, setIntroQuote] = useState(null);
+  const [introFontMode, setIntroFontMode] = useState("auto");
+  const [introFontPct, setIntroFontPct] = useState(7.5);
   const [bgSource, setBgSource] = useState("file");
-  const [bgMix, setBgMix] = useState("off");                   // gabung bg gambar + 2D (hanya sumber file): off | card
+  const [bgMix, setBgMix] = useState("off");
   const [bg2dPalette, setBg2dPalette] = useState("auto");
-  const [bg2dStyle, setBg2dStyle] = useState("board");          // gaya 2D tunggal: papan presentasi (explainer)
-  const [bg2dBoardTheme, setBg2dBoardTheme] = useState("");     // tema papan (kosong = AI memilih)
-  const [bg2dTextAnim, setBg2dTextAnim] = useState("");           // animasi teks papan (kosong = typewriter)
-  const [bg2dCounter, setBg2dCounter] = useState("");             // counter angka papan (kosong = hidup)
-  const [bg2dSlide, setBg2dSlide] = useState("");                 // slide papan 2D (kosong = mati, "on" = slide bergantian)
+  const [bg2dStyle, setBg2dStyle] = useState("board");
+  const [bg2dBoardTheme, setBg2dBoardTheme] = useState("");
+  const [bg2dTextAnim, setBg2dTextAnim] = useState("");
+  const [bg2dCounter, setBg2dCounter] = useState("");
+  const [bg2dSlide, setBg2dSlide] = useState("");
   const [titleDuration, setTitleDuration] = useState(10.0);
   const [selectedTitleMedia, setSelectedTitleMedia] = useState("");
-  const [introEffects, setIntroEffects] = useState({ ...CINE_DEFAULT });   // cinematic gambar intro / judul pre-roll
-  const [introAreaEffect, setIntroAreaEffect] = useState("auto");           // animasi area AI gambar intro
+  const [introEffects, setIntroEffects] = useState({ ...CINE_DEFAULT });
+  const [introAreaEffect, setIntroAreaEffect] = useState("auto");
   const [introTransition, setIntroTransition] = useState("fade");
-  // Hasil "Buat prompt" gambar/video (diangkat dari PromptPanel supaya ikut tersimpan di JSON cerita)
   const [promptResult, setPromptResult] = useState(null);
-  // Serial/episode (tombol Extend): nomor episode, ringkasan alur tiap episode, tokoh & gaya gambar yang dikunci.
   const DEFAULT_SERIES = { episode: 1, ringkasan: [], karakter: "", gaya: "" };
   const [series, setSeries] = useState(DEFAULT_SERIES);
-  const [extendDirection, setExtendDirection] = useState("");   // arahan penulis untuk episode berikutnya (opsional)
+  const [extendDirection, setExtendDirection] = useState("");
   const [extending, setExtending] = useState(false);
 
-  // Terapkan blok "pengaturan_video" dari JSON impor (hanya kunci yang ada; nilai sudah divalidasi backend).
   const applyVideoSettings = (st) => {
     if (!st || typeof st !== "object") return;
     const set = (key, fn) => { if (st[key] !== undefined) fn(st[key]); };
     set("size", setSize); set("fps", setFps); set("out_name", setOutName);
-    if (st.intro_font_pct !== undefined) {                 // null = otomatis
+    if (st.intro_font_pct !== undefined) {
       setIntroFontMode(st.intro_font_pct === null ? "auto" : "manual");
       if (st.intro_font_pct !== null) setIntroFontPct(st.intro_font_pct);
     }
@@ -111,7 +120,7 @@ export default function GenerateForm({ render, active = true }) {
     set("intro_style", setIntroStyle); set("intro_anim", setIntroAnim);
     set("cold_open", setColdOpen); set("recap_mode", setRecapMode); set("recap_title", setRecapTitle);
     set("recap_points", (v) => setRecapPoints(String(v || "").split("|").join("\n")));
-    set("hook_mode", setHookMode); set("hook_text", setHookText); set("hook_anim", setHookAnim);
+    set("hook_mode", setHookMode); set("hook_text", setHookText); set("hook_anim", setHookAnim); set("intro_bg", (v) => setIntroBg(v || "")); set("concept", setConcept);
     set("open_mode", setOpenMode); set("open_anim", setOpenAnim); set("intro_quote", setIntroQuote); set("intro_transition", setIntroTransition);
     set("typing_sound", setTypingSound); set("typing_sound_volume", setTypingSoundVolume);
     set("open_transition", setOpenTransition); set("open_transition_duration", setOpenTransitionDuration);
@@ -131,11 +140,10 @@ export default function GenerateForm({ render, active = true }) {
     set("title_duration", setTitleDuration); set("title_media", setSelectedTitleMedia);
     if (st.intro_effects && typeof st.intro_effects === "object") setIntroEffects({ ...CINE_DEFAULT, ...st.intro_effects });
     set("intro_area_effect", setIntroAreaEffect);
-    if (st.tts_engine) tts.setEngine(st.tts_engine);   // ganti engine dulu (mengatur suara bawaannya)
-    set("tts_voice", tts.setVoice);                      // lalu suara pilihan (menimpa bawaan engine)
+    if (st.tts_engine) tts.setEngine(st.tts_engine);
+    set("tts_voice", tts.setVoice);
     if (st.tts_cast !== undefined || st.tts_voice_b) {
       const c = st.tts_cast && typeof st.tts_cast === "object" ? { ...st.tts_cast } : {};
-      // cerita lama menyimpan suara 2 di tts_voice_b; sekarang diatur lewat Pemeran Dialog ([B])
       if (st.tts_voice_b && !Object.keys(c).some((k) => k.toLowerCase() === "b")) c.B = { voice: st.tts_voice_b };
       tts.setCast(c);
     }
@@ -145,7 +153,7 @@ export default function GenerateForm({ render, active = true }) {
     set("bgm_duck_depth", bgm.setDuckDepth); set("bgm_duck_hold", bgm.setDuckHold);
   };
 
-  const onUploadStoryJson = async (data) => {
+  const onUploadStoryJson = async (data, opts = {}) => {
     if (!data) return;
     if (data.theme) setTheme(data.theme);
     if (data.intro_text) setIntroText(data.intro_text);
@@ -156,10 +164,23 @@ export default function GenerateForm({ render, active = true }) {
     if (Array.isArray(data.title_images) && data.title_images.length) {
       assetsApi.setSelTitle(data.title_images);
     }
+    if (data.selected_assets) assetsApi.restoreSelection(data.selected_assets);
+    if (Array.isArray(data.missing_assets) && data.missing_assets.length) {
+      console.warn("[cerita] aset tidak ditemukan:", data.missing_assets);
+      if (opts.notify) {
+        const label = { bg: "bg", title_image: "gambar judul", bgm: "BGM" };
+        const lines = data.missing_assets.slice(0, 8)
+          .map((m) => `Scene ${m.scene}: ${label[m.kind] || m.kind} "${m.name}"`);
+        const more = data.missing_assets.length - lines.length;
+        alert("Aset berikut tidak ditemukan di projek ini:\n" + lines.join("\n") + (more > 0 ? `\n...dan ${more} lainnya` : ""));
+      }
+    }
+    if (Array.isArray(data.entities)) {
+      entitiesApi.replaceAll(data.entities);
+    }
     setGenSub("cerita");
   };
 
-  // Objek JSON cerita lengkap dari state form saat ini: semua pengaturan, semua scene, dan hasil prompt gambar/video.
   const buildStoryObj = () => {
     const titleImages = selectedTitleMedia && assetsApi.assets.titles.includes(selectedTitleMedia)
       ? [selectedTitleMedia, ...assetsApi.selTitle.filter((t) => t !== selectedTitleMedia)]
@@ -167,7 +188,7 @@ export default function GenerateForm({ render, active = true }) {
     return buildStoryJson({
       theme, introText, titleImages, bgFiles: assetsApi.useBg, bgVideos: assetsApi.useBgVideo,
       size, fps, outName, narasiFont: fonts.narasiFont, introFont: fonts.introFont,
-      hookMode, hookText, hookAnim, openMode, openAnim, coldOpen, recapMode, recapTitle, recapPoints,
+      hookMode, hookText, hookAnim, introBg, concept, openMode, openAnim, coldOpen, recapMode, recapTitle, recapPoints,
       introStyle, introAnim, introQuote, introFontMode, introFontPct, highlightStyle, quoteStyle, emphasisStyle, narasiDisplay,
       introPauseBefore, introPauseAfter, endPause, introTransition,
       openTransition, openTransitionDuration, openSfx, sfxVolume, sentencePause, pauseScale, ttsUnit, typingSound, typingSoundVolume,
@@ -176,16 +197,15 @@ export default function GenerateForm({ render, active = true }) {
       titleDuration, titleMedia: selectedTitleMedia, scriptFormat, bgSource, bgMix, bg2dPalette, bg2dStyle, bg2dBoardTheme, bg2dTextAnim, bg2dCounter, bg2dSlide,
       introAreaEffect, introEffects,
       scenes: scenesApi.scenes, promptResult, series,
+      entities: entitiesApi.entities,
     });
   };
 
-  // Simpan cerita sebagai JSON (unduh).
   const onSaveStory = () => {
     if (!scenesApi.scenes.length && !theme.trim()) { alert("Belum ada cerita untuk disimpan."); return; }
     downloadJson(buildStoryObj(), (outName || "").replace(/\.mp4$/i, "") || theme);
   };
 
-  // Simpan otomatis ke folder projek saat Generate Video ditekan (gagal menyimpan tidak boleh menghalangi render).
   const saveProjectStory = async () => {
     try {
       await api("/api/project-story", { method: "PUT", json: buildStoryObj() });
@@ -194,8 +214,6 @@ export default function GenerateForm({ render, active = true }) {
     }
   };
 
-  // Muat otomatis cerita tersimpan saat projek dipilih / halaman dibuka. App memakai key={projek}, jadi komponen ini
-  // dibuat ulang tiap ganti projek dan efek ini jalan sekali per projek.
   useEffect(() => {
     let live = true;
     api("/api/project-story")
@@ -205,17 +223,22 @@ export default function GenerateForm({ render, active = true }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Draft scene dari AI (tanpa render). Hasilnya mengisi daftar scene untuk diedit di tab Scene.
   const [drafting, setDrafting] = useState(false);
-  // AI ikut memilih gaya video (transisi, efek suara, cinematic, font, gaya font, ...) saat membuat draft.
   const [aiStyle, setAiStyle] = useState(true);
-  // Preset gaya video ("" = otomatis / AI memilih sendiri). Dipakai saat membuat draft atau lewat "Terapkan ke semua scene".
   const [stylePreset, setStylePreset] = useState("");
   const [stylePresets, setStylePresets] = useState([]);
-  // Format naskah untuk draft AI ("" = otomatis dari tema): cerita, edukasi, drama (dialog), vlog, explainer, ...
   const [scriptFormat, setScriptFormat] = useState("");
   const [scriptFormats, setScriptFormats] = useState(SCRIPT_FORMAT_FALLBACK);
-  const [scriptFormatsErr, setScriptFormatsErr] = useState(false);     // true = server belum punya /api/script-formats (belum diperbarui/restart)
+  const [scriptFormatsErr, setScriptFormatsErr] = useState(false);
+  const changeScriptFormat = (fid) => {
+    setScriptFormat(fid);
+    const p = (scriptFormats.find((f) => f.id === fid) || {}).preset;
+    if (!p) return;
+    if (typeof p.cold_open === "boolean") setColdOpen(p.cold_open);
+    if (p.hook_mode) setHookMode(p.hook_mode);
+    if (p.open_mode) setOpenMode(p.open_mode);
+    if (p.recap_mode) setRecapMode(p.recap_mode);
+  };
   useEffect(() => {
     let live = true;
     api("/api/script-formats").then((d) => {
@@ -231,7 +254,6 @@ export default function GenerateForm({ render, active = true }) {
     api("/api/style-presets").then((d) => { if (live) setStylePresets(d.presets || []); }).catch(() => {});
     return () => { live = false; };
   }, []);
-  // Aksi sekali jalan: gaya preset disalin ke semua scene yang ada + pengaturan video (bukan pengaturan global).
   const onApplyPreset = async () => {
     const n = scenesApi.scenes.length;
     if (!stylePreset) { alert("Pilih preset gaya dulu."); return; }
@@ -272,9 +294,11 @@ export default function GenerateForm({ render, active = true }) {
         },
       });
       scenesApi.replaceAll(data.scenes);
-      // Pengaturan tingkat video pilihan AI (font narasi/intro, highlight, transisi pembuka, cinematic intro, ...).
+      if (Array.isArray(data.entities)) {
+        const oldFiles = Object.fromEntries((entitiesApi.entities || []).map((e) => [e.id, e.file]));
+        entitiesApi.replaceAll(data.entities.map((e) => ({ ...e, file: e.file || oldFiles[e.id] || "" })));
+      }
       if ((aiStyle || stylePreset) && data.settings) applyVideoSettings(data.settings);
-      // Teks intro (opening typewriter) & deskripsi tema ikut terisi dari AI.
       if (data.intro_text) setIntroText(data.intro_text);
       setGenSub("scene");
       if (scriptFormat && data.script_format !== scriptFormat) {
@@ -288,9 +312,6 @@ export default function GenerateForm({ render, active = true }) {
     }
   };
 
-
-  // Extend: tulis EPISODE BARU yang melanjutkan cerita yang ada (alur, tokoh, prompt gambar, pengaturan). Episode lama ditimpa
-  // di daftar scene (diarsipkan otomatis di folder projek oleh server). Pengaturan video tidak diubah.
   const onExtend = async () => {
     if (drafting || extending) return;
     const n = scenesApi.scenes.length;
@@ -306,14 +327,15 @@ export default function GenerateForm({ render, active = true }) {
           prompts: promptResult, series, direction: extendDirection, main_bgm: bgm.selected || "",
           bg_files: assetsApi.useBg, bg_videos: assetsApi.useBgVideo, bg_source: bgSource,
           sentences_per_scene: Number(sentencesPerScene) || 6, script_format: scriptFormat, make_prompts: true,
-          archive: buildStoryObj(),   // JSON lengkap episode lama (dipakai server sebagai arsip)
+          archive: buildStoryObj(),
+          entities: entitiesApi.entities,
         },
       });
       scenesApi.replaceAll(data.scenes);
+      if (Array.isArray(data.entities)) entitiesApi.replaceAll(data.entities);
       if (data.intro_text) setIntroText(data.intro_text);
       setSeries(data.series || { ...series, episode: cur + 1 });
       setPromptResult(data.prompts && typeof data.prompts === "object" ? data.prompts : null);
-      // Teks hook & poin ringkasan akhir yang diketik manual milik episode lama: dikosongkan (kosong = otomatis dari cerita baru).
       const cleared = [];
       if (hookText.trim()) { setHookText(""); cleared.push("teks hook"); }
       if (recapPoints.trim()) { setRecapPoints(""); cleared.push("poin ringkasan akhir"); }
@@ -363,7 +385,8 @@ export default function GenerateForm({ render, active = true }) {
     recap_points: recapPoints || "",
     hook_mode: hookMode || "off",
     hook_text: hookText || "",
-    hook_anim: hookAnim || "word",
+    hook_anim: hookAnim || "word", intro_bg: introBg || "",
+    concept: scriptFormat === "masalah_solusi" ? "masalah_solusi" : "off",
     open_mode: openMode || "title",
     open_anim: openAnim || "fade",
     typing_sound: typingSound,
@@ -380,8 +403,8 @@ export default function GenerateForm({ render, active = true }) {
     intro_quote: introQuote,
     intro_font_pct: introFontMode === "manual" ? Number(introFontPct) : null,
     scenes: scenesApi.scenes,
-    bg_source: bgSource,             // global: berlaku sama untuk semua scene (diatur di tab Cerita)
-    bg_mix: bgSource === "file" ? bgMix : "off",   // gabung bg gambar + papan 2D (kartu foto)
+    bg_source: bgSource,
+    bg_mix: bgSource === "file" ? bgMix : "off",
     bg2d_palette: bg2dPalette,
     bg2d_style: bg2dStyle,
     bg2d_board_theme: bg2dBoardTheme,
@@ -397,19 +420,19 @@ export default function GenerateForm({ render, active = true }) {
     quote_style: quoteStyle || undefined,
     emphasis_style: emphasisStyle || undefined,
     narasi_display: narasiDisplay === "highlight" || narasiDisplay === "summary" ? narasiDisplay : undefined,
+    entities: entitiesApi.entities,
   });
 
   const onSubmit = async (e) => {
     e.preventDefault();
     if (render.loading || drafting || extending) return;
     if (scenesApi.scenes.length === 0) {
-      // Belum ada scene: tombol utama membuat draft dulu (render memakai scene apa adanya).
       if (theme.trim()) await onDraft();
       else alert("Isi tema atau tambah scene dulu.");
       return;
     }
     const payload = buildPayload();
-    saveProjectStory();   // simpan otomatis ke projek (tidak menunggu, tidak menghalangi render)
+    saveProjectStory();
     try {
       await render.start(payload);
     } catch (err) {
@@ -426,7 +449,7 @@ export default function GenerateForm({ render, active = true }) {
     introText, setIntroText,
     introPauseBefore, setIntroPauseBefore, introPauseAfter, setIntroPauseAfter, endPause, setEndPause,
     coldOpen, setColdOpen, recapMode, setRecapMode, recapTitle, setRecapTitle, recapPoints, setRecapPoints,
-    hookMode, setHookMode, hookText, setHookText, hookAnim, setHookAnim,
+    hookMode, setHookMode, hookText, setHookText, hookAnim, setHookAnim, introBg, setIntroBg, concept, setConcept,
     openMode, setOpenMode, openAnim, setOpenAnim,
     introStyle, setIntroStyle, introAnim, setIntroAnim, typingSound, setTypingSound,
     typingSoundVolume, setTypingSoundVolume,
@@ -442,8 +465,8 @@ export default function GenerateForm({ render, active = true }) {
     onUploadStoryJson, onDraft, drafting, sceneCount: scenesApi.scenes.length,
     onExtend, extending, series, extendDirection, setExtendDirection, onResetSeries: () => setSeries(DEFAULT_SERIES),
     aiStyle, setAiStyle, stylePreset, setStylePreset, stylePresets, onApplyPreset,
-    scriptFormat, setScriptFormat, scriptFormats, scriptFormatsErr,
-    promptResult, setPromptResult, onSaveStory,
+    scriptFormat, setScriptFormat: changeScriptFormat, scriptFormats, scriptFormatsErr,
+    promptResult, setPromptResult, onSaveStory, entities: entitiesApi.entities, entitiesApi,
   };
 
   return (

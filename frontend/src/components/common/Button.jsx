@@ -7,11 +7,6 @@ const VARIANTS = {
   danger: dangerBtn,
 };
 
-/**
- * Button dengan varian style konsisten.
- * variant: "primary" | "secondary" | "danger" | "small"
- * Untuk varian "small", kirim props color (mis. "#ef4444").
- */
 export default function Button({
   variant = "primary",
   color,

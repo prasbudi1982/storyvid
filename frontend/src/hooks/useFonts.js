@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 
-/**
- * State font: file font (.ttf/.otf) + style font typewriter + style highlight.
- */
 export default function useFonts() {
-  const [fonts, setFonts] = useState([]);              // [{id,label}]
-  const [fontStyles, setFontStyles] = useState([]);    // style typewriter
+  const [fonts, setFonts] = useState([]);
+  const [fontStyles, setFontStyles] = useState([]);
   const [highlightStyles, setHighlightStyles] = useState([]);
 
   const [narasiFont, setNarasiFont] = useState("");

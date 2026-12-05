@@ -2,14 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { api, mediaUrl } from "../../api/client";
 import { primaryBtn, secondaryBtn } from "../../styles/theme";
 
-/**
- * Preview satu scene TANPA render penuh.
- *  - Frame: 9 gambar merata di sepanjang scene; geser slider untuk melihat, "Detik" untuk satu waktu tertentu.
- *  - Render scene: render scene itu beresolusi penuh (TTS asli) ke cache lossless. Render video penuh berikutnya
- *    memakai cache ini, jadi hanya scene yang berubah yang digambar ulang. Klip kecil (tanpa suara) ikut ditampilkan.
- *  - Suara: "Cepat" = suara tiruan (offline, timing kira-kira); "Asli" = TTS sebenarnya (hasil cache dipakai ulang).
- * Props: open, onClose, buildPayload (fungsi dari GenerateForm), scenes (daftar scene), sceneIdx (indeks di daftar).
- */
 export default function ScenePreviewModal({ open, onClose, buildPayload, scenes, sceneIdx }) {
   const [mode, setMode] = useState("frames");
   const [tts, setTts] = useState("quick");
@@ -23,7 +15,6 @@ export default function ScenePreviewModal({ open, onClose, buildPayload, scenes,
   const [info, setInfo] = useState(null);
   const reqId = useRef(0);
 
-  // Indeks scene di backend = urutan di antara scene yang punya teks.
   const backendIdx = (() => {
     if (sceneIdx === null || sceneIdx === undefined) return 0;
     return scenes.slice(0, sceneIdx).filter((s) => String(s.text || "").trim()).length;

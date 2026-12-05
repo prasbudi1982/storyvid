@@ -6,23 +6,22 @@ import { getProject, setProject } from "./api/client";
 import GenerateForm from "./components/generate/GenerateForm";
 import AssetsTab from "./components/assets-tab/AssetsTab";
 import GalleryTab from "./components/gallery/GalleryTab";
+import useEntities from "./hooks/useEntities";
 import RenderProgressModal from "./components/modals/RenderProgressModal";
 import NamePromptHost from "./components/common/NamePrompt";
 import { screenStyle } from "./styles/theme";
-
-// Untuk modal render: ambil dari hook useRender di GenerateForm.
-// Agar modal tetap muncul meski user pindah tab, kita simpan state render di App.
-// Solusi: angkat useRender ke App, lalu pass ke GenerateForm lewat prop.
 import useRender from "./hooks/useRender";
 
 export default function App() {
   const [activeTab, setActiveTab] = useState("generate");
   const render = useRender();
   const [project, setProjectState] = useState(getProject());
-  // Ganti projek: simpan dulu di klien API (dipakai semua request), lalu muat ulang konten via key.
+  const [storyEntities, setStoryEntities] = useState([]);
+  const entitiesApi = useEntities({ storyEntities, setStoryEntities });
   const changeProject = useCallback((name) => {
     setProject(name);
     setProjectState(getProject());
+    setStoryEntities([]);
   }, []);
 
   return (
@@ -33,9 +32,9 @@ export default function App() {
         <TabBar active={activeTab} onChange={setActiveTab} />
         <div key={project}>
           <div style={{ display: activeTab === "generate" ? "block" : "none" }}>
-            <GenerateForm render={render} active={activeTab === "generate"} />
+            <GenerateForm render={render} active={activeTab === "generate"} entitiesApi={entitiesApi} />
           </div>
-          {activeTab === "assets" && <AssetsTab />}
+          {activeTab === "assets" && <AssetsTab entitiesApi={entitiesApi} />}
           {activeTab === "gallery" && <GalleryTab />}
         </div>
         <NamePromptHost />

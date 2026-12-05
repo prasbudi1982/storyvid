@@ -1,10 +1,5 @@
 import React from "react";
 
-/**
- * Slider dengan label nilai. Menggantikan pola berulang:
- *   <label>...</label>
- *   <input type="range" ... style={{width:"100%", accentColor:"#6366F1"}} />
- */
 export default function Slider({
   label, value, onChange, min = 0, max = 1, step = 0.05, format, disabled, id,
 }) {

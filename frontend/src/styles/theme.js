@@ -1,5 +1,3 @@
-// Style objek bersama. Pindahan dari App.jsx tanpa perubahan nilai.
-
 export const inputStyle = {
   padding: 12,
   fontSize: 14,

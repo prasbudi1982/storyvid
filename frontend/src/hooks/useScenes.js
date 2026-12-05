@@ -1,17 +1,11 @@
 import { useCallback, useState } from "react";
 import { EMPTY_SCENE, normalizeScene, pickSceneStyle } from "../constants";
 
-/**
- * State daftar scene + form edit scene. Daftar scene adalah satu-satunya sumber pengaturan scene:
- * tidak ada pengaturan global yang menimpanya saat render.
- */
 export default function useScenes() {
   const [scenes, setScenes] = useState([]);
   const [editingSceneIdx, setEditingSceneIdx] = useState(null);
   const [sceneForm, setSceneForm] = useState(EMPTY_SCENE);
 
-  // Setelah simpan: isi (bg, teks, dll.) dikosongkan, tetapi gaya dipertahankan
-  // supaya scene berikutnya otomatis seragam.
   const nextForm = (saved) => ({ ...EMPTY_SCENE, ...pickSceneStyle(saved) });
 
   const addOrUpdate = useCallback(() => {
@@ -57,7 +51,6 @@ export default function useScenes() {
     setSceneForm(EMPTY_SCENE);
   }, []);
 
-  // Salin satu kelompok gaya dari form ke SEMUA scene di daftar (aksi sekali jalan).
   const applyToAll = useCallback((keys) => {
     const patch = {};
     keys.forEach((k) => { patch[k] = k === "effects" ? { ...(sceneForm.effects || {}) } : sceneForm[k]; });

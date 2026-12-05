@@ -5,6 +5,7 @@ import Select from "../common/Select";
 import Slider from "../common/Slider";
 import { inputStyle } from "../../styles/theme";
 import { api } from "../../api/client";
+import { INTRO_BG_OPTIONS } from "../../constants";
 import { TRANSITION_OPTIONS, BG_SOURCE_OPTIONS, BG_MIX_OPTIONS, BOARD_THEME_OPTIONS, BOARD_TEXT_ANIM_OPTIONS, BOARD_COUNTER_OPTIONS, BOARD_SLIDE_OPTIONS, INTRO_ANIM_OPTIONS, HOOK_MODE_OPTIONS, OPEN_MODE_OPTIONS, RECAP_MODE_OPTIONS } from "../../constants";
 
 export default function CeritaTab({
@@ -18,6 +19,8 @@ export default function CeritaTab({
   coldOpen = false, setColdOpen, recapMode = "off", setRecapMode, recapTitle = "", setRecapTitle,
   recapPoints = "", setRecapPoints,
   hookMode = "off", setHookMode, hookText = "", setHookText, hookAnim = "word", setHookAnim,
+  introBg = "", setIntroBg,
+  concept = "off", setConcept,
   openMode = "title", setOpenMode, openAnim = "fade", setOpenAnim,
   bgSource, setBgSource, bgMix = "off", setBgMix, bg2dPalette, setBg2dPalette,
   bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme, bg2dTextAnim, setBg2dTextAnim, bg2dCounter, setBg2dCounter, bg2dSlide, setBg2dSlide,
@@ -40,7 +43,7 @@ export default function CeritaTab({
       fd.append("file", file);
       const data = await api("/api/upload-story", { method: "POST", form: fd });
       setStoryJson(data);
-      onUploadStoryJson(data);
+      onUploadStoryJson(data, { notify: true });
     } catch (err) {
       alert("Gagal memuat JSON cerita: " + err.message);
     } finally {
@@ -70,7 +73,7 @@ export default function CeritaTab({
             <b>AI atur gaya video</b> (transisi, font, cinematic)
           </span>
         </label>
-        <Field label="Format naskah" hint="Cara AI menulis draft">
+        <Field label="Format naskah" hint="Cara AI menulis draft. Memilih format juga mengisi kartu Konsep Video otomatis">
           <Select
             value={scriptFormat}
             onChange={setScriptFormat}
@@ -357,6 +360,12 @@ export default function CeritaTab({
             <Select value={hookAnim} onChange={setHookAnim} options={INTRO_ANIM_OPTIONS} />
           </Field>
         )}
+        <Field
+          label="Latar teks hook & intro"
+          hint="Bentuk di belakang teks. Polos = tanpa latar"
+        >
+          <Select value={introBg} onChange={setIntroBg} options={INTRO_BG_OPTIONS} />
+        </Field>
         <Field
           label="Pembuka scene"
           hint="Kartu quote di tiap scene"

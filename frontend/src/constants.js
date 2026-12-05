@@ -1,6 +1,3 @@
-// Konstanta global aplikasi. Pindahan dari App.jsx tanpa perubahan nilai.
-
-// ---- Efek cinematic (Ken Burns, color grade, grain, letterbox, bloom) ----
 export const CINE_KB_OPTS = [
   ["none", "Tanpa"],
   ["zoom_in", "Zoom In pelan"],
@@ -33,9 +30,7 @@ export const CINE_PRESET = {
   grain: 0.25, letterbox: 0.08, bloom: 0.25,
 };
 
-// Scene baru. Semua nilai gaya (judul, transisi, cinematic) eksplisit: yang tampil di form scene
-// adalah yang dipakai saat render. Tidak ada lagi pengaturan global yang menimpa diam-diam.
-export const AMBIENCE_MAX = 2;            // sama dengan assets.AMBIENCE_MAX
+export const AMBIENCE_MAX = 2;
 export const AMBIENCE_VOLUME_DEFAULT = 0.12;
 
 export const EMPTY_SCENE = {
@@ -44,26 +39,23 @@ export const EMPTY_SCENE = {
   open_mode: "", open_quote: "",
   title_duration: 3, title_pause_before: 0, title_pause_after: 0,
   bgm: "",
-  ambience: [],   // suara latar scene (hujan, angin, ...): maks 2 item {name, volume}, file dari daftar BGM
-  tone: "",   // intonasi suara scene; kosong = ikut intonasi di tab Audio
+  ambience: [],
+  tone: "",
   transition_in: "fade", transition_dir: "left", transition_duration: 0.6, transition_sfx: "",
   title_transition: "none", title_transition_duration: 0.5, title_transition_sfx: "",
   anim: "karaoke", text_pos: "bottom-center", area_effect: "auto",
   effects: { ...CINE_DEFAULT },
   bg_fps: 8, bg_frame_mode: "fps",
   frame_transition: "fade", frame_transition_duration: 0.3, frame_sfx: "",
+  entities: [],
 };
 
-// Efek transisi (sama dengan storyvid/transitions.py). Dipakai di semua pilihan transisi.
 export const TRANSITION_OPTIONS = [
   ["fade", "Fade"], ["slide", "Slide (dorong)"], ["cover", "Cover (tutup)"],
   ["wipe", "Wipe / Swipe"], ["zoom", "Zoom"], ["blur", "Blur"],
   ["flash", "Flash putih"], ["dip", "Dip ke hitam"], ["circle", "Circle"], ["none", "Tanpa transisi"],
 ];
 
-// Sumber background GLOBAL (sama dengan assets.BG_SOURCES): gambar/video aset, atau digambar otomatis dari isi cerita.
-// Berlaku sama untuk semua scene, judul scene, dan intro; diatur di tab Cerita (bukan per scene).
-// Gabung bg gambar + papan 2D (hanya bila sumber = gambar/video aset). annotate (overlay di atas foto) menyusul.
 export const BG_MIX_OPTIONS = [
   ["off", "Tidak (gambar/video penuh)"],
   ["card", "Kartu foto di papan 2D"],
@@ -72,7 +64,6 @@ export const BG_SOURCE_OPTIONS = [
   ["file", "Gambar/video (aset)"],
   ["2d", "2D otomatis dari cerita"],
 ];
-// Tema papan presentasi (sama dengan board2d.THEMES); kosong = AI memilih.
 export const BOARD_THEME_OPTIONS = [
   ["", "Otomatis dari cerita"],
   ["chalk", "Papan tulis hijau"], ["paper", "Kertas kotak-kotak"], ["slide", "Slide bersih"], ["dark", "Gelap"],
@@ -80,7 +71,6 @@ export const BOARD_THEME_OPTIONS = [
   ["comic", "Komik (panel)"], ["notebook", "Buku catatan (bergaris)"],
 ];
 
-// Cadangan daftar format naskah (sama dengan storyvid/script_formats.py) bila /api/script-formats gagal dimuat.
 export const SCRIPT_FORMAT_FALLBACK = [
   {
     "id": "film",
@@ -244,13 +234,11 @@ export const SCRIPT_FORMAT_FALLBACK = [
   }
 ];
 
-// Animasi teks papan 2D (sama dengan board_fx.TEXT_ANIMS); kosong = ikut spesifikasi scene (bawaan: typewriter).
 export const BOARD_TEXT_ANIM_OPTIONS = [
   ["", "Otomatis (typewriter + kursor)"],
   ["type", "Typewriter (ketik huruf + kursor)"], ["word", "Kata demi kata"], ["fade", "Fade (memudar)"],
   ["slide", "Naik + memudar"], ["pop", "Naik memantul"], ["none", "Langsung tampil"],
 ];
-// Counter angka di teks papan 2D (75%, Rp 1.500.000 berhitung naik dari 0); kosong = ikut spesifikasi (bawaan: hidup).
 export const BOARD_COUNTER_OPTIONS = [
   ["", "Otomatis (hidup)"], ["on", "Hidup: angka berhitung naik"], ["off", "Mati: angka langsung tampil"],
 ];
@@ -259,21 +247,17 @@ export const BOARD_SLIDE_OPTIONS = [
   ["", "Mati: semua elemen di satu papan"], ["on", "Hidup: slide bergantian + efek panah"],
 ];
 
-// Quote style intro (sama dengan anim.QUOTE_PARTS): boleh dikombinasikan; kosongkan semua = teks polos.
 export const INTRO_QUOTE_OPTIONS = [
   ["bg-shade", "BG shade"],
   ["left-border", "Left border"],
   ["italic-quote", "Italic quote"],
 ];
 
-// Posisi teks selalu statis (preset 3x3, sama dengan assets.TEXT_POSITIONS; bawaan bawah tengah).
-// Animasi area: AI mencari bagian gambar yang dibahas tiap kalimat lalu menganimasikannya (sama dengan assets.AREA_EFFECTS).
 export const AREA_EFFECT_OPTIONS = [
   ["auto", "Otomatis (AI memilih efek per kalimat)"],
   ["zoom", "Zoom penuh layar saja"],
   ["none", "Tidak ada"],
 ];
-// Efek yang bisa dipilih AI (sama dengan assets.ANIM_EFFECTS).
 export const AREA_EFFECT_LIST = "zoom, goyang, riak air, cahaya berdenyut, uap, hujan, salju, kerlip, api, asap, kabut, "
   + "daun gugur, kelopak, gelembung, kilat, bara, debu, konfeti, berkibar, getar, glitch, kilau, lampu berkedip, sorotan";
 export const TEXT_POS_GRID = [
@@ -282,26 +266,28 @@ export const TEXT_POS_GRID = [
   ["bottom-left", "↙", "Bawah kiri"], ["bottom-center", "↓", "Bawah tengah"], ["bottom-right", "↘", "Bawah kanan"],
 ];
 
-// Cara frame background animasi berganti.
 export const BG_MODE_OPTIONS = [
   ["fps", "Berdasarkan waktu (FPS)"],
   ["sentence", "Berdasarkan kalimat"],
   ["lipsync", "Lipsync (ikut suara)"],
 ];
 
-// Gaya animasi teks intro (judul global) dan letak judul scene.
 export const INTRO_ANIM_OPTIONS = [
   ["typewriter", "Typewriter (ketik huruf, suara mesin ketik)"], ["word", "Kata demi kata (pop)"],
   ["fade", "Fade (memudar)"], ["slide_up", "Slide naik"], ["zoom", "Zoom masuk"], ["blur_in", "Blur ke fokus"],
 ];
-// Hook pembuka video (kalimat menarik diputar sebelum intro) dan pembuka scene (banner judul | kartu quote besar).
+export const INTRO_BG_OPTIONS = [
+  ["", "Polos (bawaan)"], ["bubble", "Bubble chat"], ["splash", "Percikan air"],
+  ["torn", "Kertas sobek"], ["sticky", "Sticky note"], ["brush", "Sapuan kuas"],
+  ["comic", "Ledakan komik"], ["glass", "Kaca buram"], ["fire", "Api (bergerak)"], ["blood", "Darah (bergerak)"],
+];
 export const HOOK_MODE_OPTIONS = [["off", "Mati"], ["auto", "Otomatis (kalimat terbaik dari cerita)"], ["text", "Tulis sendiri"]];
 export const OPEN_MODE_OPTIONS = [["title", "Banner judul (bawaan)"], ["quote", "Kartu quote besar"], ["chip", "Label judul kecil di pojok (tanpa kartu)"]];
 export const RECAP_MODE_OPTIONS = [["off", "Mati"], ["auto", "Otomatis (satu poin per scene)"], ["text", "Tulis sendiri"]];
+export const CONCEPT_OPTIONS = [["off", "Bawaan (tanpa konsep)"], ["masalah_solusi", "Masalah lalu solusi (label MASALAH / SOLUSI per scene)"]];
 export const TITLE_SIZE_OPTIONS = [["auto", "Otomatis (sesuai jumlah karakter)"], ["small", "Kecil"], ["medium", "Sedang"], ["large", "Besar"], ["xlarge", "Sangat besar"]];
 export const TITLE_POS_OPTIONS = [["top", "Atas tengah"], ["center", "Tengah"], ["bottom", "Bawah"]];
 
-// Kelompok gaya yang bisa disalin ke semua scene lewat tombol "Terapkan ke semua scene".
 export const SCENE_STYLE_GROUPS = {
   judul: ["title_font", "title_effect", "title_style", "title_pos", "title_size", "title_duration", "title_pause_before", "title_pause_after", "open_mode"],
   transisi: ["transition_in", "transition_dir", "transition_duration", "transition_sfx"],
@@ -310,32 +296,28 @@ export const SCENE_STYLE_GROUPS = {
   area: ["area_effect"],
   animasi: ["bg_frame_mode", "bg_fps", "frame_transition", "frame_transition_duration", "frame_sfx"],
   cinematic: ["effects"],
-  // Voice over + mode film (tidak ikut diwariskan ke scene baru lewat pickSceneStyle; bg/bg_clips sengaja tidak disalin).
   voiceover: ["narration", "film_auto", "clip_xfade", "film_duration"],
 };
 const STYLE_KEYS = Object.entries(SCENE_STYLE_GROUPS).filter(([g]) => g !== "voiceover").flatMap(([, keys]) => keys);
 
-/** Gaya dari sebuah scene, dipakai agar scene berikutnya memulai dengan gaya yang sama. */
 export const pickSceneStyle = (scene) => {
   const out = {};
   STYLE_KEYS.forEach((k) => { out[k] = k === "effects" ? { ...(scene.effects || {}) } : scene[k]; });
   return out;
 };
 
-/** Lengkapi scene dari draft AI / impor JSON dengan nilai bawaan (nilai kosong tidak menimpa). */
 export function normalizeScene(s) {
   const src = s && typeof s === "object" ? s : {};
   const base = { ...EMPTY_SCENE, ...src };
   if (!base.transition_in) base.transition_in = EMPTY_SCENE.transition_in;
   if (!base.transition_dir) base.transition_dir = EMPTY_SCENE.transition_dir;
   if (!(Number(base.transition_duration) > 0)) base.transition_duration = EMPTY_SCENE.transition_duration;
-  if (!src.bg_frame_mode && src.bg_lipsync) base.bg_frame_mode = "lipsync"; // data lama
+  if (!src.bg_frame_mode && src.bg_lipsync) base.bg_frame_mode = "lipsync";
   base.ambience = Array.isArray(src.ambience) ? src.ambience.filter((x) => x && typeof x === "object" && x.name).slice(0, AMBIENCE_MAX) : [];
   base.effects = { ...CINE_DEFAULT, ...(src.effects && typeof src.effects === "object" ? src.effects : {}) };
   return base;
 }
 
-// ---- Efek kartu judul scene ----
 export const TITLE_EFFECT_FALLBACK = [
   "none", "fade", "slide_up", "zoom", "blur_in", "typewriter", "glow_pulse",
 ];
@@ -350,7 +332,6 @@ export const TITLE_EFFECT_LABEL = {
   glow_pulse: "Glow Pulse",
 };
 
-// ---- Sub-tab form generate ----
 export const GEN_SUBTABS = [
   { key: "cerita", icon: "📖", label: "Cerita" },
   { key: "scene", icon: "🎬", label: "Scene" },
@@ -359,14 +340,11 @@ export const GEN_SUBTABS = [
   { key: "audio", icon: "🔊", label: "Audio" },
 ];
 
-// ---- Helper ----
 export const baseName = (f) =>
   f.replace(/\.[^/.]+$/, "")
     .replace(/[^\w-]+/g, "_")
     .replace(/^_+|_+$/g, "") || "gambar";
 
-// Samakan nama aset dari JSON/draft dengan daftar aset di UI (tanpa/dengan ekstensi, awalan, huruf besar/kecil).
-// Mengembalikan nama dari `options` bila cocok, atau null bila tak ada yang cocok.
 const _ASSET_EXT = /\.(png|jpe?g|webp|mp4|mov|mkv|webm|mp3|wav|ogg|m4a|flac)$/i;
 const _assetKey = (x) => String(x || "").replace(_ASSET_EXT, "").toLowerCase();
 export function canonAsset(value, options = [], prefix = "") {

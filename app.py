@@ -15,7 +15,7 @@ from pathlib import Path
 
 from flask import Flask, request, jsonify, send_file
 from flask_cors import CORS
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 import asyncio
 import edge_tts
@@ -53,6 +53,7 @@ class ProjectDirs:
         self.assets = self.root / "assets"
         self.bg = self.assets / "bg"
         self.ref = self.assets / "ref"   # gambar awal image-to-video + frame referensi hasil ekstrak (bukan background)
+        self.entities = self.assets / "entities"  # gambar karakter, lokasi, properti cerita (bukan background/ref)
         self.title = self.bg  # gambar judul diarahkan ke assets/bg
         self.bgm = Path(assets.GLOBAL_BGM_DIR)   # BGM global (bukan per projek)
         self.sfx = Path(assets.GLOBAL_SFX_DIR)   # SFX global (bukan per projek)
@@ -61,7 +62,7 @@ class ProjectDirs:
         self.thumbs = self.root / "cache" / "thumbs"
 
     def ensure(self):
-        for d in (self.bg, self.sfx, self.output, self.stories, self.thumbs):
+        for d in (self.bg, self.entities, self.sfx, self.output, self.stories, self.thumbs):
             d.mkdir(parents=True, exist_ok=True)
         try:
             assets.migrate_refs(str(self.root))   # gambar awal lama yang sebarisan dengan videonya di bg -> assets/ref
@@ -379,7 +380,7 @@ def _draft_story(p, pd, progress_cb=None):
             scene_bg_paths=scene_bg_paths,
             gemini_api_key=p.get("gemini_api_key") or None,
             gemini_model="gemini-3.5-flash-lite",
-            nvidia_api_key=p.get("nvidia_api_key") or None,
+            aistudio_api_key=p.get("aistudio_api_key") or None,
             progress_cb=progress_cb or (lambda msg, pct: None),
             warn_cb=warnings.append,
             style_catalog=style_catalog,
@@ -473,6 +474,9 @@ def _build_cmd(p, story_path, out_path, titles):
             cmd += ["--hook-duration", str(p["hook_duration"])]
     if p.get("cold_open"):
         cmd += ["--cold-open"]
+    _cpt = script_formats.concept_for(p.get("script_format")) or p.get("concept")   # format naskah menentukan konsep otomatis
+    if _cpt and _cpt != "off":
+        cmd += ["--concept", _cpt]
     if p.get("recap_mode") and p["recap_mode"] != "off":
         cmd += ["--recap-mode", p["recap_mode"]]
         if p.get("recap_points"):
@@ -494,6 +498,8 @@ def _build_cmd(p, story_path, out_path, titles):
             cmd += ["--typing-sound-volume", str(p.get("typing_sound_volume", 0.6))]
         if p.get("intro_quote") is not None:   # None = bawaan (semua aktif); [] = teks polos
             cmd += ["--intro-quote", ",".join(p["intro_quote"]) or "none"]
+        if p.get("intro_bg") in ("bubble", "splash", "torn", "sticky", "brush", "comic", "glass", "fire", "blood"):   # latar bentuk di belakang teks
+            cmd += ["--intro-bg", p["intro_bg"]]
         if p.get("intro_font_pct"):            # kosong = otomatis sesuai jumlah karakter
             cmd += ["--intro-font-pct", str(p["intro_font_pct"])]
     # Opsi di bawah berlaku SELALU (sebelumnya salah masuk blok intro_text, sehingga
@@ -745,6 +751,188 @@ def _load_ref_image(pd, ref_file, max_side=1024):
     return None
 
 
+def _load_entity_image(pd, name, max_side=768):
+    """Bytes PNG gambar aset cerita (assets/entities) untuk dipakai sebagai referensi, atau None bila belum ada."""
+    name = str(name or "").strip()
+    if not name:
+        return None
+    p = assets.find_entity(pd.root, name)
+    if not p:
+        return None
+    try:
+        with Image.open(p) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            im.thumbnail((max_side, max_side))
+            buf = io.BytesIO()
+            im.save(buf, "PNG")
+            return buf.getvalue()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+_ENTITY_GROUPS = ("character", "location", "prop")
+_ENTITY_GROUP_EN = {"character": "character", "location": "location", "prop": "prop"}
+
+
+def _open_entity_pil(pd, name, max_side=768):
+    """Gambar aset cerita sebagai PIL RGB (sisi terpanjang <= max_side), atau None bila belum ada / rusak."""
+    name = str(name or "").strip()
+    p = assets.find_entity(pd.root, name) if name else None
+    if not p:
+        return None
+    try:
+        with Image.open(p) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            im.thumbnail((max_side, max_side))
+            return im.copy()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _compose_entity_sheet(items, etype):
+    """Gabung beberapa gambar aset sejenis jadi SATU lembar acuan, tiap gambar diberi label nama (digambar dengan kode, bukan AI).
+
+    items: [(nama, PIL.Image RGB)]. Karakter/properti: sel persegi, maks 3 kolom; lokasi: sel 16:9, maks 2 kolom. Hasil: bytes PNG."""
+    n = len(items)
+    cw, ch = (512, 288) if etype == "location" else (384, 384)
+    cols = min(n, 2 if etype == "location" else 3)
+    rows = -(-n // cols)
+    pad, bar = 12, 44
+    sheet = Image.new("RGB", (cols * (cw + pad) + pad, rows * (ch + bar + pad) + pad), (238, 238, 238))
+    draw = ImageDraw.Draw(sheet)
+    font_path = ASSETS / "fonts" / "Poppins-Bold.ttf"
+
+    def _font(size):
+        try:
+            return ImageFont.truetype(str(font_path), size)
+        except Exception:  # noqa: BLE001
+            return ImageFont.load_default()
+
+    for i, (name, im) in enumerate(items):
+        x = pad + (i % cols) * (cw + pad)
+        y = pad + (i // cols) * (ch + bar + pad)
+        draw.rectangle([x, y, x + cw - 1, y + ch + bar - 1], fill=(255, 255, 255), outline=(190, 190, 190))
+        pic = ImageOps.contain(im, (cw, ch))
+        sheet.paste(pic, (x + (cw - pic.width) // 2, y + (ch - pic.height) // 2))
+        label = str(name or "").strip()[:40] or f"#{i + 1}"
+        size = 26
+        f = _font(size)
+        while size > 12 and draw.textlength(label, font=f) > cw - 12:
+            size -= 2
+            f = _font(size)
+        tw = draw.textlength(label, font=f)
+        draw.text((x + (cw - tw) / 2, y + ch + (bar - size) / 2 - 2), label, font=f, fill=(30, 30, 30))
+    buf = io.BytesIO()
+    sheet.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _entity_refs_and_notes(pd, raw, max_refs=2, used=None):
+    """Dari daftar aset scene ([{type,name,desc,file}], urutan penting: karakter dulu) -> (gambar acuan, catatan teks).
+
+    Aset sejenis (karakter / lokasi / properti) digabung jadi SATU lembar acuan berlabel nama, jadi satu jenis hanya memakai satu slot
+    gambar (maks max_refs slot; sisa slot dipakai frame sebelumnya). Jenis yang hanya punya satu gambar dilampirkan apa adanya.
+    Catatan teks: deskripsi aset yang tidak terlampir gambarnya (maks 5) + keterangan isi tiap lembar."""
+    items = []
+    for e in (raw if isinstance(raw, list) else [])[:8]:
+        if not isinstance(e, dict):
+            continue
+        et = str(e.get("type") or "").strip()
+        items.append({
+            "name": str(e.get("name") or "").strip()[:60],
+            "desc": " ".join(str(e.get("desc") or "").split())[:260],
+            "type": et,
+            "gtype": et if et in _ENTITY_GROUPS else "prop",
+            "file": str(e.get("file") or "").strip(),
+            "has_img": False,
+        })
+    imgs, sheet_notes = [], []
+    for gtype in _ENTITY_GROUPS:
+        if len(imgs) >= max_refs:
+            break
+        members = []
+        for it in items:
+            if it["gtype"] == gtype and it["file"]:
+                im = _open_entity_pil(pd, it["file"])
+                if im is not None:
+                    members.append((it, im))
+        if not members:
+            continue
+        if len(members) == 1:
+            buf = io.BytesIO()
+            members[0][1].save(buf, "PNG")
+            imgs.append(buf.getvalue())
+        else:
+            imgs.append(_compose_entity_sheet([(it["name"] or it["file"], im) for it, im in members], gtype))
+            labels = ", ".join(it["name"] or it["file"] for it, _ in members)
+            sheet_notes.append(f"one reference sheet shows several {_ENTITY_GROUP_EN[gtype]}s, each picture labeled with its name ({labels}): "
+                               f"match every labeled {_ENTITY_GROUP_EN[gtype]} exactly (the labels are for identification only, never draw them)")
+        for it, _ in members:
+            it["has_img"] = True
+            if used is not None:
+                used.append(it["file"])      # nama aset yang benar-benar terlampir (untuk pesan di UI)
+    notes = list(sheet_notes)
+    count = 0
+    for it in items:
+        # aset yang gambarnya terlampir tidak diulang deskripsinya di prompt (identitas sudah dari gambar referensi)
+        if it["name"] and it["desc"] and count < 5 and not it["has_img"]:
+            notes.append(f"{it['name']}" + (f" ({it['type']})" if it["type"] else "") + f": {it['desc']}")
+            count += 1
+    return imgs, notes
+
+
+def _scene_number(name):
+    """Ambil angka scene dari nama target, mis. 'bg_scene_3' -> 3, 'anim_scene_2/bg_0.png' -> 2."""
+    m = re.search(r"scene_(\d+)", str(name or ""))
+    return int(m.group(1)) if m else None
+
+
+def _prev_scene_bg_bytes(pd, target_name):
+    """Bytes background scene N-1 untuk target scene N, atau None (scene pertama / belum ada).
+
+    Urutan pencarian:
+      1. bg statis scene sebelumnya: bg_scene_{N-1}.* di assets/bg
+      2. jika target frame animasi anim_scene_X/bg_K.png: frame terakhir folder animasi scene sebelumnya (anim_scene_{X-1}/bg_*.png tertinggi)
+      3. fallback: file bg_scene_*.png flat dengan angka scene < N tertinggi di assets/bg
+    """
+    name = str(target_name or "").strip().replace("\\", "/")
+    n = _scene_number(name)
+    if not n or n <= 1:
+        return None
+    prev = n - 1
+    cands = [pd.bg / f"bg_scene_{prev}{e}" for e in assets.IMG_EXT]
+    mm = re.fullmatch(r"([\w\-]+)/bg_(\d+)\.png", name)
+    if mm:
+        folder = mm.group(1)
+        m2 = re.match(r"(.*)_(\d+)$", folder)
+        if m2:
+            prev_dir = pd.bg / f"{m2.group(1)}_{int(m2.group(2)) - 1}"
+            if prev_dir.is_dir():
+                frames = sorted(prev_dir.glob("bg_*.png"))
+                if frames:
+                    cands.append(frames[-1])
+    best = None
+    for p in pd.bg.glob("bg_scene_*.png"):
+        m3 = re.search(r"scene_(\d+)", p.name)
+        if m3 and int(m3.group(1)) < n:
+            if best is None or int(m3.group(1)) > int(best[0]):
+                best = (m3.group(1), p)
+    if best:
+        cands.append(best[1])
+    for p in cands:
+        if p.is_file():
+            try:
+                with Image.open(p) as im:
+                    im = ImageOps.exif_transpose(im).convert("RGB")
+                    im.thumbnail((1024, 1024))
+                    buf = io.BytesIO()
+                    im.save(buf, "PNG")
+                    return buf.getvalue()
+            except Exception:  # noqa: BLE001
+                return None
+    return None
+
+
 @app.route("/api/generate-image", methods=["POST"])
 def api_generate_image():
     """Buat gambar dengan AI (rantai Nawaku -> AI Studio, diatur di .env) dari satu prompt, lalu otomatis simpan ke aset projek.
@@ -796,6 +984,24 @@ def api_generate_image():
     if ftype != "title" and "no text" not in prompt.lower():
         full_prompt += "\n\nNo text, no letters, no captions, no watermark, no logo."
     ref_image = _load_ref_image(pd, data.get("ref_file")) if data.get("ref_file") else None
+    ref_auto = False
+    if ref_image is None and ftype != "title":
+        ref_image = _prev_scene_bg_bytes(pd, file or base)
+        ref_auto = bool(ref_image)
+    # Aset cerita scene ini (karakter/lokasi/properti): gambar aset jadi acuan tambahan (total maks 3 bersama frame/bg sebelumnya),
+    # deskripsinya ditambahkan ke prompt supaya tampilan tetap konsisten antar scene.
+    entity_refs, ent_instruction = [], None
+    ref_names = []
+    if ref_image:
+        ref_names.append(str(data.get("ref_file") or "").strip() or "gambar scene sebelumnya")
+    if data.get("entities"):
+        e_imgs, e_notes = _entity_refs_and_notes(pd, data.get("entities"), max_refs=3 - (1 if ref_image else 0), used=ref_names)
+        entity_refs = e_imgs
+        if e_notes:
+            full_prompt += "\n\nKeep these story elements consistent: " + " | ".join(e_notes) + "."
+        if e_imgs:
+            ent_instruction = imagegen.REF_INSTRUCTION_MULTI
+    ref_list = ([ref_image] if ref_image else []) + entity_refs
     gen_info = {}
     try:
         raw = imagegen.generate_image(
@@ -803,7 +1009,8 @@ def api_generate_image():
             aspect=aspect,
             nawaku_key=str(data.get("nawaku_api_key") or "").strip() or None,
             aistudio_key=str(data.get("aistudio_api_key") or "").strip() or None,
-            ref_image=ref_image,
+            ref_image=ref_list or None,
+            ref_instruction=ent_instruction,
             info=gen_info,
         )
     except imagegen.ImageGenError as e:
@@ -852,8 +1059,177 @@ def api_generate_image():
     saved = ("ref/" + target.name) if ftype == "ref" else target.relative_to(pd.bg).as_posix()
     return jsonify({"ok": True, "type": ftype, "name": used, "file": target.name, "saved": saved, "path": str(target),
                     "ref_used": bool(gen_info.get("ref_used")),
+                    "ref_names": ref_names if gen_info.get("ref_used") else [],
+                    "ref_auto": ref_auto,
                     "note": gen_info.get("note") or ("" if ref_image or not data.get("ref_file")
                                                       else "Gambar referensi belum ada di aset (buat frame/scene sebelumnya dulu); dibuat dari prompt teks saja.")})
+
+
+# ---------------------------------------------------------------- generate entity image (karakter / lokasi / properti)
+
+_ENTITY_TYPE_PROMPT = {
+    "character": "full body / waist-up portrait, neutral standing pose, plain clean background, character reference sheet style, consistent design",
+    "location": "wide establishing shot of the location, no people, clear layout, natural lighting",
+    "prop": "single object centered, plain clean background, product reference style",
+}
+
+
+def _entity_prompt(etype, desc, style=None):
+    base = _ENTITY_TYPE_PROMPT.get(etype, _ENTITY_TYPE_PROMPT["prop"])
+    p = f"{base}. {desc.strip()}"
+    return imagegen.apply_style(p, style)
+
+
+@app.route("/api/generate-entity", methods=["POST"])
+def api_generate_entity():
+    """Buat gambar aset cerita (karakter/lokasi/properti) dengan AI, simpan ke assets/entities/ projek.
+
+    JSON:
+      id (opsional), type (character|location|prop), name, desc (wajib, deskripsi visual),
+      style (opsional), aspect (opsional; default 1:1 karakter/prop, 16:9 lokasi),
+      nawaku_api_key / aistudio_api_key (opsional, sama seperti /api/generate-image),
+      ref_entity (opsional: nama aset entitas lain sebagai referensi gaya),
+      overwrite (opsional, default true; false = beri nama _2, _3, ... bila sudah ada).
+    """
+    pd = _pd()
+    data = request.get_json(silent=True) or {}
+    etype = str(data.get("type") or "prop").strip().lower()
+    if etype not in ("character", "location", "prop"):
+        return jsonify({"ok": False, "error": "type harus 'character', 'location', atau 'prop'"}), 400
+
+    desc = str(data.get("desc") or "").strip()
+    if not desc:
+        return jsonify({"ok": False, "error": "desc (deskripsi visual) wajib diisi"}), 400
+
+    raw_id = str(data.get("id") or "").strip()
+    raw_name = str(data.get("name") or "").strip()
+    base_slug = _slug(raw_id or raw_name or f"entity_{int(time.time())}")
+    prefix = {"character": "char", "location": "loc", "prop": "prop"}[etype]
+    base = f"{prefix}_{base_slug}"
+
+    default_aspect = "16:9" if etype == "location" else "1:1"
+    aspect = str(data.get("aspect") or default_aspect).strip()
+    if aspect not in imagegen.ASPECTS:
+        aspect = default_aspect
+
+    style = data.get("style")
+    prompt = _entity_prompt(etype, desc, style)
+
+    pd.entities.mkdir(parents=True, exist_ok=True)
+
+    ref_image = None
+    ref_used = False
+    ref_entity = str(data.get("ref_entity") or "").strip()
+    if ref_entity:
+        ref_path = assets.find_entity(pd.root, ref_entity)
+        if ref_path:
+            try:
+                with Image.open(ref_path) as im:
+                    im = ImageOps.exif_transpose(im).convert("RGB")
+                    im.thumbnail((1024, 1024))
+                    buf = io.BytesIO()
+                    im.save(buf, "PNG")
+                    ref_image = buf.getvalue()
+            except Exception:  # noqa: BLE001
+                ref_image = None
+
+    gen_info = {}
+    try:
+        raw = imagegen.generate_image(
+            prompt,
+            aspect=aspect,
+            nawaku_key=str(data.get("nawaku_api_key") or "").strip() or None,
+            aistudio_key=str(data.get("aistudio_api_key") or "").strip() or None,
+            ref_image=ref_image,
+            info=gen_info,
+        )
+    except imagegen.ImageGenError as e:
+        return jsonify({"ok": False, "error": str(e)}), 502
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"ok": False, "error": f"Gagal membuat gambar entitas: {e}"}), 500
+
+    overwrite = bool(data.get("overwrite", True))
+    target = pd.entities / f"{base}.png"
+    name = base
+    if not overwrite:
+        i = 2
+        while target.exists():
+            name = f"{base}_{i}"
+            target = pd.entities / f"{name}.png"
+            i += 1
+    else:
+        for e in assets.IMG_EXT:
+            old = pd.entities / f"{base}{e}"
+            if old.exists() and old != target:
+                try:
+                    old.unlink()
+                except OSError:  # noqa: BLE001
+                    pass
+
+    try:
+        _save_image_from(io.BytesIO(raw), target, "RGB", 1920)
+    except ValueError:
+        return jsonify({"ok": False, "error": "Gateway mengembalikan data yang bukan gambar valid"}), 502
+
+    ref_used = bool(gen_info.get("ref_used"))
+    return jsonify({
+        "ok": True,
+        "type": etype,
+        "name": name,
+        "file": target.name,
+        "path": str(target),
+        "url": f"/api/entity-image?name={name}",
+        "ref_used": ref_used,
+        "prompt": prompt,
+        "note": gen_info.get("note") or "",
+    })
+
+
+@app.route("/api/entity-image")
+def api_entity_image():
+    """Serve gambar aset entitas (karakter/lokasi/properti) dari assets/entities/ projek.
+
+    Query: ?name=<nama tanpa ekstensi atau dengan ekstensi>
+    """
+    pd = _pd()
+    name = request.args.get("name", "").strip()
+    if not name:
+        return jsonify({"ok": False, "error": "name wajib diisi"}), 400
+    p = assets.find_entity(pd.root, name)
+    if not p or not os.path.isfile(p):
+        return jsonify({"ok": False, "error": "Entitas tidak ditemukan"}), 404
+    return send_file(p, mimetype="image/png")
+
+
+@app.route("/api/entity-sheet")
+def api_entity_sheet():
+    """Pratinjau lembar acuan berlabel (sama dengan yang dilampirkan saat membuat gambar scene) untuk satu jenis aset.
+
+    Query: type=character|location|prop, items=JSON [{"n": nama, "f": file}, ...] (maks 8). Satu gambar -> dikembalikan apa adanya."""
+    pd = _pd()
+    etype = request.args.get("type", "").strip().lower()
+    if etype not in ("character", "location", "prop"):
+        return jsonify({"ok": False, "error": "type harus 'character', 'location', atau 'prop'"}), 400
+    try:
+        raw = json.loads(request.args.get("items", "[]"))
+    except ValueError:
+        return jsonify({"ok": False, "error": "items bukan JSON valid"}), 400
+    members = []
+    for it in (raw if isinstance(raw, list) else [])[:8]:
+        if not isinstance(it, dict):
+            continue
+        im = _open_entity_pil(pd, it.get("f"))
+        if im is not None:
+            members.append((str(it.get("n") or it.get("f") or "").strip()[:60], im))
+    if not members:
+        return jsonify({"ok": False, "error": "Belum ada gambar aset untuk jenis ini"}), 404
+    if len(members) == 1:
+        buf = io.BytesIO()
+        members[0][1].save(buf, "PNG")
+        data = buf.getvalue()
+    else:
+        data = _compose_entity_sheet(members, etype)
+    return send_file(io.BytesIO(data), mimetype="image/png")
 
 
 # ---------------------------------------------------------------- generate video (AI Studio)
@@ -1160,7 +1536,7 @@ def _clean_video_settings(raw):
             out[key] = raw[key]
 
     flag("cold_open")
-    text("recap_mode", assets.RECAP_MODES)
+    text("concept", assets.CONCEPT_MODES)
     text("recap_title")
     text("recap_points")
     text("hook_mode", assets.HOOK_MODES)
@@ -1180,8 +1556,8 @@ def _clean_video_settings(raw):
     text("intro_anim", INTRO_ANIMS)
     if "intro_quote" in raw and (raw["intro_quote"] is None or isinstance(raw["intro_quote"], (list, str))):
         out["intro_quote"] = _quote_list(raw["intro_quote"])
-    if "intro_font_pct" in raw and raw["intro_font_pct"] is None:
-        out["intro_font_pct"] = None                      # otomatis
+    text("intro_bg", ("", "bubble", "splash", "torn", "sticky", "brush", "comic", "glass", "fire", "blood"))   # latar bentuk di belakang teks hook/intro
+    if "intro_font_pct" in raw and raw["intro_font_pct"] is None:        out["intro_font_pct"] = None                      # otomatis
     else:
         num("intro_font_pct", 2.0, 16.0)
     text("intro_font", base=True)
@@ -1310,17 +1686,65 @@ def _parse_story(data):
         if str(x).strip()
     ]
 
+    _root = _pd().root
+    _settings = _clean_video_settings(data.get("pengaturan_video") or data.get("settings"))
+
+    # Pilihan aset (centang) yang tersimpan di JSON: hanya nama yang masih ada di disk. None = tidak tersimpan (semua aktif).
+    selected_assets = None
+    _sel = data.get("aset_dipilih")
+    if isinstance(_sel, dict):
+        _bgs_disk = assets.list_bgs(_root)
+        _vids_disk = assets.list_bg_videos(_root)
+
+        def _keep(names, disk):
+            if not isinstance(names, list):
+                return None
+            out, seen = [], set()
+            for x in names:
+                n = _canon_asset(x, disk)
+                if n in disk and n not in seen:
+                    seen.add(n)
+                    out.append(n)
+            return out
+
+        selected_assets = {
+            "bg_files": _keep(_sel.get("bg_files"), _bgs_disk),
+            "bg_videos": _keep(_sel.get("bg_videos"), _vids_disk),
+        }
+
+    # Nama aset di scene yang tidak ditemukan di disk (hanya informasi, nama tetap disimpan apa adanya)
+    def _stem(x):
+        return os.path.splitext(str(x))[0].lower()
+
+    _bg_known = {_stem(x) for x in (list(assets.list_bgs(_root)) + list(assets.list_bg_videos(_root)) + list(assets.list_bg_anim(_root)))}
+    _title_known = {_stem(x) for x in assets.list_titles(_root)}
+    _bgm_known = {_stem(x) for x in assets.list_bgms(_root)}
+    _is_2d = "2d" in str((_settings or {}).get("bg_source") or "").lower()
+    missing_assets = []
+    for i, s in enumerate(norm_scenes):
+        n = i + 1
+        if s.get("bg") and not _is_2d and _stem(s["bg"]) not in _bg_known:
+            missing_assets.append({"scene": n, "kind": "bg", "name": s["bg"]})
+        if s.get("title_image") and _stem(s["title_image"]) not in _title_known:
+            missing_assets.append({"scene": n, "kind": "title_image", "name": s["title_image"]})
+        if s.get("bgm") and _stem(s["bgm"]) not in _bgm_known:
+            missing_assets.append({"scene": n, "kind": "bgm", "name": s["bgm"]})
+
     return {
+        "selected_assets": selected_assets,
+        "missing_assets": missing_assets,
         "theme": str(data.get("theme") or data.get("video_theme") or "").strip(),
         "title": str(data.get("title") or "").strip(),
         "intro_text": str(data.get("intro_text") or data.get("intro") or "").strip(),
         "title_images": title_images,
-        "settings": _clean_video_settings(data.get("pengaturan_video") or data.get("settings")),
+        "settings": _settings,
         "scenes": norm_scenes,
         # Hasil "Buat prompt" gambar/video yang ikut tersimpan di JSON (dipulihkan apa adanya di tab Scene)
         "prompts": data.get("prompt_gambar_video") if isinstance(data.get("prompt_gambar_video"), dict) else None,
         # Data serial/episode (nomor episode, ringkasan alur, tokoh & gaya gambar) untuk tombol Extend episode
         "series": _clean_series(data.get("seri")),
+        # Entitas cerita (karakter, lokasi, properti)
+        "entities": data.get("entities") if isinstance(data.get("entities"), list) else [],
     }
 
 
@@ -1679,6 +2103,7 @@ def _params_from(data, pd, theme, scenes, size):
         "bgm_duck_depth": _num(data, "bgm_duck_depth", 12.0, float, 3.0, 30.0),    # kedalaman ducking (dB)
         "bgm_duck_hold": _num(data, "bgm_duck_hold", 0.6, float, 0.0, 2.0),        # detik jeda yang tetap dianggap bicara
         "intro_quote": _quote_list(data.get("intro_quote")),
+        "intro_bg": _choice(data.get("intro_bg"), ("bubble", "splash", "torn", "sticky", "brush", "comic", "glass", "fire", "blood")) or "",
         "intro_font_pct": (_num(data, "intro_font_pct", 7.5, float, 2.0, 16.0)
                            if data.get("intro_font_pct") not in (None, "") else None),
         "intro_duration": (_num(data, "intro_duration", 2.0, float, 0.5, 30)
@@ -2014,6 +2439,8 @@ def api_story_draft():
                     "intro_text": story.get("intro_text") or "",
                     "description": story.get("description") or "",
                     "scenes": scenes, "warnings": warnings, "script_format": params.get("script_format") or "",
+                    # Aset cerita (tokoh, lokasi, properti) hasil AI; scene merujuk lewat id di scene["entities"].
+                    "entities": story.get("entities") if isinstance(story.get("entities"), list) else [],
                     # Pengaturan tingkat video pilihan AI (font narasi/intro, highlight, transisi pembuka, cinematic intro, ...),
                     # divalidasi seperti "pengaturan_video" JSON impor; kosong bila ai_style dimatikan.
                     "settings": _clean_video_settings(story.get("settings")) if params["ai_style"] else {}})
@@ -2098,13 +2525,14 @@ def api_story_extend():
         "scenes": prev, "series_summary": series["ringkasan"], "character": character, "style": style,
         "direction": str(data.get("direction") or "").strip(), "keep_titles": keep_titles,
         "ambience_names": assets.list_bgms(pd.root),     # suara latar yang boleh dipilih AI (dari assets/bgm)
+        "entities": [e for e in (data.get("entities") or []) if isinstance(e, dict)],   # aset cerita lama: id dipakai ulang
     }
     main_bgm = str(data.get("main_bgm") or "").strip().lower()
     warnings = []
     try:
         story = story_gen.generate_story(
             theme, bg_names=bg_names, gemini_api_key=gemini_key or None, gemini_model="gemini-3.5-flash-lite",
-            nvidia_api_key=str(data.get("nvidia_api_key") or "").strip() or None,
+            aistudio_api_key=str(data.get("aistudio_api_key") or "").strip() or None,
             warn_cb=warnings.append, sentences_per_scene=n_sent, continuation=cont,
             script_format=script_formats.clean_id(data.get("script_format")) or None)
     except Exception as e:  # noqa: BLE001
@@ -2172,10 +2600,57 @@ def api_story_extend():
     except OSError as e:
         warnings.append(f"Episode lama tidak bisa diarsipkan otomatis ({e}). Simpan JSON manual bila perlu.")
 
+    # Aset cerita: id lama yang dipakai ulang AI tetap membawa gambarnya (file); aset lama yang tidak disebut AI tetap dipertahankan.
+    old_ents = {str(e.get("id") or ""): e for e in cont["entities"] if str(e.get("id") or "")}
+    new_ents = [dict(e) for e in (story.get("entities") if isinstance(story.get("entities"), list) else []) if isinstance(e, dict)]
+    seen_ids = set()
+    for e in new_ents:
+        eid = str(e.get("id") or "")
+        seen_ids.add(eid)
+        if eid in old_ents and not str(e.get("file") or "").strip():
+            e["file"] = str(old_ents[eid].get("file") or "")
+    new_ents += [dict(e) for i, e in old_ents.items() if i not in seen_ids]
+
     return jsonify({"ok": True, "episode": ep_new, "title": story.get("title") or theme,
                     "intro_text": story.get("intro_text") or "", "description": story.get("description") or "",
                     "scenes": scenes, "warnings": warnings, "prompts": new_prompts, "archived": archived,
+                    "entities": new_ents,
                     "series": {"episode": ep_new, "ringkasan": summ[-30:], "karakter": character, "gaya": style}})
+
+
+def _entity_character_hint(entities):
+    """Tokoh dari Aset Cerita (type=character, ada deskripsi) -> 'Nama: ciri; Nama2: ciri' untuk prompt_gen (character_hint).
+    Dengan ini prompt gambar/video memakai tokoh yang sama dengan gambar aset, bukan tokoh karangan AI. '' bila tidak ada."""
+    segs = []
+    for e in (entities if isinstance(entities, list) else []):
+        if not isinstance(e, dict) or str(e.get("type") or "") != "character":
+            continue
+        name = re.sub(r"[^\w.\- ]+", " ", str(e.get("name") or "")).strip()[:24].strip()
+        desc = re.sub(r"\s+", " ", str(e.get("desc") or "")).strip(" .;")
+        if not name or not desc:
+            continue
+        name = name[0].upper() + name[1:]                  # format tokoh prompt_gen: nama diawali huruf kapital
+        desc = re.sub(r"\.\s+", ", ", desc)                # satu kalimat per tokoh (kalimat berikutnya dibuang prompt_gen)
+        segs.append(f"{name}: {desc}")
+    return "; ".join(segs)
+
+
+def _entity_prompt_list(raw_entities, scenes, image_style=None):
+    """Prompt gambar tiap aset cerita (karakter, lokasi, properti) + nomor scene yang memakainya, urut sesuai scene.
+    Prompt sama persis dengan yang dipakai /api/generate-entity. Aset yang belum dipakai scene mana pun ikut, dengan scenes=[]."""
+    ents = prompt_gen.clean_entities(raw_entities)
+    used = {}
+    for n, s in enumerate(scenes, 1):
+        for i in (s.get("entities") if isinstance(s.get("entities"), list) else []):
+            used.setdefault(str(i).strip().lower(), []).append(n)
+    order = {"character": 0, "location": 1, "prop": 2}
+    out = []
+    for e in ents:
+        out.append({"id": e["id"], "type": e["type"], "name": e["name"], "desc": e["desc"], "file": e["file"] + ".png",
+                    "scenes": used.get(e["id"].lower(), []),
+                    "prompt": _entity_prompt(e["type"], e["desc"], image_style) if e["desc"] else ""})
+    out.sort(key=lambda x: (0 if x["scenes"] else 1, (x["scenes"] or [0])[0], order[x["type"]]))
+    return out
 
 
 @app.route("/api/scene-prompts", methods=["POST"])
@@ -2192,6 +2667,9 @@ def api_scene_prompts():
         res = prompt_gen.generate(
             str(data.get("video_theme") or "").strip(), str(data.get("intro_text") or "").strip(), scenes,
             gemini_api_key=str(data.get("gemini_api_key") or "").strip(),
+            # tokoh dari Aset Cerita dikunci (sama dengan gambar aset); kosong = AI membuat tokoh sendiri
+            character_hint=_entity_character_hint(data.get("entities")),
+            entities=data.get("entities"),       # aset cerita jadi gambar referensi: prompt bg_/judul_ tidak mengulang deskripsinya
             # gaya gambar pilihan pengguna (realistik, sketsa, ...) menang atas gaya preset
             style_hint=imagegen.style_directive(data.get("image_style")) or style_presets.image_style(data.get("style_preset")),
             photo_card=str(data.get("bg_mix") or "off") == "card",      # gabung 2D: gambar jadi kartu foto (komposisi persegi)
@@ -2200,6 +2678,7 @@ def api_scene_prompts():
         return jsonify({"ok": False, "error": str(e)}), 400
     except Exception as e:  # noqa: BLE001
         return jsonify({"ok": False, "error": str(e)}), 502
+    res["entities"] = _entity_prompt_list(data.get("entities"), scenes, data.get("image_style"))
     return jsonify({"ok": True, **res})
 
 

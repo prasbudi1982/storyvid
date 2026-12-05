@@ -2,9 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
 import { baseName } from "../constants";
 
-/** State efek suara transisi: daftar, upload, hapus. Volume global diatur di tab Audio. */
 export default function useSfx() {
-  const [list, setList] = useState([]);         // file SFX global
+  const [list, setList] = useState([]);
   const [uploading, setUploading] = useState(false);
 
   const load = useCallback(async () => {
@@ -51,7 +50,6 @@ export default function useSfx() {
     await load();
   }, [load]);
 
-  // Pilihan dropdown [nilai, label]: efek suara global unggahan pengguna.
   const options = useMemo(() => list.map((n) => [n, n]), [list]);
 
   return { list, options, uploading, uploadFiles, remove, reload: load };

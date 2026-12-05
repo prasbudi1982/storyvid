@@ -1,12 +1,7 @@
-// Simpan cerita sebagai JSON lengkap: tema, intro, semua pengaturan video, semua scene (dengan seluruh parameternya),
-// aset terpilih, dan hasil prompt gambar/video (bila sudah dibuat). Format sama dengan template dan bisa diimpor lagi
-// lewat "Impor JSON Cerita" (kunci "pengaturan_video" dan "scenes" dibaca ulang; "prompt_gambar_video" ikut dipulihkan).
-
 export const STORY_FORMAT = "storyvid-cerita";
 
 const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
 
-/** Susun objek JSON dari state form. `s` = kumpulan nilai state dari GenerateForm. */
 export function buildStoryJson(s) {
   const prompts = s.promptResult
     ? (() => { const { sig, ...rest } = s.promptResult; return rest; })()
@@ -25,7 +20,8 @@ export function buildStoryJson(s) {
       intro_style: s.introStyle || "", intro_anim: s.introAnim || "typewriter", intro_quote: s.introQuote,
       cold_open: !!s.coldOpen, recap_mode: s.recapMode || "off", recap_title: s.recapTitle || "",
       recap_points: String(s.recapPoints || "").split("\n").map((x) => x.trim()).filter(Boolean).join("|"),
-      hook_mode: s.hookMode || "off", hook_text: s.hookText || "", hook_anim: s.hookAnim || "word",
+      hook_mode: s.hookMode || "off", hook_text: s.hookText || "", hook_anim: s.hookAnim || "word", intro_bg: s.introBg || "",
+      concept: s.concept || "off",
       open_mode: s.openMode || "title", open_anim: s.openAnim || "fade",
       intro_font_pct: s.introFontMode === "manual" ? Number(s.introFontPct) : null,
       highlight_style: s.highlightStyle || "", quote_style: s.quoteStyle || "", emphasis_style: s.emphasisStyle || "",
@@ -50,12 +46,11 @@ export function buildStoryJson(s) {
     },
     scenes: s.scenes || [],
     prompt_gambar_video: prompts,
-    // Data serial untuk tombol Extend episode: nomor episode, ringkasan alur, tokoh & gaya gambar yang dikunci.
     seri: s.series || { episode: 1, ringkasan: [], karakter: "", gaya: "" },
+    entities: s.entities || [],
   };
 }
 
-/** Unduh objek sebagai berkas .json di perangkat. */
 export function downloadJson(obj, baseName) {
   const name = `${slug(baseName) || "cerita"}.json`;
   const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });

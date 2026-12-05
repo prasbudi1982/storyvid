@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { mediaUrl } from "../../api/client";
 
-// Satu pemutar bersama: memutar preview baru otomatis menghentikan yang sedang berbunyi.
 let sharedAudio = null;
 let sharedStop = null;
 let sharedOwner = null;
@@ -14,17 +13,11 @@ function stopShared() {
   sharedOwner = null;
 }
 
-/**
- * Tombol preview audio (▶ / ⏹). Klik pertama memutar, klik lagi menghentikan.
- * @param {string} src    path API audio, mis. "/api/bgm/nama", atau URL penuh (https://...)
- * @param {string} [label] teks setelah ikon (opsional)
- */
 export default function AudioPreviewBtn({ src, label, disabled, style }) {
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState(false);
   const owner = useRef({});
 
-  // Berhenti saat tombol dilepas dari layar atau file yang dipilih berganti.
   useEffect(() => () => { if (sharedOwner === owner.current) stopShared(); }, [src]);
 
   const toggle = () => {

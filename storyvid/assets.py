@@ -231,6 +231,30 @@ def find_ref(root, name):
     return None
 
 
+def list_entities(root):
+    """Nama gambar entitas (karakter, lokasi, properti) (tanpa ekstensi) di assets/entities/.
+
+    Terpisah dari assets/bg (background) dan assets/ref (referensi video)."""
+    d = os.path.join(root, "assets", "entities")
+    if not os.path.isdir(d):
+        return []
+    return sorted({os.path.splitext(f)[0] for f in os.listdir(d) if os.path.splitext(f)[1].lower() in IMG_EXT})
+
+
+def find_entity(root, name):
+    """Path gambar entitas (assets/entities) untuk sebuah nama, dengan/tanpa ekstensi. None jika tak ada."""
+    d = os.path.join(root, "assets", "entities")
+    name = os.path.basename(str(name or ""))
+    if not name or not os.path.isdir(d):
+        return None
+    stem = os.path.splitext(name)[0] if os.path.splitext(name)[1].lower() in IMG_EXT else name
+    for cand in [name] + [stem + e for e in IMG_EXT] + [stem + e.upper() for e in IMG_EXT]:
+        p = os.path.join(d, cand)
+        if os.path.isfile(p):
+            return p
+    return None
+
+
 def migrate_refs(root):
     """Pindahkan gambar di assets/bg yang punya VIDEO bernama sama (gambar awal lama) ke assets/ref. Return jumlah dipindah.
     Tidak menimpa file yang sudah ada di ref (dibiarkan di bg)."""
@@ -561,6 +585,40 @@ def sanitize_story(story, bg_names=()):
     except (TypeError, ValueError):
         root_title_duration = 3.0
 
+    # --- Entitas cerita (karakter/lokasi/properti) di level root ---
+    root_entities = story.get("entities")
+    if not isinstance(root_entities, list):
+        root_entities = []
+    valid_ids = set()
+    clean_entities = []
+    for ent in root_entities:
+        if not isinstance(ent, dict):
+            continue
+        eid = str(ent.get("id") or "").strip()
+        if not eid:
+            eid = str(ent.get("name") or "").strip()
+        eid = re.sub(r"[^a-z0-9_]", "", eid.lower())
+        if not eid:
+            continue
+        if eid in valid_ids:
+            base = eid
+            n = 2
+            while f"{base}_{n}" in valid_ids:
+                n += 1
+            eid = f"{base}_{n}"
+        valid_ids.add(eid)
+        etype = str(ent.get("type") or "").strip().lower()
+        if etype not in ("character", "location", "prop"):
+            etype = "prop"
+        clean_entities.append({
+            "id": eid,
+            "type": etype,
+            "name": str(ent.get("name") or "").strip(),
+            "desc": str(ent.get("desc") or "").strip(),
+            "file": str(ent.get("file") or "").strip(),
+        })
+    story["entities"] = clean_entities
+
     for sc in story.get("scenes") or []:
         if not isinstance(sc, dict) or not str(sc.get("text") or "").strip():
             continue
@@ -569,6 +627,20 @@ def sanitize_story(story, bg_names=()):
         if not sc["text"]:
             continue
         sc["ambience"] = clean_ambience(sc.get("ambience"))
+
+        # Entitas yang tampil di scene ini: list id aset yang valid & unik
+        sc_entities = sc.get("entities")
+        if not isinstance(sc_entities, list):
+            sc_entities = []
+        seen_sc = set()
+        sc_entities_clean = []
+        for eid in sc_entities:
+            eid = str(eid or "").strip()
+            if not eid or eid not in valid_ids or eid in seen_sc:
+                continue
+            seen_sc.add(eid)
+            sc_entities_clean.append(eid)
+        sc["entities"] = sc_entities_clean
 
         bg = str(sc.get("bg") or "").strip()
         if pick_bg:
@@ -633,6 +705,12 @@ def sanitize_story(story, bg_names=()):
         else:
             sc.pop("open_mode", None)
         sc["open_quote"] = _plain(sc.get("open_quote"))
+        # Peran scene (konsep masalah_solusi): masalah | solusi; kosong = ditentukan otomatis oleh apply_concept
+        _pr = str(sc.get("peran") or "").strip().lower()
+        if _pr in SCENE_ROLES:
+            sc["peran"] = _pr
+        else:
+            sc.pop("peran", None)
         tsz = str(sc.get("title_size") or "auto").strip().lower()
         sc["title_size"] = tsz if tsz in ("auto", "small", "medium", "large", "xlarge") else "auto"
         # Animasi area per kalimat (AI): efek lokal pada bagian gambar yang dibahas kalimat (auto | zoom | none)
@@ -1043,6 +1121,39 @@ RECAP_POINT_CHARS = 90
 QUOTE_OPEN_MAX_CHARS = 140               # quote pembuka otomatis dipotong sampai sepanjang ini
 HOOK_MODES = ("off", "auto", "text")     # hook pembuka video: mati | kalimat dipilih otomatis | teks sendiri
 HOOK_MAX_CHARS = 120
+CONCEPT_MODES = ("off", "masalah_solusi")   # konsep video: bawaan | masalah lalu pemecahan masalah
+SCENE_ROLES = ("masalah", "solusi")          # peran scene pada konsep masalah_solusi
+ROLE_LABELS = {"masalah": "MASALAH", "solusi": "SOLUSI"}
+PROBLEM_SHARE = 0.4                          # porsi scene awal yang otomatis jadi 'masalah' (sisanya 'solusi')
+
+
+def scene_role(sc):
+    """'masalah' | 'solusi' | '' (tanpa peran) untuk satu scene."""
+    r = str((sc or {}).get("peran") or "").strip().lower()
+    return r if r in SCENE_ROLES else ""
+
+
+def apply_concept(story, mode):
+    """Konsep 'masalah_solusi': beri tiap scene peran (field 'peran'). Peran yang sudah diisi di scene dipakai apa adanya;
+    scene tanpa peran mengikuti scene sebelumnya (scene paling awal = masalah). Bila tidak ada satu pun peran, scene awal
+    (PROBLEM_SHARE, minimal 1) jadi 'masalah' dan sisanya 'solusi'. Cerita 1 scene tidak diberi peran. Mengembalikan jumlah
+    scene yang diberi peran."""
+    if mode != "masalah_solusi":
+        return 0
+    scenes = [s for s in (story.get("scenes") or []) if isinstance(s, dict)]
+    if len(scenes) < 2:
+        return 0
+    if not any(scene_role(s) for s in scenes):
+        split = min(len(scenes) - 1, max(1, int(round(len(scenes) * PROBLEM_SHARE))))
+        for i, s in enumerate(scenes):
+            s["peran"] = "masalah" if i < split else "solusi"
+        return len(scenes)
+    prev = "masalah"
+    for s in scenes:
+        r = scene_role(s) or prev
+        s["peran"] = r
+        prev = r
+    return len(scenes)
 
 
 def _plain(text):

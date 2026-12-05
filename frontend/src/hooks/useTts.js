@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, API_BASE } from "../api/client";
 
-/**
- * State TTS: engine, voice, daftar voices per engine, dan test suara.
- */
 export default function useTts() {
   const [engine, setEngine] = useState("edge");
   const [voice, setVoice] = useState("id-ID-GadisNeural");
-  const [cast, setCast] = useState({});         // pemeran dialog bernama: { nama: { voice, preset } } ([Budi], [Sinta], ...)
+  const [cast, setCast] = useState({});
   const [voices, setVoices] = useState({});
-  const [preset, setPreset] = useState("netral");   // intonasi suara global: formal, santai, horror, dst.
-  const [presets, setPresets] = useState([]);       // [{id, label, desc}] dari /api/tts-presets
+  const [preset, setPreset] = useState("netral");
+  const [presets, setPresets] = useState([]);
   const [testPlaying, setTestPlaying] = useState(false);
 
   const loadVoices = useCallback(async () => {
@@ -37,7 +34,7 @@ export default function useTts() {
     }
   }, [engine, voice]);
 
-  useEffect(() => { loadVoices(); }, []); // sekali saat mount
+  useEffect(() => { loadVoices(); }, []);
 
   useEffect(() => {
     api("/api/tts-presets")

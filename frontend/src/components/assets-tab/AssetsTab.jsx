@@ -9,12 +9,13 @@ import UploadBtn from "../assets/UploadBtn";
 import { askName } from "../common/NamePrompt";
 import PreviewModal from "../modals/PreviewModal";
 import AudioPreviewBtn from "../common/AudioPreviewBtn";
+import EntityGallery from "./EntityGallery";
 
-export default function AssetsTab() {
+export default function AssetsTab({ entitiesApi }) {
   const assetsApi = useAssets();
   const bgm = useBgm();
   const sfx = useSfx();
-  const [open, setOpen] = React.useState({ bg: true, ref: false, title: false, bgm: false, sfx: false });
+  const [open, setOpen] = React.useState({ ent: true, bg: true, ref: false, title: false, bgm: false, sfx: false });
   const [preview, setPreview] = React.useState({ open: false, kind: "", name: "", isVideo: false });
   const toggle = (k) => setOpen((p) => ({ ...p, [k]: !p[k] }));
 
@@ -24,6 +25,8 @@ export default function AssetsTab() {
 
   return (
     <>
+      {entitiesApi && <EntityGallery entitiesApi={entitiesApi} open={open.ent} onToggleOpen={() => toggle("ent")} />}
+
       <AssetSection
         icon="🖼️" title="Background" count={assetsApi.assets.backgrounds.length}
         open={open.bg} onToggleOpen={() => toggle("bg")}

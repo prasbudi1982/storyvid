@@ -2,19 +2,12 @@ import React, { useEffect, useRef, useState } from "react";
 import { api, mediaUrl } from "../../api/client";
 import { inputStyle, primaryBtn, secondaryBtn } from "../../styles/theme";
 
-/**
- * Paket publikasi untuk satu video: saran judul / deskripsi / hashtag (AI) dan pembuat thumbnail.
- *  - Saran AI dibuat dari naskah cerita tersimpan projek (/api/publish-kit). Ketuk teks untuk menyalin.
- *  - Thumbnail: latar dari gambar AI atau frame video (otomatis memilih frame terbaik), lalu teks besar digambar di atas
- *    (kata **penting** berwarna kuning). Ganti teks/gaya tanpa membuat ulang latar (tanpa biaya AI lagi).
- * Props: open, onClose, video (nama file mp4 di output, boleh kosong).
- */
 const PLATFORMS = [["youtube", "YouTube"], ["shorts", "YouTube Shorts"], ["tiktok", "TikTok"], ["instagram", "Instagram Reels"]];
 const ASPECTS = [["16:9", "16:9 (YouTube)"], ["9:16", "9:16 (Shorts/Reels/TikTok)"], ["1:1", "1:1 (kotak)"]];
 const TEXT_STYLES = [["yellow", "Kuning + kontur"], ["white", "Putih + kontur"], ["box", "Kotak gelap"]];
 const TEXT_POS = [["", "Otomatis"], ["top", "Atas"], ["center", "Tengah"], ["bottom", "Bawah"]];
 
-const INK = "#1F2937";   // warna teks modal: sistem gelap (prefers-color-scheme: dark) membuat teks bawaan abu-abu/putih di atas kartu putih
+const INK = "#1F2937";
 const lbl = { fontSize: 12, fontWeight: 600, color: "#374151", margin: "10px 0 4px", display: "block" };
 const box = { border: "1px solid #E5E7EB", borderRadius: 10, padding: 10, marginTop: 10 };
 
@@ -24,7 +17,7 @@ async function copyText(t) {
     ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";
     document.body.appendChild(ta); ta.select();
     let ok = false;
-    try { ok = document.execCommand("copy"); } catch (__) { /* abaikan */ }
+    try { ok = document.execCommand("copy"); } catch (__) {}
     document.body.removeChild(ta);
     return ok;
   }
@@ -43,7 +36,7 @@ export default function PublishKitModal({ open, onClose, video }) {
   const [textPos, setTextPos] = useState("");
   const [font, setFont] = useState("");
   const [frameTime, setFrameTime] = useState("");
-  const [cover, setCover] = useState(null);       // { name, src, url, aspect, bytes, time }
+  const [cover, setCover] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -77,7 +70,7 @@ export default function PublishKitModal({ open, onClose, video }) {
     const my = ++req.current;
     setBusy(true); setError("");
     try {
-      const useSrc = reuse && cover?.src && cover.aspect === aspect;      // ganti aspek -> latar baru (potongan beda)
+      const useSrc = reuse && cover?.src && cover.aspect === aspect;
       const json = { aspect, text, text_style: textStyle, text_pos: textPos, font };
       if (useSrc) { json.source = "src"; json.src = cover.src; }
       else if (source === "frame") { json.source = "frame"; json.video = video; json.time = frameTime === "" ? "" : Number(frameTime); }

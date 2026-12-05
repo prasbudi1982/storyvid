@@ -1,16 +1,9 @@
 import React from "react";
 
-/**
- * Pengganti window.prompt (dialog bawaan browser membeku / keyboard hang di HP setelah mengetik).
- * askName(label, defaultValue, opts) -> Promise<string | null>  (null = dibatalkan).
- * opts (opsional): { title, hint, fileName, okLabel, placeholder, noSpace, pattern, patternMsg }
- *   noSpace: spasi otomatis jadi "_"; pattern: RegExp yang harus cocok (tombol OK nonaktif bila tidak).
- * <NamePromptHost /> harus dipasang sekali di App.
- */
 let _open = null;
 
 export function askName(label, def = "", opts = {}) {
-  if (!_open) return Promise.resolve(window.prompt(label, def));   // cadangan bila host belum terpasang
+  if (!_open) return Promise.resolve(window.prompt(label, def));
   return new Promise((resolve) => _open({ label, def: String(def ?? ""), opts: opts || {}, resolve }));
 }
 

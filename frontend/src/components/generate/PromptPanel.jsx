@@ -3,9 +3,6 @@ import Select from "../common/Select";
 import { api } from "../../api/client";
 import { inputStyle } from "../../styles/theme";
 
-// Panel "Prompt Gambar/Video" di tab Prompt. Menulis prompt bahasa Inggris (9:16) untuk gambar diam, video,
-// atau frame animasi tiap scene di daftar, memakai satu panggilan AI (/api/scene-prompts). Tidak berlaku untuk latar 2D.
-// Ditulis dengan React.createElement (tanpa JSX) agar mudah diuji di Node tanpa bundler.
 const h = React.createElement;
 
 const BOX = { border: "1px solid #E5E7EB", borderRadius: 12, padding: 10, marginTop: 16 };
@@ -17,16 +14,16 @@ const KIND_OPTIONS = [
   ["video", "Video"],
   ["frames", "Frame animasi"],
 ];
+const ENT_LABEL = { character: "Karakter", location: "Lokasi", prop: "Properti" };
 const KIND_NAME = { image: "gambar diam", video: "video", frames: "frame animasi" };
 
-// Clipboard API hanya ada di konteks aman (https/localhost); lewat http://IP-LAN perlu cadangan execCommand.
 export async function copyText(text) {
   try {
     if (typeof navigator !== "undefined" && navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text);
       return true;
     }
-  } catch (_) { /* lanjut ke cadangan */ }
+  } catch (_) { }
   try {
     const ta = document.createElement("textarea");
     ta.value = text;
@@ -44,7 +41,6 @@ export async function copyText(text) {
   }
 }
 
-/** Jenis background yang dibuatkan prompt: pilihan manual, atau mengikuti aset bg scene (folder anim / video / lainnya = gambar diam). */
 export function sceneKind(scene, assets, override) {
   if (override && override !== "auto") return override;
   const bg = String((scene && scene.bg) || "");
@@ -53,18 +49,17 @@ export function sceneKind(scene, assets, override) {
   return "image";
 }
 
-/** Scene mode film (Voice over mati). Toleran terhadap nilai dari JSON (Off, mati, false, 0, no), sama dengan backend. */
 export function isFilmScene(s) {
   const v = s && s.narration;
   if (v === false || v === 0) return true;
   return ["off", "false", "0", "no", "mati"].includes(String(v == null ? "on" : v).trim().toLowerCase());
 }
 
-/** Teks gabungan seluruh prompt (untuk tombol "Salin semua"). */
 export function allPromptsText(result) {
   const out = [];
   if (result.style) out.push(`GAYA VISUAL (sudah ada di tiap prompt): ${result.style}`);
   if (result.character) out.push(`TOKOH: ${result.character}`);
+  (result.entities || []).forEach((e) => { if (e.prompt) out.push(`[Aset ${ENT_LABEL[e.type] || e.type}: ${e.name}] ${e.file}\n${e.prompt}`); });
   if (result.intro) out.push(`[Intro] ${result.intro.file}\n${result.intro.prompt}`);
   (result.scenes || []).forEach((sc) => {
     out.push(`=== Scene ${sc.index + 1} (${sc.kind_label}) ===`);
@@ -88,24 +83,29 @@ function CopyBtn({ text, label = "Salin", style }) {
   }, done ? "Disalin ✓" : label);
 }
 
-/** Prompt ini bisa dibuat jadi gambar? Prompt video (target *.mp4) tidak. */
+export function sceneEntities(item, entities) {
+  const ids = new Set(((item && item.entities) || []).map(String));
+  const order = { character: 0, location: 1, prop: 2 };
+  return (entities || []).filter((e) => ids.has(String(e.id)))
+    .sort((a, b) => (order[a.type] ?? 3) - (order[b.type] ?? 3))
+    .map((e) => ({ id: e.id, type: e.type, name: e.name, desc: e.desc, file: e.file || "" }));
+}
+
 export function canGenerateImage(item) {
   const f = String((item && item.file) || "");
   return !!(item && item.prompt) && !/\.(mp4|mov|mkv|webm)$/i.test(f);
 }
 
-// Tombol "Buat gambar" per field: kirim prompt ke /api/generate-image (Nawaku, fallback AI Studio); hasil otomatis tersimpan di aset
-// dengan nama target item (item.file), lalu daftar aset dimuat ulang. Menekan lagi = membuat ulang (menimpa).
-function GenBtn({ item, assetsApi }) {
+function GenBtn({ item, assetsApi, entities = [] }) {
   const [st, setSt] = useState({ phase: "idle", text: "" });
   const busy = st.phase === "busy";
   const onClick = async () => {
     if (busy) return;
     setSt({ phase: "busy", text: "" });
     try {
-      const d = await api("/api/generate-image", { method: "POST", json: { prompt: item.prompt, file: item.file, aspect: "9:16", ref: /^Gambar awal/i.test(String(item.label || "")), ref_file: item.ref_file || undefined } });
+      const d = await api("/api/generate-image", { method: "POST", json: { prompt: item.prompt, file: item.file, aspect: "9:16", ref: /^Gambar awal/i.test(String(item.label || "")), ref_file: item.ref_file || undefined, entities: sceneEntities(item, entities) } });
       if (assetsApi && assetsApi.loadAssets) await assetsApi.loadAssets();
-      setSt({ phase: "done", text: "Tersimpan di aset: " + d.saved + (d.ref_used ? " · memakai referensi " + item.ref_file : "") + (d.note ? " · " + d.note : "") });
+      setSt({ phase: "done", text: "Tersimpan di aset: " + d.saved + (d.ref_used ? " · memakai referensi" + ((d.ref_names && d.ref_names.length) ? " " + d.ref_names.join(", ") : "") : "") + (d.note ? " · " + d.note : "") });
     } catch (err) {
       setSt({ phase: "error", text: err.message || "Gagal membuat gambar" });
     }
@@ -120,14 +120,11 @@ function GenBtn({ item, assetsApi }) {
     st.text ? h("div", { style: { flexBasis: "100%", fontSize: 11, marginTop: 3, wordBreak: "break-word", color: st.phase === "error" ? "#B91C1C" : "#047857" } }, st.text) : null);
 }
 
-/** Prompt ini bisa dibuat jadi video (text-to-video)? Hanya item "Prompt video lengkap"; prompt gerak (image-to-video) tidak. */
 export function canGenerateVideo(item) {
   const f = String((item && item.file) || "");
   return !!(item && item.prompt) && /\.mp4$/i.test(f) && /text-to-video/i.test(String(item.label || ""));
 }
 
-// Tombol "Buat video" per field: mulai pekerjaan di /api/generate-video (gateway AI Studio), lalu cek status tiap 4 detik.
-// Hasil otomatis tersimpan di aset dengan nama target item (item.file). Menekan lagi = membuat ulang (menimpa).
 export function canGenerateVideoFromImage(item) {
   const f = String((item && item.file) || "");
   return !!(item && item.prompt) && /\.mp4$/i.test(f) && /^Gerak/i.test(String(item.label || ""));
@@ -166,15 +163,52 @@ function VideoGenBtn({ item, assetsApi, mode = "t2v" }) {
     st.text ? h("div", { style: { flexBasis: "100%", fontSize: 11, marginTop: 3, wordBreak: "break-word", color: st.phase === "error" ? "#B91C1C" : st.phase === "busy" ? "#92400E" : "#047857" } }, st.text) : null);
 }
 
-function PromptItem({ item, assetsApi }) {
+function EntityPromptItem({ ent, entitiesApi, imageStyle }) {
+  const [st, setSt] = useState({ phase: "idle", text: "" });
+  const live = ((entitiesApi && entitiesApi.entities) || []).find((x) => x.id === ent.id);
+  const hasImage = !!(live && live.file);
+  const busy = st.phase === "busy";
+  const onClick = async () => {
+    if (busy || !entitiesApi) return;
+    setSt({ phase: "busy", text: "" });
+    try {
+      const d = await entitiesApi.generateEntity(ent.id, imageStyle === "auto" ? "" : imageStyle);
+      setSt({ phase: "done", text: "Tersimpan di aset: " + d.file + (d.note ? " · " + d.note : "") });
+    } catch (err) {
+      setSt({ phase: "error", text: err.message || "Gagal membuat gambar" });
+    }
+  };
+  return h("div", { style: { marginBottom: 8 } },
+    h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 3 } },
+      h("div", { style: { minWidth: 0, fontSize: 11 } },
+        h("strong", { style: { color: "#374151" } }, `${ENT_LABEL[ent.type] || ent.type}: ${ent.name}`),
+        h("div", { style: { color: "#6B7280", fontFamily: "monospace", wordBreak: "break-all" } }, ent.file),
+        h("div", { style: { color: "#7C3AED", fontSize: 10 } }, ent.scenes && ent.scenes.length ? "dipakai di scene " + ent.scenes.join(", ") : "belum dipakai scene mana pun")),
+      h("div", { style: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 4, flexShrink: 0, maxWidth: "55%" } },
+        ent.prompt ? h("button", {
+          type: "button", onClick, disabled: busy,
+          style: { fontSize: 11, padding: "3px 10px", background: busy ? "#DDD6FE" : st.phase === "done" || hasImage ? "#D1FAE5" : "#F5F3FF", color: busy ? "#6D28D9" : st.phase === "done" || hasImage ? "#047857" : "#6D28D9",
+            border: "1px solid " + (hasImage ? "#A7F3D0" : "#DDD6FE"), borderRadius: 6, cursor: busy ? "wait" : "pointer", whiteSpace: "nowrap" },
+        }, busy ? "Membuat..." : hasImage ? "Buat ulang 🎨" : "🎨 Buat gambar") : null,
+        ent.prompt ? h(CopyBtn, { text: ent.prompt }) : null),
+      st.text ? h("div", { style: { flexBasis: "100%", fontSize: 11, wordBreak: "break-word", color: st.phase === "error" ? "#B91C1C" : "#047857" } }, st.text) : null),
+    ent.prompt ? h("textarea", {
+      readOnly: true, value: ent.prompt, rows: Math.min(4, Math.max(2, Math.ceil(ent.prompt.length / 70))),
+      style: { ...inputStyle, width: "100%", fontSize: 11, lineHeight: 1.4, resize: "vertical", boxSizing: "border-box" },
+      onFocus: (e) => e.target.select(),
+    }) : h("div", { style: { fontSize: 11, color: "#B45309" } }, "Deskripsi aset kosong, isi dulu supaya bisa dibuat gambarnya."));
+}
+
+function PromptItem({ item, assetsApi, entities }) {
   return h("div", { style: { marginBottom: 8 } },
     h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, marginBottom: 3 } },
       h("div", { style: { minWidth: 0, fontSize: 11 } },
         h("strong", { style: { color: "#374151" } }, item.label),
         h("div", { style: { color: "#6B7280", fontFamily: "monospace", wordBreak: "break-all" } }, item.file),
-        item.ref_file ? h("div", { style: { color: "#7C3AED", fontSize: 10 } }, "↳ referensi otomatis: " + item.ref_file + " (bila sudah dibuat)") : null),
+        item.ref_file ? h("div", { style: { color: "#7C3AED", fontSize: 10 } }, "↳ frame terakhir sebagai referensi: " + item.ref_file + " (bila sudah dibuat)") : null,
+        item.entities && item.entities.length ? h("div", { style: { color: "#7C3AED", fontSize: 10 } }, "↳ gambar aset sebagai referensi: " + item.entities.join(", ")) : null),
       h("div", { style: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 4, flexShrink: 0, maxWidth: "55%" } },
-        canGenerateImage(item) ? h(GenBtn, { item, assetsApi }) : null,
+        canGenerateImage(item) ? h(GenBtn, { item, assetsApi, entities }) : null,
         canGenerateVideo(item) ? h(VideoGenBtn, { item, assetsApi }) : null,
         canGenerateVideoFromImage(item) ? h(VideoGenBtn, { item, assetsApi, mode: "sfv" }) : null,
         h(CopyBtn, { text: item.prompt }))),
@@ -185,17 +219,17 @@ function PromptItem({ item, assetsApi }) {
     }));
 }
 
-export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bgSource, bgMix = "off", stylePreset = "", scriptFormat = "", promptResult, setPromptResult }) {
+export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bgSource, bgMix = "off", stylePreset = "", scriptFormat = "", promptResult, setPromptResult, entities = [], entitiesApi }) {
   const [kindOverride, setKindOverride] = useState("auto");
   const [loading, setLoading] = useState(false);
-  const [imageStyle, setImageStyle] = useState("auto");   // gaya gambar: realistik, sketsa, ilustrasi, ...
-  const [filmClipsMode, setFilmClipsMode] = useState("auto");   // jumlah klip mode film: auto (dari teks scene) atau manual
-  const [filmDialog, setFilmDialog] = useState("ai");           // dialog klip film: ai (AI menentukan dari cerita) atau off
-  const [filmStyle, setFilmStyle] = useState("cine");            // gaya film: cine (sinematik) atau vlog
-  const [vidTab, setVidTab] = useState("i2v");                 // tab hasil: i2v (video dari gambar) atau t2v (video dari teks)
-  const [filmClips, setFilmClips] = useState(3);                  // angka untuk mode manual (berlaku ke semua scene film)
+  const [imageStyle, setImageStyle] = useState("auto");
+  const [filmClipsMode, setFilmClipsMode] = useState("auto");
+  const [filmDialog, setFilmDialog] = useState("ai");
+  const [filmStyle, setFilmStyle] = useState("cine");
+  const [vidTab, setVidTab] = useState("i2v");
+  const [filmClips, setFilmClips] = useState(3);
   const [styleOptions, setStyleOptions] = useState([["auto", "Otomatis"]]);
-  const result = promptResult || null;           // state diangkat ke GenerateForm agar ikut tersimpan di JSON
+  const result = promptResult || null;
   const setResult = setPromptResult || (() => {});
 
   useEffect(() => {
@@ -219,8 +253,10 @@ export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bg
     text: s.text, title: s.title || "", bg: s.bg || "", bg_frame_mode: s.bg_frame_mode || "fps",
     narration: isFilmScene(s) ? "off" : (s.narration || "on"), film_clips: filmClipsMode === "auto" ? "auto" : filmClips, film_dialog: filmDialog, film_style: filmStyle,
     kind: sceneKind(s, assets, kindOverride),
+    entities: Array.isArray(s.entities) ? s.entities : [],
   }));
-  const signature = (list) => `${imageStyle}|${scriptFormat}\n` + list.map((s) => `${s.kind}|${s.bg_frame_mode}|${s.narration}|${s.narration === "off" ? `${s.film_clips}|${s.film_dialog}|${s.film_style}` : ""}|${s.text}`).join("\n");
+  const entKey = (entities || []).map((e) => `${e.id}:${e.type}:${e.name}:${e.desc}`).join("~");
+  const signature = (list) => `${imageStyle}|${scriptFormat}|${entKey}\n` + list.map((s) => `${s.kind}|${s.bg_frame_mode}|${s.narration}|${s.narration === "off" ? `${s.film_clips}|${s.film_dialog}|${s.film_style}` : ""}|${(s.entities || []).join(",")}|${s.text}`).join("\n");
 
   const onMake = async () => {
     if (loading) return;
@@ -230,7 +266,7 @@ export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bg
     try {
       const data = await api("/api/scene-prompts", {
         method: "POST",
-        json: { video_theme: theme || "", intro_text: introText || "", bg_source: bgSource || "file", bg_mix: bgSource === "file" ? bgMix : "off", style_preset: stylePreset || "", script_format: scriptFormat || "", image_style: imageStyle === "auto" ? "" : imageStyle, scenes: list },
+        json: { video_theme: theme || "", intro_text: introText || "", bg_source: bgSource || "file", bg_mix: bgSource === "file" ? bgMix : "off", style_preset: stylePreset || "", script_format: scriptFormat || "", image_style: imageStyle === "auto" ? "" : imageStyle, entities: (entities || []).map((e) => ({ id: e.id, type: e.type, name: e.name, desc: e.desc, file: e.file || "" })), scenes: list },
       });
       setResult({ ...data, sig: signature(list) });
     } catch (err) {
@@ -302,11 +338,15 @@ export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bg
         }, lb))),
       h("div", { style: { display: "flex", justifyContent: "flex-end", marginBottom: 8 } },
         h(CopyBtn, { text: allPromptsText(shownResult), label: "Salin semua prompt" })),
-      result.intro && h("div", { style: { borderTop: "1px solid #F3F4F6", paddingTop: 8 } },
+      (result.entities || []).length > 0 && h("div", { style: { borderTop: "1px solid #F3F4F6", paddingTop: 8 } },
+        h("div", { style: { fontSize: 12, fontWeight: 700, marginBottom: 2 } }, "Aset cerita (karakter, lokasi, properti)"),
+        h("div", { style: HINT }, "Buat gambar aset dulu. Gambarnya dipakai sebagai referensi di prompt background, judul, dan video scene yang memakainya, jadi deskripsinya tidak diulang di sana."),
+        (result.entities || []).map((e) => h(EntityPromptItem, { key: "e" + e.id, ent: e, entitiesApi, imageStyle }))),
+      result.intro && h("div", { style: { borderTop: "1px solid #F3F4F6", paddingTop: 8, marginTop: 4 } },
         h("div", { style: { fontSize: 12, fontWeight: 700, marginBottom: 4 } }, "Intro"),
         h(PromptItem, { item: result.intro, assetsApi })),
       (result.scenes || []).map((sc) => h("div", { key: "s" + sc.index, style: { borderTop: "1px solid #F3F4F6", paddingTop: 8, marginTop: 4 } },
         h("div", { style: { fontSize: 12, fontWeight: 700, marginBottom: 4 } },
           `Scene ${sc.index + 1} `, h("span", { style: { fontWeight: 400, color: "#6B7280" } }, `· ${sc.kind_label}`)),
-        shown(sc.items).map((it, i) => h(PromptItem, { key: vidTab + i, item: it, assetsApi }))))));
+        shown(sc.items).map((it, i) => h(PromptItem, { key: vidTab + i, item: it, assetsApi, entities }))))));
 }

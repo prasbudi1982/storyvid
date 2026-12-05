@@ -762,6 +762,11 @@ def main():
     ap.add_argument("--intro-quote", metavar="LIST", default=None,
                     help="gaya quote intro: gabungan bg-shade,left-border,italic-quote dipisah koma; "
                          "'none' = teks polos (default: ketiganya aktif)")
+    ap.add_argument("--intro-bg", metavar="BENTUK", default=None,
+                    choices=("bubble", "splash", "torn", "sticky", "brush", "comic", "glass", "fire", "blood"),
+                    help="latar bentuk di belakang teks intro, hook, dan kartu quote scene: bubble | splash | torn | sticky | brush "
+                         "| comic | glass | fire (bergerak) | blood (bergerak) (default: tanpa; menggantikan bg-shade dan left-border)")
+
     ap.add_argument("--intro-font-pct", type=float, default=None,
                     help="ukuran font intro dalam persen lebar video (default: otomatis sesuai jumlah karakter)")
     ap.add_argument("--scene-transition", metavar="KIND", default="fade",
@@ -826,9 +831,12 @@ def main():
     ap.add_argument("--recap-title", metavar="TEKS", default=None, help="judul kartu ringkasan (default: Ringkasan)")
     ap.add_argument("--open-mode", choices=assets.OPEN_MODES, default=None,
                     help="pembuka scene (default untuk scene tanpa open_mode): title = banner judul | quote = kartu quote besar "
-                         "(open_quote scene, atau otomatis dari narasi; judul scene jadi label kecil)")
+                         "(open_quote scene, atau otomatis dari narasi; judul scene tidak ditampilkan)")
     ap.add_argument("--open-anim", metavar="GAYA", default="fade", choices=INTRO_ANIMS,
                     help="gaya animasi kartu quote pembuka scene (default fade)")
+    ap.add_argument("--concept", choices=assets.CONCEPT_MODES, default=None,
+                    help="konsep video: off (bawaan) | masalah_solusi (tiap scene diberi label MASALAH atau SOLUSI; "
+                         "peran dari field 'peran' di scene, atau otomatis: scene awal = masalah, sisanya = solusi)")
     ap.add_argument("--intro-style", metavar="ID", default=None,
                     help="style font typewriter (lihat /api/font-styles). default: elegant_white")
     ap.add_argument("--intro-font-size", type=int, default=None, help="ukuran font intro dalam px, menimpa otomatis (default: otomatis sesuai jumlah karakter)")
@@ -954,6 +962,11 @@ def main():
         if isinstance(_sc, dict) and a.open_mode and not _sc.get("open_mode"):
             _sc["open_mode"] = a.open_mode
     story = assets.sanitize_story(story)
+    _concept = a.concept if a.concept is not None else str(story.get("concept") or "off").strip().lower()
+    if _concept == "masalah_solusi":      # konsep masalah -> pemecahan masalah: beri peran sebelum --only-scene mempersempit scene
+        _nr = assets.apply_concept(story, _concept)
+        print(f"[konsep] masalah & solusi: {_nr} scene diberi label" if _nr
+              else "[konsep] masalah & solusi butuh minimal 2 scene, dilewati", flush=True)
     for _sc in story.get("scenes", []):  # default efek/style judul dari CLI untuk scene yang belum menentukan
         if a.title_effect and not _sc.get("title_effect"):
             _sc["title_effect"] = a.title_effect
@@ -965,6 +978,8 @@ def main():
                 _sc["open_style"] = a.intro_style
             if a.intro_quote and not _sc.get("open_quote_parts"):
                 _sc["open_quote_parts"] = a.intro_quote
+            if a.intro_bg and not _sc.get("open_bg"):
+                _sc["open_bg"] = a.intro_bg
             if a.intro_font and not _sc.get("open_font"):
                 _sc["open_font"] = a.intro_font
         # Sumber background global: berlaku sama untuk semua scene (tidak ada campuran 2D / non-2D).
@@ -1575,7 +1590,8 @@ def main():
         # Hook: kartu quote di atas latar: papan 2D / gambar judul scene asal kalimat hook / gambar intro / polos gelap (digelapkan kecuali papan 2D), zoom pelan.
         _hk_base = _hook_background(story, scenes, title_imgs, hook_text, W, H)
         _hk_card = QuoteCard(hook_text, W, H, style_id=a.intro_style, quote=a.intro_quote,
-                             font_name=a.intro_font or a.title_font, font_size_pct=a.intro_font_pct)
+                             font_name=a.intro_font or a.title_font, font_size_pct=a.intro_font_pct,
+                             backdrop=a.intro_bg)
         _hk_dur = hook_frames / float(a.fps)
         for _fi in range(hook_frames):
             _t = _fi / float(a.fps)
@@ -1613,7 +1629,7 @@ def main():
             quote=getattr(a, "intro_quote", None), font_size_pct=getattr(a, "intro_font_pct", None),
             hold=0.0,  # tidak ada hold internal; lead/tail diatur eksplisit di sini
             lead_frames=lead_frames, tail_frames=tail_frames, typing_frames_n=typing_frames,
-            bg_fx=_bg_cb, anim=getattr(a, "intro_anim", None),
+            bg_fx=_bg_cb, anim=getattr(a, "intro_anim", None), backdrop=getattr(a, "intro_bg", None),
         )
 
         # Video intro memuat SEMUA fase: [LEAD: latar saja] -> [TYPEWRITER] -> [TAIL: latar + teks lengkap],

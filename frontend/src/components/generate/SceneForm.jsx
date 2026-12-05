@@ -14,7 +14,6 @@ const BOX = { border: "1px solid #E5E7EB", borderRadius: 12, padding: 10, margin
 const H = { fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 6 };
 const HEAD = { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 };
 
-// Validasi teks scene untuk mode film (voice over mati): teks harus berupa adegan yang bisa difilmkan.
 function FilmFit({ text, filmStyle }) {
   const [res, setRes] = useState(null);
   useEffect(() => {
@@ -49,7 +48,6 @@ function SfxSelect({ value, onChange, sfx }) {
   );
 }
 
-// Salin kelompok gaya dari form ke semua scene di daftar (aksi sekali jalan, bukan pengaturan global).
 function ApplyAll({ group, label, onApplyAll }) {
   return (
     <button type="button" onClick={() => onApplyAll(SCENE_STYLE_GROUPS[group], label)}
@@ -102,9 +100,6 @@ export default function SceneForm({
 
   const openPicker = (kind) => setPickerKind(kind);
 
-  // Animasi area (AI): aktif untuk background gambar diam, dan untuk frame animasi bila pergantian frame
-  // = "berdasarkan kalimat" (area tiap kalimat dibaca dari frame-nya). Video, frame mode fps/lipsync, dan
-  // latar 2D sudah bergerak sendiri -> animasi area dimatikan (sama dengan aturan backend).
   const bgName = String(sceneForm.bg || "");
   const bgIsAnim = !!bgName && (assetsApi.assets.bgAnim || []).includes(bgName);
   const bgIsVideo = !!bgName && (assetsApi.assets.bgVideos || []).includes(bgName);
@@ -115,9 +110,7 @@ export default function SceneForm({
     if (!first) { alert("Belum ada video lain di aset. Unggah video di tab Aset."); return; }
     patch({ bg_clips: [...clips, first] });
   };
-  const bgIs2d = bgSource === "2d";   // sumber background global (tab Cerita)
-  // Mode film: video latar = bg (klip pertama) + bg_clips, ditampilkan sebagai SATU daftar klip berurutan.
-  // film_auto = klip diambil otomatis dari aset menurut nama (bg_scene_<nomor>_k1, _k2, ...).
+  const bgIs2d = bgSource === "2d";
   const filmMode = sceneForm.narration === "off";
   const filmVideos = assetsApi.assets.bgVideos || [];
   const filmAuto = !!sceneForm.film_auto;
@@ -157,8 +150,6 @@ export default function SceneForm({
     setPickerKind(null);
   };
 
-  // Nama aset dari JSON (mis. "judul_scene_1") disamakan dengan nama file sebenarnya ("title_judul_scene_1.png")
-  // supaya field terisi saat edit scene. Nama yang tetap tidak ditemukan ditampilkan sebagai opsi peringatan.
   const A = assetsApi.assets;
   useEffect(() => {
     const fixes = {};

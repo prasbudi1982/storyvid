@@ -1,10 +1,5 @@
 import React, { useState } from "react";
 
-/**
- * Section yang bisa dilipat. Menggantikan pola AssetSection di App.jsx lama
- * (header dengan ikon + judul + jumlah + tombol aksi, isi muncul saat open).
- * Untuk komponen yang lebih khusus (AssetSection), tetap ada di step berikutnya.
- */
 export default function Collapsible({
   icon, title, count, action, defaultOpen = false, children,
 }) {

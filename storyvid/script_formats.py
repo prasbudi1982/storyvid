@@ -223,6 +223,23 @@ FORMATS = {
             "tiap scene diisi nama produk atau peran scene singkat (mis. 'Kenalan dengan Lemonia', 'Cara pakai', 'Promo'); "
             "(6) JANGAN mengarang testimoni, angka, diskon, harga, atau klaim yang tidak ada di tema; bila tidak ada, cukup ajakan 'coba sekarang'."
         )},
+    "masalah_solusi": {
+        "label": "Masalah dan solusi",
+        "desc": "Awal video menggambarkan masalah yang dirasakan penonton, sisanya solusi. Label MASALAH / SOLUSI per scene dibuat otomatis.",
+        "style": "plain",
+        "prompt": (
+            "Tulis sebagai VIDEO MASALAH DAN SOLUSI, BUKAN cerita fiksi: jangan membuat tokoh bernama atau dialog panjang; sapa penonton sebagai 'kamu'. "
+            "Alur terbagi dua bagian berurutan: bagian MASALAH dulu, lalu bagian SOLUSI, tanpa selang-seling. Jumlah scene per bagian (WAJIB diikuti persis, "
+            "karena label MASALAH / SOLUSI di video dihitung otomatis dari urutan scene): 2 scene = 1 masalah + 1 solusi; 3 scene = 1 masalah + 2 solusi; "
+            "4 scene = 2 masalah + 2 solusi; 5 scene = 2 masalah + 3 solusi.\n"
+            "BAGIAN MASALAH: scene pertama = HOOK situasi yang langsung dikenali penonton, ditulis sebagai kejadian yang terlihat (bukan keluhan abstrak); "
+            "bila ada scene masalah kedua, isinya DAMPAK atau akibat bila masalah dibiarkan. Belum boleh menyebut solusi.\n"
+            "BAGIAN SOLUSI: scene solusi pertama = perkenalkan solusi dan alasan ia bekerja; scene berikutnya = CARA menjalankan atau BUKTI yang terlihat; "
+            "scene terakhir = ajakan satu langkah kecil yang bisa dilakukan sekarang.\n"
+            "ATURAN: (1) setiap scene memuat minimal satu hal yang TERLIHAT kamera (benda, aksi, suasana); (2) kalimat pendek dan lugas; "
+            "(3) field \"title\" tiap scene diisi judul singkat isi scene (bukan kata MASALAH atau SOLUSI, karena label itu sudah ditambahkan otomatis); "
+            "(4) JANGAN mengarang angka, statistik, atau klaim ilmiah yang tidak umum diketahui."
+        )},
     "fakta": {
         "label": "Fakta unik / daftar",
         "desc": "Daftar fakta atau hitung mundur: satu fakta mengejutkan per scene dengan angka dan 'jadi kenapa'.",
@@ -266,7 +283,36 @@ IDS = tuple(FORMATS)
 #   film   = naskah adegan visual untuk mode film (voice over mati)
 # Format lain di FORMATS (storyteller, explainer, podcast, dst) TETAP berfungsi untuk proyek lama dan CLI,
 # tetapi disembunyikan dari dropdown agar pilihan tidak tumpang tindih.
-MAIN = ("cerita", "drama", "edukasi", "vlog", "film")
+MAIN = ("cerita", "drama", "edukasi", "masalah_solusi", "vlog", "film")
+
+# Format yang otomatis mengaktifkan konsep video tertentu (label peran per scene); field "Konsep video" di UI disembunyikan.
+CONCEPT_FOR = {"masalah_solusi": "masalah_solusi"}
+
+
+def concept_for(fid):
+    """Konsep video otomatis untuk format naskah ini; '' bila format tidak menentukan konsep."""
+    return CONCEPT_FOR.get(str(fid or "").strip().lower(), "")
+
+
+# Preset kartu "Konsep Video" per format naskah: terisi otomatis di UI saat format dipilih (tetap bisa diubah manual).
+# Kunci = field kartu: cold_open (bool), hook_mode (off|auto), open_mode (title|quote|chip), recap_mode (off|auto).
+# Format yang tidak tercantum di sini tidak mengubah pengaturan kartu.
+PRESET = {
+    "edukasi":        {"cold_open": False, "hook_mode": "auto", "open_mode": "title", "recap_mode": "auto"},
+    "masalah_solusi": {"cold_open": False, "hook_mode": "auto", "open_mode": "title", "recap_mode": "auto"},
+    "cerita":         {"cold_open": False, "hook_mode": "auto", "open_mode": "quote", "recap_mode": "off"},
+    "drama":          {"cold_open": True,  "hook_mode": "off",  "open_mode": "chip",  "recap_mode": "off"},
+    "vlog":           {"cold_open": True,  "hook_mode": "auto", "open_mode": "chip",  "recap_mode": "off"},
+    "film":           {"cold_open": True,  "hook_mode": "off",  "open_mode": "chip",  "recap_mode": "off"},
+    "fakta":          {"cold_open": False, "hook_mode": "auto", "open_mode": "title", "recap_mode": "auto"},
+    "tutorial":       {"cold_open": False, "hook_mode": "off",  "open_mode": "title", "recap_mode": "auto"},
+    "promosi":        {"cold_open": True,  "hook_mode": "auto", "open_mode": "chip",  "recap_mode": "off"},
+}
+
+
+def preset_for(fid):
+    """Preset kartu Konsep Video untuk format ini; {} bila format tidak punya preset."""
+    return dict(PRESET.get(str(fid or "").strip().lower(), {}))
 
 # Kecocokan format untuk MODE FILM (voice over mati, teks tidak tampil; hanya adegan terlihat + ucapan tokoh yang jadi video).
 FILM_FIT = {
@@ -299,7 +345,7 @@ def list_formats():
     mana yang tampil di dropdown, sisanya hanya muncul bila proyek lama memakainya."""
     order = list(MAIN) + [k for k in FORMATS if k not in MAIN]
     return [{"id": k, "label": FORMATS[k]["label"], "desc": FORMATS[k]["desc"], "style": FORMATS[k]["style"],
-             "film": film_fit(k), "film_note": FILM_NOTE[film_fit(k)], "main": k in MAIN}
+             "film": film_fit(k), "film_note": FILM_NOTE[film_fit(k)], "main": k in MAIN, "preset": preset_for(k)}
             for k in order]
 
 
@@ -366,6 +412,7 @@ VISUAL = {
                            "benefit scenes = that product in use or a macro detail proving the benefit; result scene = the outcome or a pleasant usage moment; offer / call-to-action scene = clean packshot "
                            "with empty space. When the narration covers several products, every scene shows ITS OWN product, never the same one repeated. Commercial product photography, appealing light, one clear subject. "
                            "NO story character: never draw a recurring or named person. A person appears only when the narration describes someone using the product, and then only partly (hands, or upper body without a focused face)."),
+    "masalah_solusi": ("subject", "Problem-then-solution explainer: the first scenes show the PROBLEM as a visible everyday situation or object (the habit, the mess, the discomfort) with a slightly dull, tense mood; the later scenes show the SOLUTION being applied and its visible result with a brighter, calmer mood. Each image shows exactly what its scene's narration describes, no recurring named character, a person only when the narration describes someone doing something (then from behind or partly in frame)."),
     "fakta": ("subject", "Fact video: each scene shows the SUBJECT OF ITS FACT (the animal, object, place or phenomenon named in the narration) as one striking, clean hero image; no recurring character, nothing unrelated to the fact."),
     "dongeng": ("character", "Children's storybook illustration: soft colors, rounded shapes, cute friendly animals or magical characters, cozy safe settings; nothing scary."),
     "sejarah": ("subject", "Historical reconstruction: accurate clothing, architecture, tools and landscape of the period and place named in the narration, painterly or archival look, no modern objects. Show historical figures only as generic period figures from a distance, from behind or in silhouette."),

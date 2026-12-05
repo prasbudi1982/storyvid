@@ -4,12 +4,6 @@ import Field from "../common/Field";
 import Select from "../common/Select";
 import { api } from "../../api/client";
 
-/**
- * Pemeran dialog: suara dan intonasi tiap pembicara ([A], [B], [Budi], [Sinta], [Pak Joko], ...).
- * Pembicara dibaca backend dari teks scene (/api/dialog-speakers) supaya aturannya persis sama dengan saat render.
- * Berlaku untuk semua pembicara, termasuk [A] dan [B]. Tanpa pilihan: [A] memakai suara di kartu Pengaturan Suara, [B] pasangan
- * otomatis dari suara itu, nama lain suara otomatis yang berbeda dari pembicara lain; pilihan tersimpan di cerita (tts_cast).
- */
 export default function CastCard({ tts, scenes }) {
   const [info, setInfo] = useState({ speakers: [], max: 6 });
   const sceneKey = JSON.stringify((scenes || []).map((s) => s.text || ""));

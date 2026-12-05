@@ -1,10 +1,6 @@
 import React from "react";
 import { subTabStyle } from "../../styles/theme";
 
-/**
- * Baris sub-tab horizontal (dipakai di form Generate).
- * tabs: [{key, icon, label}]
- */
 export default function SubTabBar({ tabs, active, onChange, extra }) {
   return (
     <div

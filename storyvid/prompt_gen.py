@@ -277,6 +277,44 @@ def _prompt_char(character, labels):
     return _SAME_RE.sub("", str(_char_for(character, labels) or "")).strip()
 
 
+def ent_slug(s):
+    """Id aset dari nama: huruf kecil, selain a-z0-9 jadi '_' (sama dengan slugify di frontend useEntities)."""
+    return re.sub(r"[^a-z0-9]+", "_", str(s or "").lower()).strip("_")[:40]
+
+
+def char_segments(character):
+    """[(nama, ciri)] dari 'Nama: ciri; Nama2: ciri' (penanda '(same person as X)' dibuang)."""
+    out = []
+    for m in _SEG_RE.finditer(str(character or "")):
+        desc = _SAME_RE.sub("", re.split(r"\.\s+(?=[A-Z])", m.group(2))[0]).strip(" .;")
+        if m.group(1).strip() and desc:
+            out.append((m.group(1).strip(), desc))
+    return out
+
+
+def _ref_chars(character, labels, files=None):
+    """Tokoh sebagai RUJUKAN aset (bukan deskripsi berulang): 'Raka (reference image char_raka: ...)'. Hanya tokoh yang tampil.
+    Format tokoh tak dikenali -> deskripsi biasa."""
+    segs = char_segments(character)
+    if not segs:
+        return _prompt_char(character, labels)
+    keys = [dialog.key(x) for x in labels]
+    keep = [n for n, _d in segs if any(dialog.key(n) == k or dialog.key(n) in k or k in dialog.key(n) for k in keys)] or [n for n, _d in segs]
+    files = files or {}
+    return "; ".join(f"{n} (attached reference image {files.get(dialog.key(n)) or 'char_' + ent_slug(n)}: exactly the same face, hair and outfit)" for n in keep)
+
+
+_PLACE_NOUNS = (r"office|living room|bedroom|room|mansion|house|hall|ballroom|balcony|garden|hallway|corridor|kitchen|restaurant|cafe|street|"
+                r"hospital|school|apartment|villa|lobby|terrace|rooftop|studio|shop|store|park|courtyard|library|ward")
+_PLACE_RE = re.compile(r"(?:,\s*|\s+)(?:in|inside|at|within|on)\s+(?:the|a|an)\s+(?:[\w'-]+\s+){0,3}?(?:" + _PLACE_NOUNS + r")\b", re.I)
+
+
+def _strip_place(text):
+    """Buang frasa tempat ('in the office', 'in the luxury living room') dari deskripsi AI; tempat sudah ditentukan gambar aset lokasi."""
+    out = _PLACE_RE.sub("", str(text or ""))
+    return re.sub(r"\s{2,}", " ", out).replace(" ,", ",").strip(" ,")
+
+
 def _fix_map(text, scene_text):
     """'map' dalam bahasa Indonesia = map berkas; AI kadang menerjemahkannya jadi 'map' (peta). Ganti jadi 'folder' di luar tanda kutip."""
     low = str(scene_text or "").lower()
@@ -370,6 +408,42 @@ def _frame_count(kind, mode, n_sent, dialog_scene=False):
     return None
 
 
+_ENT_PREFIX = {"character": "char", "location": "loc", "prop": "prop"}
+_ENT_LABEL = {"character": "characters", "location": "locations", "prop": "props"}
+
+
+def clean_entities(raw):
+    """Aset cerita dari frontend -> [{id, type, name, desc, file}] (hanya karakter/lokasi/properti yang punya id dan nama)."""
+    out, seen = [], set()
+    for e in (raw if isinstance(raw, list) else []):
+        if not isinstance(e, dict):
+            continue
+        et = str(e.get("type") or "").strip().lower()
+        eid = str(e.get("id") or "").strip()
+        name = " ".join(str(e.get("name") or "").split())[:60]
+        if et not in _ENT_PREFIX or not eid or not name or eid in seen:
+            continue
+        seen.add(eid)
+        out.append({"id": eid, "type": et, "name": name, "desc": " ".join(str(e.get("desc") or "").split())[:300],
+                    "file": f"{_ENT_PREFIX[et]}_{ent_slug(eid)}"})
+    return out[:12]
+
+
+def _scene_ents(s, ents):
+    """Aset yang dipakai scene ini, urut karakter, lokasi, properti."""
+    ids = {x.lower() for x in (s.get("ent_ids") or [])}
+    order = {"character": 0, "location": 1, "prop": 2}
+    return sorted([e for e in ents if e["id"].lower() in ids], key=lambda e: order[e["type"]])
+
+
+def _ref_note(scene_ents):
+    """Satu kalimat rujukan aset scene: identitas dari gambar referensi, bukan dari deskripsi teks."""
+    if not scene_ents:
+        return ""
+    return ("reference images attached for identity, keep exactly the same look and do not redraw them differently: "
+            + ", ".join(f"{e['name']} = {e['file']}" for e in scene_ents))
+
+
 def prepare_scenes(raw_scenes):
     """Rapikan scene dari frontend: teks bersih, kalimat, jenis, mode frame, jumlah frame."""
     out = []
@@ -416,6 +490,7 @@ def prepare_scenes(raw_scenes):
             "kind": kind, "mode": mode if kind == "frames" else None, "dialog": is_dialog,
             "n_frames": _frame_count(kind, mode, len(sents), is_dialog),
             "film": film, "n_clips": n_clips if film else 0, "turns": turns, "ai_dialog": ai_dialog, "quotes": quotes, "vlog": vlog,
+            "ent_ids": [str(x).strip() for x in (sc.get("entities") if isinstance(sc.get("entities"), list) else []) if str(x).strip()][:8],
         })
         if is_dialog and turns:
             out[-1]["slots"], out[-1]["extra"] = _lip_slots(turns)
@@ -431,7 +506,8 @@ def prepare_scenes(raw_scenes):
     return out
 
 
-def build_ai_prompt(theme, intro_text, scenes, style_hint="", character_hint="", photo_card=False, script_format=""):
+def build_ai_prompt(theme, intro_text, scenes, style_hint="", character_hint="", photo_card=False, script_format="", ents=None):
+    ents = ents or []
     lead = script_formats.visual_lead(script_format) if script_format else "character"      # product = subjek tetap berupa produk (iklan, review)
     product_mode = lead == "product"        # iklan / review: tiap scene menampilkan produknya, bukan tokoh
     thing_cards = lead != "character"       # produk / subjek (edukasi, fakta, berita, ...): kartu menampilkan bendanya, bukan tokoh
@@ -497,7 +573,16 @@ def build_ai_prompt(theme, intro_text, scenes, style_hint="", character_hint="",
                      ("\n  cards (each card = ONE image, shown as numbered storyboard cards in this order; the SAME people, place, light and style in every card; "
                       "each card shows ONLY the moment of its own sentence(s)): ")) \
                     + " | ".join(f"card {g}: " + " ".join(s["sents"][i] for i in grp) for g, grp in enumerate(_card_groups(s), 1))
-        lines.append(head + label + body + qline + cline + (f"\n  title: {s['title']}" if s["title"] else ""))
+        _se = _scene_ents(s, ents)
+        aline = ("\n  assets in this scene (reference images are attached): " + ", ".join(f"{e['name']} ({e['type']}, id {e['id']})" for e in _se)) if _se else ""
+        _sl_ = [e for e in _se if e["type"] == "location"]
+        _sc_ = [e for e in _se if e["type"] == "character"]
+        if _sl_:
+            aline += (f"\n  PLACE = location asset {_sl_[0]['name']} (loc id {_sl_[0]['id']}): its image is attached, so \"base\" and \"title\" must NOT name or describe the place "
+                      "(no office/room/mansion/hall/interior words, no furniture, no architecture); write only what the people do, their pose, camera angle and mood, and put time/light in \"light\"")
+        if _sc_:
+            aline += "\n  PEOPLE in this scene (only these may appear): " + ", ".join(e["name"] for e in _sc_)
+        lines.append(head + label + body + qline + cline + aline + (f"\n  title: {s['title']}" if s["title"] else ""))
     need_title = any(s["title"] for s in scenes)
     any_script = any(s.get("dialog") and s.get("film") for s in scenes)      # naskah [A]/[B], khusus scene mode film
     any_ai_dialog = any(s.get("ai_dialog") for s in scenes)                     # dialog ditentukan AI, khusus scene mode film
@@ -598,6 +683,15 @@ def build_ai_prompt(theme, intro_text, scenes, style_hint="", character_hint="",
         + (f"Opening text: {intro_text}\n" if (intro_text or "").strip() else "")
         + (f"Required global visual style (the \"style\" field MUST express this): {style_hint}\n" if style_hint else "")
         + (f"Required recurring character look, already used in earlier episodes (the \"character\" field MUST keep exactly this look; set \"char\" true for every scene where this character appears): {character_hint}\n" if character_hint else "")
+        + (("Story assets with attached reference images (their look is FIXED by the images): "
+            + "; ".join(f"{_ENT_LABEL[k]}: " + ", ".join(f"{e['name']} (id {e['id']})" for e in ents if e["type"] == k)
+                        for k in ("character", "location", "prop") if any(e["type"] == k for e in ents))
+            + ". NEVER describe their appearance (face, hair, clothes, architecture, colors, shape, material) in any field, "
+              "and NEVER name or re-describe a place that has a location asset (no 'in the office', 'in the living room', 'luxury bedroom'); "
+              "never show a character that is not listed under the assets of that scene; "
+              "refer to characters and props by name, and write only action, composition, camera, light and mood. "
+              "For a place that is a location asset use its id as \"loc\" (and in the locations list), without inventing a new id or description. "
+              "Title and background prompts must not repeat these descriptions either.\n") if ents else "")
         + "\n" + "\n".join(lines) + "\n\n"
         "JSON schema:\n{\n  " + ",\n  ".join(schema) + ",\n  \"scenes\": [ {" + ", ".join(scene_fields) + "} ]\n}\n")
 
@@ -616,8 +710,11 @@ def _fix_deltas(deltas, need):
     return ds
 
 
-def compose(scenes, ai, intro_text="", style_hint="", character_hint="", photo_card=False, script_format=""):
-    """Gabungkan jawaban AI + aturan tetap menjadi daftar prompt final per scene. Mengembalikan (hasil, peringatan)."""
+def compose(scenes, ai, intro_text="", style_hint="", character_hint="", photo_card=False, script_format="", use_refs=True, ents=None):
+    ents = ents or []
+    """Gabungkan jawaban AI + aturan tetap menjadi daftar prompt final per scene. Mengembalikan (hasil, peringatan).
+    use_refs: tokoh dan lokasi di prompt scene ditulis sebagai rujukan gambar aset (char_/loc_), bukan deskripsi berulang;
+    deskripsi lengkapnya hanya ada di prompt aset (hasil["entities"])."""
     warnings = []
     style = _words(style_hint, 45) if style_hint else _words(ai.get("style"), 30)   # gaya preset pengguna menang atas pilihan AI
     has_dialog = any((x.get("film") and (x.get("dialog") or x.get("ai_dialog")))
@@ -641,16 +738,43 @@ def compose(scenes, ai, intro_text="", style_hint="", character_hint="", photo_c
     for x in (ai.get("locations") if isinstance(ai.get("locations"), list) else []):
         if isinstance(x, dict) and str(x.get("id") or "").strip() and _words(x.get("desc"), 26):
             locs[str(x["id"]).strip().lower()] = _words(x.get("desc"), 26)
+    ent_loc_ids = set()      # lokasi dari aset cerita: ditulis sebagai rujukan gambar, deskripsinya tidak diulang
+    for e in ents:
+        if e["type"] == "location":
+            locs.setdefault(e["id"].lower(), _words(e["desc"], 26) or _words(e["name"], 6))
+            ent_loc_ids.add(e["id"].lower())
+    # Mode rujukan aset: tokoh/lokasi di prompt scene = nama file aset (char_/loc_), deskripsi lengkap hanya di prompt aset
+    refs_on = bool(use_refs) and char_lead and not product_mode and bool(char_segments(character))
+    _files = {dialog.key(e["name"]): e["file"] for e in ents if e["type"] == "character"}      # nama tokoh -> nama file aset (char_luhan), bukan char_lu_han
+    _pc = (lambda c, l: _ref_chars(c, l, _files)) if refs_on else _prompt_char
+    _cf = (lambda c, l: _ref_chars(c, l, _files)) if refs_on else _char_for
+
+    def _loc_desc(lid, light=""):
+        lid = str(lid or "").strip().lower()
+        if lid in locs:
+            return _join(f"same location as attached reference image loc_{ent_slug(lid)}" if (refs_on or lid in ent_loc_ids) else locs[lid], light)
+        return light
     res_scenes = []
     prev_carry = ""; prev_ref = ""       # kondisi akhir scene sebelumnya (field "carry" AI, atau frame terakhir), dipakai scene lanjutan
     for n, s in enumerate(scenes, 1):
-        it = by_i.get(n) or {}
+        it = dict(by_i.get(n) or {})
+        s_ents = _scene_ents(s, ents)
+        _sl = [e["id"].lower() for e in s_ents if e["type"] == "location"]
+        if _sl and str(it.get("loc") or "").strip().lower() not in ent_loc_ids:
+            it["loc"] = _sl[0]       # scene yang punya aset lokasi memakai lokasi itu
         base = _words(it.get("base"), 45)
+        _loc_ents = [e for e in s_ents if e["type"] == "location"]
+        _chr_ents = [e for e in s_ents if e["type"] == "character"]
+        if _loc_ents:
+            base = _strip_place(base)      # tempat sudah ada di gambar aset lokasi: jangan didefinisikan lagi di prompt
         if not base:
             base = _words(s["sents"][0], 25)
             if not s.get("film") and not (photo_card and s["kind"] == "image"):        # scene film/kartu memakai place/loc, bukan base
                 warnings.append(f"Scene {n}: AI tidak memberi deskripsi, memakai kalimat pertama narasi.")
-        with_char = character if it.get("char") is not False else ""
+        with_char = (_pc(character, _labels_of(character)) if refs_on else character) if it.get("char") is not False else ""
+        if _chr_ents and not product_mode:      # tokoh scene = aset karakter yang dipilih untuk scene ini (bukan semua tokoh cerita)
+            with_char = ("; ".join(f"{e['name']} (attached reference image {e['file']}: exactly the same face, hair and outfit)" for e in _chr_ents)
+                         if it.get("char") is not False else "")
         prod_s = _words(it.get("product"), 34) if product_mode else ""
         if product_mode:          # iklan / review: produk scene ini (+ identitas lini produk), bukan tokoh
             with_char = _join(prod_s, character) if prod_s else ""
@@ -669,7 +793,7 @@ def compose(scenes, ai, intro_text="", style_hint="", character_hint="", photo_c
         if not s.get("film") and not (photo_card and kind == "image"):
             _lp = locs.get(str(it.get("loc") or "").strip().lower())
             _lt = _words(it.get("light"), 10)
-            place_p = _join(_lp, _lt) if _lp else _lt
+            place_p = _loc_desc(it.get("loc"), _lt) if _lp else _lt
             end_p = _words(it.get("carry"), 16)
             if it.get("cont") is True and prev_carry:
                 cont_p = "continues directly from the previous scene, same place, same light, same character, opening state: " + prev_carry
@@ -691,7 +815,7 @@ def compose(scenes, ai, intro_text="", style_hint="", character_hint="", photo_c
         elif kind == "image" and photo_card and not s.get("film"):
             # gabung 2D: SATU kartu per kalimat (maks 4), semua kartu satu scene memakai tokoh, lokasi, dan gaya yang sama
             _loc = locs.get(str(it.get("loc") or "").strip().lower())
-            place_c = _join(_loc, _words(it.get("light"), 10)) if _loc else (_words(it.get("place"), 22) or base)
+            place_c = _loc_desc(it.get("loc"), _words(it.get("light"), 10)) if _loc else (_words(it.get("place"), 22) or base)
             ai_cards = [c for c in (it.get("cards") if isinstance(it.get("cards"), list) else []) if isinstance(c, dict)]
             labs_c = _labels_of(character)
             for g, grp in enumerate(_card_groups(s), 1):
@@ -703,7 +827,7 @@ def compose(scenes, ai, intro_text="", style_hint="", character_hint="", photo_c
                     warnings.append(f"Scene {n} kartu {g}: AI tidak memberi deskripsi, memakai kalimat narasi.")
                 cast = _cast_for_clip(character, labs_c, c.get("cast"), it.get("cast"), shot, sent_txt)
                 items.append({"label": f"Gambar kartu {g} (kalimat {grp[0] + 1})", "file": f"bg_scene_{n}_s{g}",
-                              "prompt": _fix_map(_join(place_c, shot, _prompt_char(character, cast), _strip_ar(style), _SUFFIX_CARD), s["text"])})
+                              "prompt": _fix_map(_join(place_c, shot, _pc(character, cast), _strip_ar(style), _SUFFIX_CARD), s["text"])})
         elif kind == "image":
             items.append({"label": "Gambar scene", "file": f"bg_scene_{n}",
                           "prompt": _join(base, place_p, cont_p, with_char, style, _SUFFIX_IMAGE),
@@ -715,7 +839,7 @@ def compose(scenes, ai, intro_text="", style_hint="", character_hint="", photo_c
                       "see" if (s.get("vlog") and str(x.get("type")).strip().lower() == "see") else "talk", x.get("cast")) for x in raw if _words(x.get("action"), 34)]
             _loc = locs.get(str(it.get("loc") or "").strip().lower())
             if _loc:      # lokasi yang sama di scene berbeda memakai deskripsi yang sama, hanya cahaya/waktu yang berubah
-                place = _join(_loc, _words(it.get("light"), 10))
+                place = _loc_desc(it.get("loc"), _words(it.get("light"), 10))
             else:
                 place = _words(it.get("place"), 22)
                 if not place:
@@ -752,7 +876,7 @@ def compose(scenes, ai, intro_text="", style_hint="", character_hint="", photo_c
                 first = prev_end if (k > 1 and prev_end and not see) else start      # pose awal klip = akhir klip sebelumnya
                 # hanya tokoh yang tampil di klip ini yang dideskripsikan (cast AI + nama di aksi/frame/pembicara)
                 _speakers = " ".join(str(_who(sp)) for sp, _t in (parts[k - 1] if parts else []))
-                wc = "" if see else _prompt_char(character, _cast_for_clip(character, _labs, scast, it.get("cast"), " ".join([action, start, end, first, _speakers]), s["text"]))
+                wc = "" if see else _pc(character, _cast_for_clip(character, _labs, scast, it.get("cast"), " ".join([action, start, end, first, _speakers]), s["text"]))
                 cont = ("continues directly from the last frame of the previous clip, same place, same light" + ("" if see else ", same character with the exact same face and appearance")
                         + (f" (last frame: {prev_end})" if (prev_end and not see) else "")) if k > 1 else ""
                 tail = ("vertical 9:16, handheld smartphone vlog look, natural light, " if s.get("vlog") else "vertical 9:16, ") + \
@@ -791,7 +915,7 @@ def compose(scenes, ai, intro_text="", style_hint="", character_hint="", photo_c
                     with_char = None           # diisi di bawah setelah daftar karakter scene diketahui
                     sl = s.get("slots") or {"A": "A", "B": "B"}
                     cast = _lip_cast(sl, s.get("extra"), s.get("seats"))
-                    with_char = _char_for(character, [c["label"] for c in cast])      # hanya tokoh yang ada di scene ini
+                    with_char = _cf(character, [c["label"] for c in cast])      # hanya tokoh yang ada di scene ini
                     deltas = _lip_dialog_deltas(sl, s.get("extra"), s.get("seats"))
                     lip_labels = [t.format(A=sl["A"], B=sl["B"]) for t in LIPSYNC_DIALOG_LABELS]
                     if s.get("extra"):
@@ -837,9 +961,25 @@ def compose(scenes, ai, intro_text="", style_hint="", character_hint="", photo_c
                 prev_ref = f"anim_scene_{n}/bg_{len(deltas) - 1}.png"
         if s["title"]:
             tb = _words(it.get("title"), 28)
+            if _loc_ents:      # lokasi dari aset: judul = rujukan lokasi itu (kosong, tanpa orang), bukan deskripsi tempat baru
+                tb = _join(", ".join(f"same location as attached reference image {e['file']}" for e in _loc_ents) + ", empty, no people",
+                           _words(it.get("light"), 10))
             if tb:
                 items.append({"label": "Gambar judul scene", "file": f"judul_scene_{n}",
                               "prompt": _join(tb, style, _SUFFIX_TITLE)})
+        if s_ents:       # rujukan aset scene ke semua prompt gambar/video scene ini (kecuali prompt gerak image-to-video)
+            _note = _ref_note(s_ents)
+            _note_loc = _ref_note(_loc_ents)
+            for _it in items:
+                if str(_it.get("label") or "").startswith("Gerak"):
+                    continue
+                if str(_it.get("label") or "") == "Gambar judul scene":      # judul = latar kosong: hanya rujukan lokasi
+                    if _loc_ents:
+                        _it["prompt"] = _join(_it["prompt"], _note_loc)
+                        _it["entities"] = [e["id"] for e in _loc_ents]
+                    continue
+                _it["prompt"] = _join(_it["prompt"], _note)
+                _it["entities"] = [e["id"] for e in s_ents]
         res_scenes.append({"index": n - 1, "kind": kind, "kind_label": (f"film{' vlog' if s.get('vlog') else ''}, {s['n_clips']} klip nyambung" if s.get("film") else
                                                           (f"frame animasi · kiri→kanan: {', '.join(c['label'] for c in _lip_cast(s['slots'], s.get('extra'), s.get('seats')))}"
                                                            if (kind == "frames" and s.get("mode") == "lipsync" and s.get("dialog") and s.get("slots")) else _KIND_LABEL[kind])), "mode": s["mode"], "items": items})
@@ -851,19 +991,20 @@ def compose(scenes, ai, intro_text="", style_hint="", character_hint="", photo_c
     return {"style": style, "character": character, "intro": intro, "scenes": res_scenes}, warnings
 
 
-def generate(theme, intro_text, raw_scenes, gemini_api_key=None, model=None, style_hint="", character_hint="", photo_card=False, script_format=""):
+def generate(theme, intro_text, raw_scenes, gemini_api_key=None, model=None, style_hint="", character_hint="", photo_card=False, script_format="", entities=None):
     """Satu panggilan AI -> prompt final. Melempar ValueError/RuntimeError dengan pesan Indonesia bila gagal."""
     scenes = prepare_scenes(raw_scenes)
+    ents = clean_entities(entities)
     if not scenes:
         raise ValueError("Belum ada scene bertext. Tambah scene atau buat draft dulu.")
     story_gen._load_env()
     key = (gemini_api_key or "").strip() or os.environ.get("GEMINI_API_KEY", "")
     if not key and not os.environ.get("GROQ_API_KEY"):
         raise RuntimeError("API key AI belum diatur (GEMINI_API_KEY atau GROQ_API_KEY).")
-    ai = story_gen._ai_json(build_ai_prompt(theme, intro_text, scenes, style_hint, character_hint, photo_card, script_format), key, model or story_gen.GEMINI_DEFAULT_MODEL,
+    ai = story_gen._ai_json(build_ai_prompt(theme, intro_text, scenes, style_hint, character_hint, photo_card, script_format, ents), key, model or story_gen.GEMINI_DEFAULT_MODEL,
                             expect="object", max_tokens=(7500 if any(x.get("film") for x in scenes) else (6000 if photo_card else 3500)), tag="prompt-gambar")
     if not ai:
         raise RuntimeError("AI tidak menjawab (cek koneksi/API key atau coba lagi).")
-    res, warnings = compose(scenes, ai, intro_text, style_hint, character_hint, photo_card=photo_card, script_format=script_format)
+    res, warnings = compose(scenes, ai, intro_text, style_hint, character_hint, photo_card=photo_card, script_format=script_format, ents=ents)
     res["warnings"] = warnings
     return res

@@ -13,6 +13,9 @@ projects/
 # Cache
 cache/
 
+# Build artifacts
+build/
+
 # Assets
 assets/
 

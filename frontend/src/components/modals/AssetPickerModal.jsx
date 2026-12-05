@@ -1,12 +1,6 @@
 import React from "react";
 import { mediaUrl } from "../../api/client";
 
-/**
- * Modal pilih aset (bg / title / video bg).
- * Props:
- *   open, title, items, kind, bgVideos (untuk deteksi video),
- *   selected (string), onSelect(name), onClose, rev
- */
 export default function AssetPickerModal({
   open, title, items, kind, bgVideos = [], selected, onSelect, onClose, rev,
 }) {

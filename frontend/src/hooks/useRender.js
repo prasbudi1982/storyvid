@@ -14,10 +14,9 @@ export default function useRender() {
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const timerRef = useRef(null);
-  const seenRunningRef = useRef(false);  // pernah lihat running:true dari backend?
-  const startedRef = useRef(false);      // /api/generate sudah diterima backend (status tidak basi lagi)
+  const seenRunningRef = useRef(false);
+  const startedRef = useRef(false);
 
-  // Polling status selama loading.
   useEffect(() => {
     if (!loading) return undefined;
     timerRef.current = setInterval(async () => {
@@ -28,16 +27,13 @@ export default function useRender() {
 
         if (data.running) {
           seenRunningRef.current = true;
-          // Pastikan modal terbuka selama render aktif (mis. user refresh / tutup tak sengaja).
           setModalOpen((prev) => prev || true);
         }
 
         if (!data.running) {
-          // Render sudah diterima backend dan sekarang selesai (sukses/gagal/dibatalkan).
           clearInterval(timerRef.current);
           timerRef.current = null;
           setLoading(false);
-          // Jangan tutup modal saat error; user perlu lihat pesannya.
           if (!data.error) setModalOpen(false);
         }
       } catch (e) {
@@ -52,9 +48,6 @@ export default function useRender() {
     };
   }, [loading]);
 
-  // Cek status saat mount (refresh browser di tengah render).
-  // Backend sudah reset running:false saat startup kalau tidak ada thread render,
-  // jadi running:true di sini berarti render benar-benar aktif.
   useEffect(() => {
     let cancelled = false;
     (async () => {

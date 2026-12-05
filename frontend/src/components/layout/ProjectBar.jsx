@@ -4,10 +4,6 @@ import Select from "../common/Select";
 import Button from "../common/Button";
 import { askName } from "../common/NamePrompt";
 
-/**
- * Pemilih projek. Setiap projek punya aset (bg, BGM), video, dan cerita sendiri.
- * Ganti projek = seluruh konten di bawahnya dimuat ulang (App memakai key={project}).
- */
 export default function ProjectBar({ project, onChange }) {
   const [projects, setProjects] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -17,7 +13,6 @@ export default function ProjectBar({ project, onChange }) {
       const data = await api("/api/projects");
       const list = data.projects || [];
       setProjects(list);
-      // Projek tersimpan sudah dihapus/tidak ada: kembali ke default.
       if (list.length && !list.some((p) => p.name === project)) onChange(data.default || "default");
     } catch (e) {
       console.error("Gagal memuat projek:", e);

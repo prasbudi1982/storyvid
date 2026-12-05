@@ -4,7 +4,6 @@ import AssetSection from "../assets/AssetSection";
 import PreviewModal from "../modals/PreviewModal";
 import PublishKitModal from "../modals/PublishKitModal";
 
-// Gallery Video: tampilan sama seperti tab Aset (kartu lipat + grid thumbnail kecil, ketuk untuk preview).
 const btn = (bg) => ({
   display: "block", boxSizing: "border-box", width: "100%", padding: "4px 0", fontSize: 11, fontWeight: 600,
   background: bg, color: "#fff", border: "none", borderRadius: 10, cursor: "pointer",
@@ -15,8 +14,8 @@ export default function GalleryTab() {
   const [videos, setVideos] = useState([]);
   const [open, setOpen] = useState(true);
   const [preview, setPreview] = useState({ open: false, name: "" });
-  const [kitFor, setKitFor] = useState(null);   // nama video yang sedang dibuatkan thumbnail & judul
-  const [failed, setFailed] = useState({});     // thumbnail yang gagal dimuat -> tampilkan ikon putar
+  const [kitFor, setKitFor] = useState(null);
+  const [failed, setFailed] = useState({});
 
   const load = useCallback(async () => {
     try {

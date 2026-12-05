@@ -184,9 +184,24 @@ def providers(nawaku_key=None, aistudio_key=None):
 
 
 # Penyedia yang menerima gambar referensi (chat/completions multimodal). AI Studio hanya teks.
-_REF_PROVIDERS = ("Nawaku",)
+_REF_PROVIDERS = ("Nawaku", "AI Studio")
 REF_INSTRUCTION = ("The attached image is the previous frame of the SAME continuous animation/scene. Keep exactly the same place, "
                    "character design, outfit, art style, colors, light and camera framing; change only what the description below says.\n\n")
+# Beberapa gambar acuan aset cerita (karakter/lokasi/properti) + opsional frame sebelumnya: dipakai bersama.
+REF_INSTRUCTION_MULTI = ("The attached images are visual references for the SAME story: character, location and prop reference sheets "
+                         "(and possibly the previous frame). Keep every referenced character's face, hair, outfit and proportions, "
+                         "every referenced location's layout and look, and every referenced prop's design exactly as in the references, "
+                         "in the same art style; compose a new image that follows the description below. A reference sheet may show several "
+                         "pictures with a name label under each: the labels only tell who or what is who, so use them to match names in the "
+                         "description, and never draw the labels, frames or sheet layout in the new image.\n\n")
+
+
+def _as_refs(ref_image):
+    """ref_image bisa bytes tunggal atau daftar bytes (maks 3) -> daftar bytes tanpa yang kosong."""
+    if not ref_image:
+        return []
+    items = list(ref_image) if isinstance(ref_image, (list, tuple)) else [ref_image]
+    return [b for b in items if b][:3]
 
 
 def _ref_data_uri(ref_image):
@@ -200,7 +215,7 @@ def _ref_data_uri(ref_image):
     return f"data:{mime};base64," + base64.b64encode(ref_image).decode("ascii")
 
 
-def _nawaku(prompt, key, aspect, requests, ref_image=None):
+def _nawaku(prompt, key, aspect, requests, ref_image=None, ref_instruction=None):
     base = (os.environ.get("NAWAKU_BASE_URL") or NAWAKU_BASE_URL).rstrip("/")
     model = os.environ.get("NAWAKU_IMAGE_MODEL") or NAWAKU_MODEL
     where = f"Nawaku: {base}, model: {model}"
@@ -211,13 +226,14 @@ def _nawaku(prompt, key, aspect, requests, ref_image=None):
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     full_prompt = f"{prompt}\n\nAspect ratio {aspect}."
     content = full_prompt
-    if ref_image:
-        full_prompt = REF_INSTRUCTION + full_prompt
-        content = [{"type": "text", "text": full_prompt},
-                   {"type": "image_url", "image_url": {"url": _ref_data_uri(ref_image)}}]
+    refs = _as_refs(ref_image)
+    if refs:
+        full_prompt = (ref_instruction or REF_INSTRUCTION) + full_prompt
+        content = [{"type": "text", "text": full_prompt}] + [
+            {"type": "image_url", "image_url": {"url": _ref_data_uri(b)}} for b in refs]
     errors = []
     try:
-        r = None if ref_image else _post(requests, f"{base}/images/generations", headers,
+        r = None if refs else _post(requests, f"{base}/images/generations", headers,
                   {"model": model, "prompt": full_prompt, "n": 1, "aspect_ratio": aspect})
         if r is None:
             pass   # dengan gambar referensi: langsung ke chat/completions (images/generations hanya menerima teks)
@@ -255,15 +271,21 @@ def _nawaku(prompt, key, aspect, requests, ref_image=None):
     raise ImageGenError(f"({where}) " + " | ".join(errors))
 
 
-def _aistudio(prompt, key, aspect, requests):
+def _aistudio(prompt, key, aspect, requests, ref_image=None, ref_instruction=None):
     base = (os.environ.get("AISTUDIO_BASE_URL") or AISTUDIO_BASE_URL).rstrip("/")
     model = os.environ.get("AISTUDIO_IMAGE_MODEL") or AISTUDIO_MODEL
     where = f"AI Studio: {base}, model: {model}"
     if not key:
         raise ImageGenError("AISTUDIO_API_KEY belum diatur")
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    full_prompt = prompt
     body = {"model": model, "prompt": prompt, "size": os.environ.get("AISTUDIO_IMAGE_SIZE") or AISTUDIO_SIZE,
             "aspect_ratio": aspect, "response_format": "url", "n": 1}
+    refs = _as_refs(ref_image)
+    if refs:
+        full_prompt = (ref_instruction or REF_INSTRUCTION) + full_prompt
+        body["prompt"] = full_prompt
+        body["image_references"] = [_ref_data_uri(b) for b in refs]
     try:
         r = _post(requests, f"{base}/images/generations", headers, body)
     except requests.RequestException as e:
@@ -290,8 +312,10 @@ def _aistudio(prompt, key, aspect, requests):
 _RUNNERS = {"Nawaku": _nawaku, "AI Studio": _aistudio}
 
 
-def generate_image(prompt, aspect="9:16", nawaku_key=None, aistudio_key=None, ref_image=None, info=None):
-    """Buat satu gambar dari prompt lewat rantai penyedia aktif. Mengembalikan bytes gambar (PNG/JPEG/WEBP)."""
+def generate_image(prompt, aspect="9:16", nawaku_key=None, aistudio_key=None, ref_image=None, info=None, ref_instruction=None):
+    """Buat satu gambar dari prompt lewat rantai penyedia aktif. Mengembalikan bytes gambar (PNG/JPEG/WEBP).
+
+    ref_image: bytes tunggal atau daftar bytes (maks 3). ref_instruction: awalan prompt untuk acuan (bawaan REF_INSTRUCTION)."""
     import requests
 
     prompt = str(prompt or "").strip()
@@ -305,13 +329,14 @@ def generate_image(prompt, aspect="9:16", nawaku_key=None, aistudio_key=None, re
     errors = []
     info = info if info is not None else {}
     info["ref_used"], info["note"] = False, ""
+    ref_image = _as_refs(ref_image)
     if ref_image:
         ref_errs = []
         for name, key in chain:
             if name not in _REF_PROVIDERS:
                 continue
             try:
-                img = _RUNNERS[name](prompt, key, aspect, requests, ref_image=ref_image)
+                img = _RUNNERS[name](prompt, key, aspect, requests, ref_image=ref_image, ref_instruction=ref_instruction)
                 info["ref_used"] = True
                 return img
             except ImageGenError as e:

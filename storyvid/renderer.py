@@ -1434,6 +1434,9 @@ class SceneRender:
         self._quote_card = None
         self.chip_on = self.open_mode == "chip" and bool(str(scene.get("title") or "").strip())
         self._chip = None
+        # Konsep masalah_solusi: label peran (MASALAH merah | SOLUSI hijau) di pojok kanan atas selama scene
+        self.role = assets.scene_role(scene)
+        self._role_layer = None
         self.title_duration = _num(scene.get("title_duration"), 3.0)
         self.title_img = None
         if self.title_image:
@@ -1949,15 +1952,15 @@ class SceneRender:
         img.paste(region.convert("RGB"), (0, oy))
 
     def _quote_open_draw(self, img, t):
-        """Pembuka quote: latar digelapkan halus, lalu kartu quote (panel shade + border kiri + huruf miring)
-        dengan judul scene sebagai label kecil di atasnya. Memudar keluar di akhir kartu. Menggambar di `img`."""
+        """Pembuka quote: latar digelapkan halus, lalu kartu quote (panel shade + border kiri + huruf miring).
+        Judul scene TIDAK ditampilkan di kartu ini (label dikosongkan). Memudar keluar di akhir kartu. Menggambar di `img`."""
         if self._quote_card is None:
             self._quote_card = QuoteCard(
                 self.open_quote, self.W, self.H,
                 style_id=self.scene.get("open_style") or None,
                 quote=self.scene.get("open_quote_parts") or None,
                 font_name=self.scene.get("open_font") or (self.title_font_name or None),
-                label=self.title or None)
+                label=None, backdrop=self.scene.get("open_bg") or None)
         D = max(0.001, self.title_text_dur)
         env = min(out_cubic(t / 0.4), clamp((D - t) / 0.35))
         base = Image.blend(img.convert("RGB"), Image.new("RGB", img.size, (0, 0, 0)), 0.38 * env)
@@ -2004,7 +2007,42 @@ class SceneRender:
             layer = ImageChops.offset(layer, dx, 0)
         img.paste(Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB"))
 
+    def _role_draw(self, img, t):
+        """Label peran scene (konsep masalah_solusi) di pojok kanan atas: pill gelap dengan titik warna
+        (merah = MASALAH, hijau = SOLUSI). Muncul 0,3 dtk setelah narasi mulai (fade-in), tetap tampil sepanjang scene."""
+        u = t - (self.title_dur + 0.3)
+        if u < 0:
+            return
+        if self._role_layer is None:
+            W, H = self.W, self.H
+            label = assets.ROLE_LABELS.get(self.role, "")
+            color = (226, 68, 68) if self.role == "masalah" else (52, 190, 108)
+            size = max(14, int(W * 0.03))
+            font = load_font(self.root, size, self.title_font_name)
+            meas = ImageDraw.Draw(Image.new("L", (1, 1)))
+            tw = int(meas.textlength(label, font=font))
+            padx, pady, dot = int(size * 0.8), int(size * 0.45), int(size * 0.5)
+            gap = int(size * 0.45)
+            pw, ph = padx * 2 + dot + gap + tw, size + 2 * pady
+            x0, y0 = W - int(W * 0.05) - pw, int(H * 0.05)
+            layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            d = ImageDraw.Draw(layer)
+            d.rounded_rectangle((x0, y0, x0 + pw, y0 + ph), radius=int(ph * 0.5), fill=(0, 0, 0, 175),
+                                outline=color + (255,), width=max(2, size // 12))
+            cy = y0 + ph // 2
+            d.ellipse((x0 + padx, cy - dot // 2, x0 + padx + dot, cy + dot // 2), fill=color + (255,))
+            d.text((x0 + padx + dot + gap, y0 + pady - int(size * 0.08)), label, font=font, fill=WHITE + (255,),
+                   stroke_width=max(1, size // 18), stroke_fill=BLACK + (200,))
+            self._role_layer = layer
+        a = out_cubic(min(1.0, u / 0.4))
+        layer = self._role_layer
+        if a < 1.0:
+            r_, g_, b_, al = layer.split()
+            layer = Image.merge("RGBA", (r_, g_, b_, al.point(lambda v: int(v * a))))
+        img.paste(Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB"))
+
     def _title(self, img, t):
+
         """Judul scene selama title_duration detik pertama (kompatibilitas)."""
         if not self.title or t > self.title_duration:
             return img
@@ -2229,6 +2267,8 @@ class SceneRender:
         self._text(img, t)
         if self.chip_on:
             self._chip_draw(img, t)
+        if self.role:
+            self._role_draw(img, t)
 
         if self.vignette > 0:
             img = apply_vignette(img, self.vignette)

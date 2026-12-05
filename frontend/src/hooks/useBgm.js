@@ -2,16 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api/client";
 import { baseName } from "../constants";
 
-/**
- * State BGM: daftar, pilihan, upload, delete, dan parameter global.
- */
 export default function useBgm() {
   const [list, setList] = useState([]);
   const [selected, setSelected] = useState("");
   const [volume, setVolume] = useState(0.20);
   const [ducking, setDucking] = useState(false);
-  const [duckDepth, setDuckDepth] = useState(12);     // dB turun saat narasi bicara
-  const [duckHold, setDuckHold] = useState(0.6);      // detik jeda antar bunyi yang tetap dianggap bicara
+  const [duckDepth, setDuckDepth] = useState(12);
+  const [duckHold, setDuckHold] = useState(0.6);
   const [fadeIn, setFadeIn] = useState(1.0);
   const [fadeOut, setFadeOut] = useState(2.5);
   const [uploading, setUploading] = useState(false);

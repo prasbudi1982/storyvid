@@ -11,12 +11,14 @@ try:
 except ImportError:  # pragma: no cover
     OpenAI = None
 
-DEFAULT_MODEL = "openai/gpt-oss-120b"
-NVIDIA_DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"   # fallback draft naskah saat Groq kena limit
+DEFAULT_MODEL = "openai/gpt-oss-120b"                    # Groq: fallback draft naskah
+NVIDIA_DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"   # tidak dipakai generator draft (masih dipakai publish_kit)
 NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
-NAWAKU_BASE_URL = "https://api.nawaku.com/v1"           # gateway Nawaku (kompatibel OpenAI): penyedia utama draft naskah
+NAWAKU_BASE_URL = "https://api.nawaku.com/v1"           # tidak dipakai generator draft (masih dipakai modul lain)
 NAWAKU_DEFAULT_MODEL = "anthropic/claude-haiku-5.5"
 GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite"
+AISTUDIO_BASE_URL = "https://aistudio.id/v1"            # gateway AI Studio (kompatibel OpenAI): penyedia utama draft naskah
+AISTUDIO_DRAFT_MODEL = "gemini-3-1-flash"
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENV_PATH = os.path.join(ROOT, ".env")
@@ -73,12 +75,17 @@ Skema JSON:
   "intro_text": "Teks pembuka singkat yang dianimasikan menulis (typewriter) sebelum cerita dimulai. 3-8 kata, menarik, TANPA tanda kutip dan TANPA **bold**.",
   "description": "Deskripsi tema 1-2 kalimat (maks 200 karakter) yang merangkum isi cerita.",
   "voice": "id-ID-ArdiNeural",
+  "entities": [
+    {"id":"budi","type":"character","name":"Budi","desc":"30s man, worn cotton shirt, tired eyes, messy hair"},
+    {"id":"rumah_lama","type":"location","name":"Rua lama","desc":"old wooden house, peeling paint, dim warm light, dusty"}
+  ],
   "scenes": [
     {
       "bg": "nama_bg",
       "text": "Teks narasi atau dialog yang mengalir secara kronologis dan logis menyambung dari scene sebelumnya.",
       "title": "Judul singkat tampilan awal scene (opsional, boleh kosong). Teks ini HANYA ditampilkan di layar, JANGAN diucapkan oleh AI/TTS.",
-      "anim": "karaoke"
+      "anim": "karaoke",
+      "entities": ["budi"]
     }
   ]
 }
@@ -92,6 +99,8 @@ Aturan umum:
 - Setiap kalimat dalam field "text" MAKSIMAL 120 karakter. Jika kalimat lebih panjang, pecah menjadi dua kalimat atau lebih.
 - BATAS SCENE: MAKSIMAL 5 SCENE. Lebih sedikit lebih baik daripada JSON terpotong.
   @@BATAS_KALIMAT@@
+- WAJIB isi "entities" di tingkat atas (root): daftar tokoh, lokasi, dan properti penting cerita, MAKSIMAL 8 item. Tiap item: {"id": "<slug huruf kecil tanpa spasi>", "type": "character|location|prop", "name": "<nama>", "desc": "<deskripsi VISUAL rinci dalam bahasa Inggris: usia, pakaian, ciri wajah/rambut untuk tokoh; arsitektur, suasana, cahaya untuk lokasi; bentuk, warna, bahan untuk properti>"}. Contoh: {"id":"budi","type":"character","name":"Budi","desc":"30s man, worn cotton shirt, tired eyes, messy hair"}.
+- Tiap scene WAJIB menyertakan "entities": [<id yang tampil di scene itu>], boleh kosong [].
 - Output HANYA JSON valid murni, tidak ada markdown code block (tanpa ```json ... ```).
 - JANGAN mengisi field "text_areas" atau "anim_areas" di scene mana pun. Posisi teks ditentukan sistem, dan area animasi dipetakan oleh sistem vision terpisah (Gemini) dari isi tiap kalimat. Cukup isi field "text" dengan narasi; kedua field itu akan diabaikan.
 
@@ -256,6 +265,9 @@ def _continuation_block(cont, sent_lo, sent_hi):
         out.append(f"\nPENAMPILAN TOKOH yang sudah dipakai di gambar (tetap, jangan diubah; tulis narasi yang cocok dengan tokoh ini): {_clip(cont['character'], 300)}")
     if cont.get("style"):
         out.append(f"Gaya visual gambar yang sudah dipakai (tetap): {_clip(cont['style'], 200)}")
+    ent = cont.get("entities") or []
+    if ent:
+        out.append(f"ASET/ENTITAS YANG SUDAH ADA (pakai id yang sama, tambahkan baru bila perlu): {_clip(json.dumps(ent, ensure_ascii=False), 600)}")
     d = str(cont.get("direction") or "").strip()
     out.append("\nARAHAN PENULIS UNTUK EPISODE INI: " + (_clip(d, 1200) if d else
                "(tidak ada; kembangkan alur secara natural dari akhir episode sebelumnya, dengan konflik atau topik baru yang masih satu semesta)"))
@@ -290,7 +302,8 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
                    scene_bg_paths=None, nvidia_api_key=None, nvidia_model=NVIDIA_DEFAULT_MODEL,
                    gemini_api_key=None, gemini_model=GEMINI_DEFAULT_MODEL,
                    progress_cb=None, warn_cb=None, style_catalog=None, style_preset=None,
-                   nawaku_api_key=None, nawaku_model=None, sentences_per_scene=None, continuation=None, script_format=None):
+                   nawaku_api_key=None, nawaku_model=None, sentences_per_scene=None, continuation=None, script_format=None,
+                   aistudio_api_key=None, aistudio_model=None):
     """Generate cerita dalam bentuk dict (format JSON storyvid) dari prompt teks.
 
     bg_names: nama background yang boleh dipakai AI. Hasil akhir selalu disinkronkan
@@ -312,14 +325,12 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
 
     _load_env()
 
-    nawaku_api_key = nawaku_api_key or os.environ.get("NAWAKU_API_KEY")
+    aistudio_api_key = aistudio_api_key or os.environ.get("AISTUDIO_API_KEY")
     api_key = api_key or os.environ.get("OPENAI_API_KEY") or os.environ.get("GROQ_API_KEY")
     base_url = base_url or os.environ.get("OPENAI_BASE_URL") or "https://api.groq.com/openai/v1"
-    nvidia_api_key = nvidia_api_key or os.environ.get("NVIDIA_API_KEY")
-    if not (nawaku_api_key or api_key or nvidia_api_key):
-        raise ValueError("API key diperlukan. Set NAWAKU_API_KEY (utama), GROQ_API_KEY / OPENAI_API_KEY, atau NVIDIA_API_KEY.")
+    if not (aistudio_api_key or api_key):
+        raise ValueError("API key diperlukan. Set AISTUDIO_API_KEY (utama) atau GROQ_API_KEY / OPENAI_API_KEY (fallback).")
     gemini_api_key = gemini_api_key or os.environ.get("GEMINI_API_KEY")
-    print(f"[NVIDIA debug] nvidia_api_key tersedia: {bool(nvidia_api_key)}", flush=True)
     print(f"[Gemini debug] gemini_api_key tersedia: {bool(gemini_api_key)}", flush=True)
 
     if not model:
@@ -414,22 +425,18 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
 
     user_message_content = user_content
 
-    # Rantai penyedia: Nawaku (utama) -> Groq -> NVIDIA Nemotron -> cerita manual (di bawah, bila semuanya gagal).
+    # Rantai penyedia: AI Studio (utama, model gemini) -> Groq -> cerita manual (di bawah, bila semuanya gagal).
     # Penyedia berikutnya dipakai bila yang sebelumnya kena limit token / rate limit / error / JSON terpotong.
-    # Penyedia tanpa API key dilewati.
-    nawaku_model = nawaku_model or os.environ.get("NAWAKU_DRAFT_MODEL") or NAWAKU_DEFAULT_MODEL
-    nvidia_model = nvidia_model or os.environ.get("NVIDIA_MODEL") or NVIDIA_DEFAULT_MODEL
+    # Penyedia tanpa API key dilewati. Nawaku dan NVIDIA tidak lagi dipakai untuk draft naskah.
+    aistudio_model = aistudio_model or os.environ.get("AISTUDIO_DRAFT_MODEL") or AISTUDIO_DRAFT_MODEL
     providers = []
-    if nawaku_api_key:
-        providers.append(("Nawaku", OpenAI(api_key=nawaku_api_key, base_url=os.environ.get("NAWAKU_BASE_URL") or NAWAKU_BASE_URL,
-                                           timeout=180, max_retries=1), nawaku_model))
+    if aistudio_api_key:
+        providers.append(("AI Studio", OpenAI(api_key=aistudio_api_key, base_url=os.environ.get("AISTUDIO_BASE_URL") or AISTUDIO_BASE_URL,
+                                              timeout=180, max_retries=1), aistudio_model))
     if api_key:
-        providers.append(("Groq", OpenAI(api_key=api_key, base_url=base_url, max_retries=1 if (nvidia_api_key or nawaku_api_key) else 2), model))
-    if nvidia_api_key:
-        providers.append(("NVIDIA", OpenAI(api_key=nvidia_api_key, base_url=NVIDIA_BASE_URL, timeout=180, max_retries=1),
-                          nvidia_model))
+        providers.append(("Groq", OpenAI(api_key=api_key, base_url=base_url, max_retries=1 if aistudio_api_key else 2), model))
     print("[ai] rantai penyedia draft: " + " -> ".join([p[0] for p in providers] + ["manual"]), flush=True)
-    for _name, _key in (("NAWAKU_API_KEY", nawaku_api_key), ("GROQ_API_KEY", api_key), ("NVIDIA_API_KEY", nvidia_api_key)):
+    for _name, _key in (("AISTUDIO_API_KEY", aistudio_api_key), ("GROQ_API_KEY", api_key)):
         if not _key:
             print(f"[ai] {_name} kosong -> penyedia itu dilewati", flush=True)
 
@@ -954,8 +961,11 @@ def _build_manual_story(prompt, scene_hints, bg_names, rich=True):
     story = {
         "title": str(prompt or "Cerita")[:60],
         "voice": "id-ID-ArdiNeural",
+        "entities": [],
         "scenes": scenes,
     }
+    for sc in scenes:
+        sc.setdefault("entities", [])
 
     # Tambahkan **bold** dan "quote" minimal agar lolos validasi gaya
     if rich:

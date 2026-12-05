@@ -8,6 +8,7 @@ italic-quote (huruf miring). Ukuran font: otomatis sesuai jumlah karakter, atau 
 """
 import math
 import os
+import random
 import subprocess
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
@@ -28,6 +29,27 @@ TYPE_BG_FALLBACK   = (12, 14, 20)
 TYPE_CURSOR_COLOR  = (255, 255, 255)
 
 QUOTE_PARTS        = ("bg-shade", "left-border", "italic-quote")
+# Latar bentuk di belakang teks (menggantikan panel bayangan + border kiri). "" = tanpa latar bentuk.
+# Statis (digambar sekali): bubble, splash, torn, sticky, brush, comic, glass.
+# Bergerak (beberapa frame digambar di awal, lalu dipilih per waktu): fire (berkedip, berulang), blood (tetesan memanjang).
+BACKDROPS          = ("bubble", "splash", "torn", "sticky", "brush", "comic", "glass", "fire", "blood")
+BACKDROP_LABEL     = {"bubble": "Bubble chat", "splash": "Percikan air", "torn": "Kertas sobek",
+                      "sticky": "Sticky note", "brush": "Sapuan kuas", "comic": "Ledakan komik",
+                      "glass": "Kaca buram", "fire": "Api", "blood": "Darah"}
+FIRE_FRAMES, FIRE_FPS   = 12, 12      # api: 12 frame berulang tiap 1 detik
+BLOOD_FRAMES, BLOOD_GROW = 16, 2.4    # darah: 16 tahap panjang tetesan, tumbuh dalam 2,4 detik lalu diam
+# Latar terang butuh teks gelap; latar biru/merah/gelap butuh teks terang. Brush memakai warna style apa adanya.
+_BACKDROP_TEXT     = {
+    "bubble": dict(fill=(28, 30, 40), gradient=None, outline=None, glow=None, shadow=(0, 0, 0)),
+    "torn":   dict(fill=(32, 28, 24), gradient=None, outline=None, glow=None, shadow=(0, 0, 0)),
+    "sticky": dict(fill=(60, 44, 8), gradient=None, outline=None, glow=None, shadow=(0, 0, 0)),
+    "splash": dict(fill=(255, 255, 255), gradient=None, outline=(2, (8, 52, 110)), glow=None, shadow=(0, 2, 120)),
+    "comic":  dict(fill=(28, 20, 14), gradient=None, outline=None, glow=None, shadow=(0, 0, 0)),
+    "glass":  dict(fill=(255, 255, 255), gradient=None, outline=None, glow=None, shadow=(0, 2, 150)),
+    "fire":   dict(fill=(255, 246, 225), gradient=None, outline=(2, (70, 12, 0)), glow=None, shadow=(0, 2, 170)),
+    "blood":  dict(fill=(255, 238, 232), gradient=None, outline=(2, (40, 0, 0)), glow=None, shadow=(0, 2, 170)),
+}
+
 QUOTE_SHADE_ALPHA  = 140     # 0-255: gelap panel bayangan
 ITALIC_SHEAR       = 0.22    # kemiringan huruf (sama dengan italic-quote narasi di renderer)
 TYPE_PANEL_IN      = 0.40    # detik: panel bayangan memudar masuk
@@ -88,6 +110,20 @@ def parse_quote(q):
     else:
         items = [str(x).strip().lower() for x in q]
     return tuple(p for p in QUOTE_PARTS if p in items)
+
+
+def parse_backdrop(b):
+    """Nama latar bentuk yang valid (BACKDROPS), atau '' bila kosong/tak dikenal. Boleh berawalan 'bg-'."""
+    b = str(b or "").strip().lower()
+    if b.startswith("bg-"):
+        b = b[3:]
+    return b if b in BACKDROPS else ""
+
+
+def _backdrop_style(style, backdrop):
+    """Style teks yang disesuaikan dengan latar bentuk agar tetap terbaca (latar terang -> teks gelap)."""
+    ov = _BACKDROP_TEXT.get(backdrop)
+    return dict(style, **ov) if ov else style
 
 
 def _load_font(font_path, size):
@@ -177,8 +213,11 @@ def _quote_accent(style):
     return tuple(g[1]) if g else tuple(style.get("fill") or (255, 255, 255))
 
 
-def _make_quote_panel(rect, fs, shade, bar, accent):
-    """Gambar panel quote SEKALI (RGBA): bayangan sudut membulat (sisi kiri rata bila ada border) + border kiri."""
+def _make_quote_panel(rect, fs, shade, bar, accent, backdrop=None):
+    """Gambar panel quote SEKALI (RGBA): bayangan sudut membulat (sisi kiri rata bila ada border) + border kiri.
+    Bila `backdrop` diisi (lihat BACKDROPS), panel diganti latar bentuk tersebut."""
+    if backdrop:
+        return _make_backdrop(backdrop, rect, fs, accent)
     x0, y0, x1, y1 = (int(round(v)) for v in rect)
     pw, ph = max(4, x1 - x0), max(4, y1 - y0)
     bar_w = max(3, int(round(fs * 0.11)))
@@ -195,6 +234,279 @@ def _make_quote_panel(rect, fs, shade, bar, accent):
         shade_img = big.resize((pw, ph), Image.LANCZOS)
     bar_img = Image.new("RGBA", (bar_w, ph), tuple(accent) + (255,)) if bar else None
     return {"shade": shade_img, "bar": bar_img, "x": x0, "y": y0}
+
+
+def _drop_shadow(img, dx, dy, blur, alpha):
+    """Bayangan jatuh lembut di bawah `img` (RGBA); ukuran gambar tetap."""
+    sh = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    sh.putalpha(img.getchannel("A").point(lambda v: int(v * alpha / 255.0)))
+    sh = sh.filter(ImageFilter.GaussianBlur(blur))
+    moved = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    moved.paste(sh, (int(dx), int(dy)))
+    return Image.alpha_composite(moved, img)
+
+
+def _make_backdrop(kind, rect, fs, accent):
+    """Latar bentuk di belakang teks (digambar SEKALI, RGBA, supersampling 2x): bubble | splash | torn | sticky | brush.
+    Gambar lebih besar dari `rect` (ada margin untuk ekor/percikan/bayangan). Bentuk acak memakai seed tetap dari ukuran
+    kotak, jadi hasilnya sama di setiap frame. Kembalian sama dengan _make_quote_panel (shade = gambar latar, bar = None)."""
+    x0, y0, x1, y1 = (int(round(v)) for v in rect)
+    pw, ph = max(4, x1 - x0), max(4, y1 - y0)
+    if kind in ("comic", "glass", "fire", "blood"):        # latar tambahan: lihat _make_backdrop_ext
+        return _make_backdrop_ext(kind, x0, y0, pw, ph, fs)
+    m = max(8, int(fs * 0.9))
+    ss = 2
+    W, H = pw + 2 * m, ph + 2 * m
+    rng = random.Random(pw * 7919 + ph * 104729)
+    big = Image.new("RGBA", (W * ss, H * ss), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    L, T, R, B = m * ss, m * ss, (m + pw) * ss, (m + ph) * ss
+    u = fs * ss                                           # satuan ukuran = tinggi huruf
+    if kind == "bubble":
+        paper = (255, 255, 255, 242)
+        d.rounded_rectangle((L, T, R, B), radius=int(u * 0.7), fill=paper,
+                            outline=(0, 0, 0, 60), width=max(2, int(u * 0.04)))
+        tx = L + int((R - L) * 0.16)                      # ekor gelembung di kiri bawah
+        d.polygon([(tx, B - 3), (tx + int(u * 0.95), B - 3), (tx + int(u * 0.12), B + int(u * 0.75))], fill=paper)
+        big = _drop_shadow(big, 0, 4 * ss, 5 * ss, 90)
+    elif kind == "splash":
+        col = (34, 138, 236, 228)
+        d.rounded_rectangle((L, T, R, B), radius=int(u * 0.9), fill=col)
+        for _ in range(max(14, int((pw + ph) / (fs * 0.35)))):          # tonjolan cipratan di tepi
+            side = rng.choice("tbtblr")
+            out = rng.uniform(-0.12, 0.3) * u               # jarak keluar dari tepi (negatif = sedikit ke dalam)
+            if side == "t":
+                cx, cy = rng.uniform(L, R), T - out
+            elif side == "b":
+                cx, cy = rng.uniform(L, R), B + out
+            elif side == "l":
+                cx, cy = L - out, rng.uniform(T, B)
+            else:
+                cx, cy = R + out, rng.uniform(T, B)
+            r = rng.uniform(0.16, 0.45) * u
+            d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=col)
+        for _ in range(9):                                 # tetes kecil terlempar keluar
+            ang = rng.uniform(0, 2 * math.pi)
+            cx = (L + R) / 2 + math.cos(ang) * ((R - L) / 2 + rng.uniform(0.25, 0.7) * u)
+            cy = (T + B) / 2 + math.sin(ang) * ((B - T) / 2 + rng.uniform(0.25, 0.7) * u)
+            r = rng.uniform(0.07, 0.17) * u
+            d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=col)
+        d.ellipse((L + u * 0.3, T + u * 0.08, L + u * 1.7, T + u * 0.34), fill=(170, 220, 255, 110))   # kilau
+    elif kind == "torn":
+        paper = (251, 247, 236, 255)
+        step = max(6, int(u * 0.22))
+        top, bot = [], []
+        x = L
+        while x < R:
+            top.append((x, T + rng.randint(-int(u * 0.12), int(u * 0.12))))
+            x += step + rng.randint(0, step // 2)
+        top.append((R, T + rng.randint(-int(u * 0.12), int(u * 0.12))))
+        x = R
+        while x > L:
+            bot.append((x, B + rng.randint(-int(u * 0.12), int(u * 0.12))))
+            x -= step + rng.randint(0, step // 2)
+        bot.append((L, B + rng.randint(-int(u * 0.12), int(u * 0.12))))
+        d.polygon(top + bot, fill=paper)
+        big = _drop_shadow(big, 2 * ss, 5 * ss, 5 * ss, 120)
+    elif kind == "sticky":
+        d.rectangle((L, T, R, B), fill=(255, 233, 110, 255))
+        d.rectangle((L, B - int(u * 0.16), R, B), fill=(240, 212, 80, 255))
+        cx = (L + R) // 2
+        d.rectangle((cx - int(u * 0.95), T - int(u * 0.42), cx + int(u * 0.95), T + int(u * 0.22)), fill=(235, 235, 235, 170))
+        big = big.rotate(-2.2, resample=Image.BICUBIC)
+        big = _drop_shadow(big, 3 * ss, 5 * ss, 5 * ss, 120)
+    else:                                                  # brush: sapuan kuas gelap + goresan tipis beraksen
+        dark = (12, 12, 14, 238)
+        n = max(10, int((R - L) / (u * 0.25)))
+        top, bot = [], []
+        for i in range(n + 1):
+            x = L - u * 0.5 + (R - L + u) * i / n
+            taper = min(1.0, min(i, n - i) / (n * 0.12 + 1))
+            top.append((x, T + (1 - taper) * (B - T) * 0.35 + rng.uniform(-0.12, 0.12) * u))
+            bot.append((x, B - (1 - taper) * (B - T) * 0.35 + rng.uniform(-0.12, 0.12) * u))
+        d.polygon(top + bot[::-1], fill=dark)
+        ay = B + int(u * 0.14)
+        d.polygon([(L + u * 0.6, ay), (R - u * 0.2, ay + u * 0.10), (R - u * 0.2, ay + u * 0.30), (L + u * 0.6, ay + u * 0.22)],
+                  fill=tuple(accent) + (235,))
+    img = big.resize((W, H), Image.LANCZOS)
+    return {"shade": img, "bar": None, "x": x0 - m, "y": y0 - m}
+
+
+def _flame(d, cx, base_y, width, height, lean, cols):
+    """Satu lidah api: tiga lapis poligon runcing (luar merah, tengah jingga, inti kuning) dengan pangkal di base_y."""
+    for sw, sh, col in ((1.0, 1.0, cols[0]), (0.66, 0.74, cols[1]), (0.34, 0.5, cols[2])):
+        wk, hk = width * sw, height * sh
+        n = 9
+        left, right = [], []
+        for j in range(n + 1):
+            s = j / n
+            half = wk / 2 * (1 - s) ** 0.9 * (1 + 0.25 * math.sin(s * math.pi))     # perut membulat lalu runcing
+            sway = lean * s * s
+            y = base_y - hk * s
+            left.append((cx - half + sway, y))
+            right.append((cx + half + sway, y))
+        d.polygon(left + right[::-1], fill=col)
+
+
+def _fire_frames(pw, ph, fs, rng):
+    """Api: FIRE_FRAMES frame RGBA yang diputar berulang (panel gelap + lidah api di bawah dan di kedua sisi).
+    Ujung lidah bawah dibatasi sampai tepi bawah padding panel, jadi tidak menutup teks. -> (frames, margin_kiri, margin_atas)"""
+    ss = 2
+    u = fs * ss
+    ml = mr = int(fs * 0.6)
+    mt, mb = int(fs * 0.3), int(fs * 1.25)
+    W, H = pw + ml + mr, ph + mt + mb
+    L, T, R, B = ml * ss, mt * ss, (ml + pw) * ss, (mt + ph) * ss
+    body = Image.new("RGBA", (W * ss, H * ss), (0, 0, 0, 0))
+    ImageDraw.Draw(body).rounded_rectangle((L, T, R, B), radius=int(u * 0.5), fill=(22, 8, 6, 190),
+                                           outline=(255, 120, 30, 210), width=max(2, int(u * 0.06)))
+    tongues = []                                                   # (cx, y_pangkal, lebar, tinggi, miring, fase)
+    ns = max(2, int((B - T) / (u * 1.1)))
+    for side in (-1, 1):                                           # sisi kiri dan kanan, pangkal di tepi panel
+        for _ in range(ns):
+            by = rng.uniform(T + u * 1.0, B + u * 0.3)
+            tongues.append((L - u * 0.05 if side < 0 else R + u * 0.05, by, rng.uniform(0.5, 0.8) * u,
+                            rng.uniform(0.7, 1.0) * u, side * rng.uniform(0.15, 0.4) * u, rng.uniform(0, 6.283)))
+    nb = max(5, int(pw / (fs * 0.55)))
+    for i in range(nb):                                            # deretan lidah api bawah (di depan)
+        tongues.append((L + (R - L) * (i + 0.5) / nb + rng.uniform(-0.15, 0.15) * u, B + u * 0.85,
+                        rng.uniform(0.75, 1.15) * (R - L) / nb * 1.3, rng.uniform(0.9, 1.25) * u,
+                        rng.uniform(-0.25, 0.25) * u, rng.uniform(0, 6.283)))
+    cols = ((232, 40, 12, 235), (255, 140, 18, 240), (255, 224, 96, 245))
+    frames = []
+    for f in range(FIRE_FRAMES):
+        fr = body.copy()
+        fd = ImageDraw.Draw(fr)
+        ang = 2 * math.pi * f / FIRE_FRAMES
+        for cx, by, w, hh, lean, ph0 in tongues:
+            k = 0.78 + 0.22 * math.sin(ang + ph0) + 0.06 * math.sin(2 * ang + 3 * ph0)
+            _flame(fd, cx, by, w, hh * min(1.0, k), lean * (1 + 0.5 * math.sin(ang + ph0 * 1.7)), cols)
+        frames.append(fr.resize((W, H), Image.LANCZOS))
+    return frames, ml, mt
+
+
+def _blood_frames(pw, ph, fs, rng):
+    """Darah: BLOOD_FRAMES tahap; bercak merah tua dengan tetesan yang memanjang turun dari tepi atas
+    (sebagian melewati tepi bawah). Tahap terakhir = tetesan penuh. -> (frames, margin_kiri, margin_atas)"""
+    ss = 2
+    u = fs * ss
+    ml = mr = int(fs * 0.5)
+    mt, mb = int(fs * 0.55), int(fs * 1.9)
+    W, H = pw + ml + mr, ph + mt + mb
+    L, T, R, B = ml * ss, mt * ss, (ml + pw) * ss, (mt + ph) * ss
+    body_col, drip_col, gloss = (132, 10, 16, 242), (88, 2, 8, 250), (214, 56, 56, 120)
+    body = Image.new("RGBA", (W * ss, H * ss), (0, 0, 0, 0))
+    bd = ImageDraw.Draw(body)
+    bd.rounded_rectangle((L, T, R, B), radius=int(u * 0.35), fill=body_col)
+    for _ in range(max(16, int((pw + ph) / (fs * 0.4)))):          # tonjolan tak rata di tepi bercak
+        side = rng.choice("tblrtb")
+        out = rng.uniform(-0.1, 0.25) * u
+        if side == "t":
+            cx, cy = rng.uniform(L, R), T - out
+        elif side == "b":
+            cx, cy = rng.uniform(L, R), B + out
+        elif side == "l":
+            cx, cy = L - out, rng.uniform(T, B)
+        else:
+            cx, cy = R + out, rng.uniform(T, B)
+        r = rng.uniform(0.12, 0.38) * u
+        bd.ellipse((cx - r, cy - r, cx + r, cy + r), fill=body_col)
+    for _ in range(10):                                             # bintik cipratan di luar
+        ang = rng.uniform(0, 2 * math.pi)
+        cx = (L + R) / 2 + math.cos(ang) * ((R - L) / 2 + rng.uniform(0.15, 0.5) * u)
+        cy = (T + B) / 2 + math.sin(ang) * ((B - T) / 2 + rng.uniform(0.15, 0.5) * u)
+        r = rng.uniform(0.05, 0.14) * u
+        bd.ellipse((cx - r, cy - r, cx + r, cy + r), fill=body_col)
+    nd = max(4, int(pw / (fs * 0.9)))
+    drips = []                                                      # (cx, lebar, panjang_maks, tunda 0..0.45)
+    for i in range(nd):
+        cx = L + (R - L) * (i + 0.5) / nd + rng.uniform(-0.3, 0.3) * u
+        maxlen = max(0.5 * u, min((B - T) + rng.uniform(-0.1, 1.2) * u, (B - T) + 1.45 * u))
+        drips.append((cx, rng.uniform(0.2, 0.42) * u, maxlen, rng.uniform(0.0, 0.45)))
+    frames = []
+    for f in range(BLOOD_FRAMES):
+        p = f / max(1, BLOOD_FRAMES - 1)
+        fr = body.copy()
+        fd = ImageDraw.Draw(fr)
+        for cx, w, maxlen, delay in drips:
+            q = max(0.0, min(1.0, (p - delay) / (1.0 - 0.45)))
+            ln = maxlen * (1 - (1 - q) ** 2.2)
+            if ln < 2:
+                continue
+            y0, y1 = T - 0.15 * u, T + ln
+            fd.ellipse((cx - w * 1.1, T - w * 0.6, cx + w * 1.1, T + w * 1.2), fill=drip_col)   # pangkal melebar
+            fd.rectangle((cx - w / 2, y0, cx + w / 2, max(y0 + 1, y1 - w * 0.4)), fill=drip_col)
+            fd.ellipse((cx - w * 0.65, y1 - w * 1.1, cx + w * 0.65, y1 + w * 0.5), fill=drip_col)  # ujung menggembung
+            if ln > 0.8 * u:
+                fd.rectangle((cx - w * 0.22, y0 + 0.3 * u, cx - w * 0.22 + max(2, w * 0.14), y1 - w), fill=gloss)
+        frames.append(fr.resize((W, H), Image.LANCZOS))
+    return frames, ml, mt
+
+
+def _make_backdrop_ext(kind, x0, y0, pw, ph, fs):
+    """Latar tambahan: comic (ledakan komik) | glass (kaca buram) | fire (api, bergerak) | blood (darah, bergerak).
+    Kembalian sama dengan _make_backdrop; latar bergerak membawa 'frames' (+ 'loop'/'fps' atau 'grow'), kaca membawa 'glass'."""
+    rng = random.Random(pw * 7919 + ph * 104729)
+    if kind == "fire":
+        frames, ox, oy = _fire_frames(pw, ph, fs, rng)
+        return {"shade": frames[0], "bar": None, "x": x0 - ox, "y": y0 - oy, "frames": frames, "loop": True, "fps": FIRE_FPS}
+    if kind == "blood":
+        frames, ox, oy = _blood_frames(pw, ph, fs, rng)
+        return {"shade": frames[0], "bar": None, "x": x0 - ox, "y": y0 - oy, "frames": frames, "loop": False,
+                "grow": BLOOD_GROW}
+    ss = 2
+    if kind == "glass":
+        m = max(6, int(fs * 0.35))
+        W, H = pw + 2 * m, ph + 2 * m
+        u = fs * ss
+        box = (m * ss, m * ss, (m + pw) * ss, (m + ph) * ss)
+        rad = int(u * 0.55)
+        mask = Image.new("L", (W * ss, H * ss), 0)
+        ImageDraw.Draw(mask).rounded_rectangle(box, radius=rad, fill=255)
+        edge = Image.new("RGBA", (W * ss, H * ss), (0, 0, 0, 0))
+        ed = ImageDraw.Draw(edge)
+        ed.rounded_rectangle(box, radius=rad, fill=(10, 12, 20, 70), outline=(255, 255, 255, 175), width=max(2, int(u * 0.05)))
+        ed.rounded_rectangle((box[0] + u * 0.08, box[1] + u * 0.08, box[2] - u * 0.08, box[1] + (box[3] - box[1]) * 0.45),
+                             radius=int(rad * 0.8), fill=(255, 255, 255, 30))        # kilau separuh atas
+        return {"shade": edge.resize((W, H), Image.LANCZOS), "bar": None, "x": x0 - m, "y": y0 - m,
+                "glass": {"mask": mask.resize((W, H), Image.LANCZOS), "blur": max(2.0, fs * 0.32)}}
+    # comic: bintang bergerigi (ledakan POW), tiga lapis: bayangan hitam, tepi merah, isi kuning
+    rxo, ryo = pw / 2 * 1.12 + fs * 0.55, ph / 2 * 1.3 + fs * 0.65
+    mx, my = int(rxo * 1.12 - pw / 2 + fs * 0.3), int(ryo * 1.12 - ph / 2 + fs * 0.3)
+    W, H = pw + 2 * mx, ph + 2 * my
+    cx, cy = W * ss / 2, H * ss / 2
+    n = max(14, min(34, int((pw + ph) / (fs * 0.5))))
+    ks = []
+    for i in range(2 * n):
+        ks.append((2 * math.pi * i / (2 * n) + rng.uniform(-0.04, 0.04),
+                   rng.uniform(0.96, 1.12) if i % 2 == 0 else rng.uniform(0.74, 0.82)))
+    big = Image.new("RGBA", (W * ss, H * ss), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    u = fs * ss
+    for scale, dx, dy, col in ((1.0, 0.08 * u, 0.1 * u, (20, 20, 20, 255)), (1.0, 0, 0, (222, 34, 46, 255)),
+                               (0.9, 0, 0, (255, 224, 60, 255))):
+        d.polygon([(cx + dx + rxo * ss * scale * k * math.cos(a), cy + dy + ryo * ss * scale * k * math.sin(a))
+                   for a, k in ks], fill=col)
+    big = _drop_shadow(big, 3 * ss, 5 * ss, 5 * ss, 110)
+    return {"shade": big.resize((W, H), Image.LANCZOS), "bar": None, "x": x0 - mx, "y": y0 - my}
+
+
+def _apply_glass(src, dst, panel, g, a):
+    """Kaca buram: area di belakang panel diburamkan (diperkecil 4x agar cepat) lalu ditempel dengan mask membulat."""
+    x, y = panel["x"], panel["y"]
+    mask = g["mask"]
+    w, h = mask.size
+    bx0, by0, bx1, by1 = max(0, x), max(0, y), min(src.width, x + w), min(src.height, y + h)
+    if bx1 <= bx0 or by1 <= by0:
+        return
+    region = src.crop((bx0, by0, bx1, by1)).convert("RGB")
+    rw, rh = region.size
+    small = region.resize((max(1, rw // 4), max(1, rh // 4)), Image.BILINEAR).filter(
+        ImageFilter.GaussianBlur(max(1.0, g["blur"] / 4)))
+    blurred = small.resize((rw, rh), Image.BILINEAR).convert("RGBA")
+    m = mask.crop((bx0 - x, by0 - y, bx1 - x, by1 - y))
+    blurred.putalpha(m if a >= 0.999 else m.point(lambda v: int(v * a)))
+    _composite_at(dst, blurred, bx0, by0)
 
 
 def _scale_alpha(img, a):
@@ -253,8 +565,23 @@ def _composite_at(base_rgba, img, x, y):
     base_rgba.alpha_composite(img.crop((sx0, sy0, sx1, sy1)), (x + sx0, y + sy0))
 
 
-def _apply_quote_panel(base_rgba, panel, t):
-    """Panel memudar masuk dan border kiri memanjang ke bawah (t = detik sejak teks mulai)."""
+def _apply_quote_panel(base_rgba, panel, t, bg=None):
+    """Panel memudar masuk dan border kiri memanjang ke bawah (t = detik sejak teks mulai).
+    Latar bergerak (api/darah) memilih frame menurut t; kaca buram memburamkan `bg` (default: base_rgba sendiri,
+    dipakai bila panel digambar di layer transparan yang latarnya terpisah)."""
+    fade = out_cubic(min(1.0, t / TYPE_PANEL_IN))
+    glass = panel.get("glass")
+    if glass is not None:
+        _apply_glass(base_rgba if bg is None else bg, base_rgba, panel, glass, fade)
+    frames = panel.get("frames")
+    if frames:
+        if panel.get("loop"):
+            idx = int(max(0.0, t) * panel["fps"]) % len(frames)
+        else:
+            idx = min(len(frames) - 1, int(max(0.0, t) / panel["grow"] * (len(frames) - 1)))
+        fr = frames[idx]
+        _composite_at(base_rgba, fr if fade >= 0.999 else _scale_alpha(fr, fade), panel["x"], panel["y"])
+        return
     if panel["shade"] is not None:
         a = out_cubic(min(1.0, t / TYPE_PANEL_IN))
         sh = panel["shade"] if a >= 0.999 else _scale_alpha(panel["shade"], a)
@@ -382,7 +709,7 @@ def render_handwriting(text, out_path, w, h, fps, duration=5.0,
                        bg_color=TYPE_BG_FALLBACK, color=None,
                        hold=0.0, cursor=True, glow=None, shadow=None,
                        style_id=None, quote=None, font_size_pct=None,
-                       lead_frames=0, tail_frames=0, typing_frames_n=None, bg_fx=None, anim=None):
+                       lead_frames=0, tail_frames=0, typing_frames_n=None, bg_fx=None, anim=None, backdrop=None):
     """Render typewriter modern dengan style font.
 
     - style_id: id dari storyvid.font_styles.FONT_STYLES (default 'elegant_white')
@@ -407,9 +734,13 @@ def render_handwriting(text, out_path, w, h, fps, duration=5.0,
     if anim != "typewriter":
         cursor = False            # kursor hanya untuk typewriter
     style = get_style(style_id or DEFAULT_STYLE)
+    backdrop = parse_backdrop(backdrop)
+    style = _backdrop_style(style, backdrop)
     parts = parse_quote(quote)
     shade, bar, italic = "bg-shade" in parts, "left-border" in parts, "italic-quote" in parts
-    panel_on = shade or bar
+    if backdrop:
+        shade = bar = False                  # latar bentuk menggantikan panel bayangan + border kiri
+    panel_on = shade or bar or bool(backdrop)
 
     # --- Uppercase ---
     if style.get("uppercase"):
@@ -459,7 +790,7 @@ def render_handwriting(text, out_path, w, h, fps, duration=5.0,
     # Posisi karakter + panel quote: dihitung sekali per render, bukan tiap frame
     layout = _build_layout(text, font, w, h, ls, panel_on, align_left=bar)
     n_chars = len(layout["chars"]) or 1
-    panel = (_make_quote_panel(layout["rect"], layout["fs"], shade, bar, _quote_accent(style))
+    panel = (_make_quote_panel(layout["rect"], layout["fs"], shade, bar, _quote_accent(style), backdrop or None)
              if panel_on and layout["rect"] else None)
 
     units = _word_units(layout["chars"]) if anim == "word" else None
@@ -641,12 +972,15 @@ class QuoteCard:
     - max_h_ratio: batas tinggi blok teks (rasio tinggi layar)"""
 
     def __init__(self, text, w, h, style_id=None, quote=None, font_name=None, font_size_pct=None,
-                 label=None, max_h_ratio=AUTO_MAX_H_RATIO):
+                 label=None, max_h_ratio=AUTO_MAX_H_RATIO, backdrop=None):
         self.w, self.h = int(w), int(h)
-        self.style = get_style(style_id or DEFAULT_STYLE)
+        backdrop = parse_backdrop(backdrop)
+        self.style = _backdrop_style(get_style(style_id or DEFAULT_STYLE), backdrop)
         parts = parse_quote(quote)
         self.shade, self.bar, self.italic = "bg-shade" in parts, "left-border" in parts, "italic-quote" in parts
-        panel_on = self.shade or self.bar
+        if backdrop:
+            self.shade = self.bar = False            # latar bentuk menggantikan panel bayangan + border kiri
+        panel_on = self.shade or self.bar or bool(backdrop)
         text = str(text or "").strip()
         if self.style.get("uppercase"):
             text = text.upper()
@@ -672,7 +1006,7 @@ class QuoteCard:
         self.layout = _build_layout(text, font, self.w, self.h, self.ls, panel_on, align_left=self.bar)
         self.n_chars = len(self.layout["chars"]) or 1
         self.panel = (_make_quote_panel(self.layout["rect"], self.layout["fs"], self.shade, self.bar,
-                                        _quote_accent(self.style))
+                                        _quote_accent(self.style), backdrop or None)
                       if panel_on and self.layout["rect"] else None)
         self.units = _word_units(self.layout["chars"])
         self._cache = {}
@@ -740,7 +1074,7 @@ class QuoteCard:
         base = img.convert("RGBA")
         over = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         if self.panel is not None:
-            _apply_quote_panel(over, self.panel, t)
+            _apply_quote_panel(over, self.panel, t, bg=base)
         if self.label_layer is not None:
             over = Image.alpha_composite(over, _scale_alpha(self.label_layer, out_cubic(min(1.0, t / 0.4))))
         g = glow if glow is not None else self.style.get("glow")

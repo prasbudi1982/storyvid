@@ -7,18 +7,14 @@ const EMPTY_ASSETS = {
   bgVideos: [], refs: [], titles: [],
 };
 
-/**
- * State + operasi aset (bg, title, video bg).
- * Semua fetch upload/delete ada di sini supaya komponen tidak perlu tahu endpoint.
- */
 export default function useAssets() {
   const [assets, setAssets] = useState(EMPTY_ASSETS);
-  const [offBg, setOffBg] = useState([]);       // bg di-uncheck
+  const [offBg, setOffBg] = useState([]);
   const [offBgVideo, setOffBgVideo] = useState([]);
-  const [selTitle, setSelTitle] = useState([]); // gambar judul dipakai
-  const [selSceneTitle, setSelSceneTitle] = useState([]); // gambar judul scene
-  const [selTitleBgVideo, setSelTitleBgVideo] = useState(""); // video bg judul
-  const [rev, setRev] = useState(Date.now());   // cache-buster thumbnail
+  const [selTitle, setSelTitle] = useState([]);
+  const [selSceneTitle, setSelSceneTitle] = useState([]);
+  const [selTitleBgVideo, setSelTitleBgVideo] = useState("");
+  const [rev, setRev] = useState(Date.now());
   const [uploading, setUploading] = useState(false);
   const [sceneUploading, setSceneUploading] = useState(null);
 
@@ -41,7 +37,6 @@ export default function useAssets() {
 
   useEffect(() => { loadAssets(); }, [loadAssets]);
 
-  // --- Upload single file (bg / title) ---
   const uploadOne = useCallback(async (file, type, name) => {
     const fd = new FormData();
     fd.append("file", file);
@@ -75,7 +70,6 @@ export default function useAssets() {
     return errors;
   }, [uploadOne, loadAssets]);
 
-  // --- Upload animasi bg (multi-frame) ---
   const uploadBgAnim = useCallback(async (files, name) => {
     if (!files.length) return { ok: false, errors: ["tidak ada file"] };
     setUploading(true);
@@ -94,7 +88,6 @@ export default function useAssets() {
     }
   }, [loadAssets]);
 
-  // --- Upload video background ---
   const uploadBgVideo = useCallback(async (files, name) => {
     const errors = [];
     setUploading(true);
@@ -117,7 +110,6 @@ export default function useAssets() {
     return errors;
   }, [loadAssets]);
 
-  // --- Delete ---
   const deleteAsset = useCallback(async (type, name) => {
     const fd = new FormData();
     fd.append("type", type);
@@ -126,7 +118,6 @@ export default function useAssets() {
     await loadAssets();
   }, [loadAssets]);
 
-  // --- Upload dari form scene (1 file, langsung pilih) ---
   const uploadForScene = useCallback(async (file, type, name) => {
     setSceneUploading(type);
     try {
@@ -139,7 +130,25 @@ export default function useAssets() {
     }
   }, [uploadOne, loadAssets]);
 
-  // --- Derived values ---
+  const restoreSelection = useCallback(async (selected) => {
+    if (!selected || typeof selected !== "object") return;
+    let data;
+    try {
+      data = await api("/api/assets");
+    } catch (e) {
+      console.error("Gagal memuat aset untuk memulihkan pilihan", e);
+      return;
+    }
+    const bgs = data.backgrounds || [];
+    const vids = data.bg_videos || [];
+    if (Array.isArray(selected.bg_files) && selected.bg_files.length) {
+      setOffBg(bgs.filter((n) => !selected.bg_files.includes(n)));
+    }
+    if (Array.isArray(selected.bg_videos) && selected.bg_videos.length) {
+      setOffBgVideo(vids.filter((n) => !selected.bg_videos.includes(n)));
+    }
+  }, []);
+
   const useBg = useMemo(
     () => assets.backgrounds.filter((n) => !offBg.includes(n)),
     [assets.backgrounds, offBg],
@@ -161,7 +170,7 @@ export default function useAssets() {
     selSceneTitle, setSelSceneTitle,
     selTitleBgVideo, setSelTitleBgVideo,
     useBg, useBgVideo, bgImagesOnly,
-    loadAssets,
+    loadAssets, restoreSelection,
     uploadOne, uploadFiles,
     uploadBgAnim, uploadBgVideo,
     uploadForScene,

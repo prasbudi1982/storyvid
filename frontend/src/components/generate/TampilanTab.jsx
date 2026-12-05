@@ -9,10 +9,6 @@ import { api, mediaUrl } from "../../api/client";
 import CineControls from "./CineControls";
 import { baseName, INTRO_QUOTE_OPTIONS, TRANSITION_OPTIONS, AREA_EFFECT_OPTIONS, CINE_DEFAULT, CINE_PRESET } from "../../constants";
 
-/**
- * Tampilan tingkat VIDEO (berlaku sama untuk seluruh video): intro dan gaya teks narasi.
- * Judul scene, transisi, dan cinematic diatur per scene di tab Scene.
- */
 export default function TampilanTab({
   fonts, highlightStyle, setHighlightStyle,
   quoteStyle, setQuoteStyle, emphasisStyle, setEmphasisStyle,
@@ -24,10 +20,9 @@ export default function TampilanTab({
   introTransition, setIntroTransition, bgSource = "file",
   introEffects, setIntroEffects, introAreaEffect, setIntroAreaEffect,
 }) {
-  const is2d = bgSource === "2d";   // sumber background global (tab Cerita)
+  const is2d = bgSource === "2d";
   const [pickerOpen, setPickerOpen] = useState(false);
   const [uploadingTitle, setUploadingTitle] = useState(false);
-  // Judul opening: HANYA gambar diam (video dan frame animasi tidak didukung).
   const pickerItems = assetsApi.assets.backgrounds.filter(
     (n) => !assetsApi.assets.bgVideos.includes(n) && !assetsApi.assets.bgAnim.includes(n),
   );
@@ -53,7 +48,7 @@ export default function TampilanTab({
     }
   };
 
-  const quoteOn = introQuote ?? INTRO_QUOTE_OPTIONS.map((o) => o[0]);   // null = bawaan = semua aktif
+  const quoteOn = introQuote ?? INTRO_QUOTE_OPTIONS.map((o) => o[0]);
   const toggleQuote = (id, on) =>
     setIntroQuote(INTRO_QUOTE_OPTIONS.map((o) => o[0]).filter((k) => (k === id ? on : quoteOn.includes(k))));
   return (
