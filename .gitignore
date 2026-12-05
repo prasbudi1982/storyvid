@@ -16,9 +16,6 @@ cache/
 # Build artifacts
 build/
 
-# Assets
-assets/
-
 # Python
 __pycache__/
 *.pyc

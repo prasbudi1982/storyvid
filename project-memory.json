@@ -1,42 +1,7 @@
 {
   "version": 1,
-  "updated": "2026-12-05T03:37:51.440Z",
+  "updated": "2026-12-05T06:54:33.098Z",
   "facts": [
-    {
-      "ts": "2026-11-24T01:02:24.794Z",
-      "kind": "command_run",
-      "note": "cd /data/data/com.termux/files/home/storyvid && unzip -l ~/storage/downloads/base_2d_patched27.zip | grep -E \"storyvid/|\\.py$\" | head -40"
-    },
-    {
-      "ts": "2026-11-24T01:02:28.835Z",
-      "kind": "command_run",
-      "note": "cd /data/data/com.termux/files/home/storyvid && ls -la main.py app.py storyvid/board2d.py storyvid/renderer.py storyvid/scene2d.py 2>&1 | head"
-    },
-    {
-      "ts": "2026-11-24T01:02:44.805Z",
-      "kind": "command_run",
-      "note": "cd /data/data/com.termux/files/home/storyvid && rm -rf .z27 && mkdir -p .z27 && unzip -q -o ~/storage/downloads/base_2d_patched27.zip -d .z27 && for f in main.py app.py storyvid/board2d.py storyvid/re"
-    },
-    {
-      "ts": "2026-11-24T01:02:47.550Z",
-      "kind": "command_run",
-      "note": "cd /data/data/com.termux/files/home/storyvid && echo \"--- zip board2d.py ---\" && grep -c \"BG_VARIANTS\\|pick_bg\\|_bg_variant\" .z27/storyvid/board2d.py; echo \"--- lokal board2d.py ---\" && grep -c \"BG_VA"
-    },
-    {
-      "ts": "2026-11-24T01:02:54.653Z",
-      "kind": "command_run",
-      "note": "cd /data/data/com.termux/files/home/storyvid && echo \"=== app.py: baris unik lokal (tidak ada di zip) ===\" && diff .z27/app.py app.py | grep '^>' | head -15; echo \"=== assets.py ===\" && diff .z27/stor"
-    },
-    {
-      "ts": "2026-11-24T01:03:01.342Z",
-      "kind": "command_run",
-      "note": "cd /data/data/com.termux/files/home/storyvid && rm -rf .z27 && echo cleaned"
-    },
-    {
-      "ts": "2026-11-24T01:04:02.349Z",
-      "kind": "command_run",
-      "note": "cd /data/data/com.termux/files/home/storyvid && du -sh . 2>/dev/null; du -sh cache node_modules .git 2>/dev/null; ls"
-    },
     {
       "ts": "2026-11-24T01:04:04.356Z",
       "kind": "command_run",
@@ -1116,6 +1081,41 @@
       "kind": "file_modified",
       "note": "diedit via edit_file",
       "path": "/data/data/com.termux/files/home/storyvid/.gitignore"
+    },
+    {
+      "ts": "2026-12-05T03:37:59.564Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && git add -A && git status"
+    },
+    {
+      "ts": "2026-12-05T03:38:08.456Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && git restore --staged build/"
+    },
+    {
+      "ts": "2026-12-05T03:38:10.828Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && git status"
+    },
+    {
+      "ts": "2026-12-05T03:38:14.265Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && git commit -m \"feat: update assets tab, entities panel, prompt generation, and various fixes\""
+    },
+    {
+      "ts": "2026-12-05T03:38:23.588Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && git push origin main"
+    },
+    {
+      "ts": "2026-12-05T03:38:26.938Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && git log --oneline -3"
+    },
+    {
+      "ts": "2026-12-05T06:54:33.098Z",
+      "kind": "command_run",
+      "note": "cd /data/data/com.termux/files/home/storyvid && git status"
     }
   ]
 }
