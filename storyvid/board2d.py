@@ -30,10 +30,11 @@ from functools import lru_cache
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-from . import board_charts, board_fx, board_icons
+from . import board_charts, board_fx, board_icons, fx_cv, vec
 from .scene2d import partial_path, _down
 
 SS = 2                          # supersampling
+ENTER_TYPES = ("box", "photo", "table", "list", "chart", "diagram")     # kartu yang boleh masuk dengan flip / fold / blur
 STAGE_RATIO = 0.64              # bagian atas layar untuk papan (sisanya zona teks narasi)
 MAX_ELEMENTS = 24
 MAX_CARDS = 4                     # kartu foto maksimal per layar papan (gabung 2D)
@@ -261,6 +262,9 @@ def normalize_board_spec(spec, nsent):
              "x": _num(el.get("x")), "y": _num(el.get("y")), "w": _num(el.get("w")), "h": _num(el.get("h"))}
         if e["color"] not in COLORS:
             e["color"] = None
+        _en = fx_cv.norm_enter(el.get("enter", el.get("masuk")))      # cara kartu masuk khusus elemen ini
+        if _en:
+            e["enter"] = _en
         _an = el.get("anim", el.get("text_anim"))
         if _an is not None or el.get("counter") is not None:      # pengaturan efek khusus elemen ini
             e["fx"] = {"anim": board_fx.norm_anim(_an, None) if _an is not None else None,
@@ -325,7 +329,9 @@ def normalize_board_spec(spec, nsent):
             "text_anim": board_fx.norm_anim(spec.get("text_anim", spec.get("anim"))),
             "counter": board_fx.norm_bool(spec.get("counter"), True),
             "cursor": board_fx.norm_bool(spec.get("cursor"), True),
-            "pop": board_fx.norm_bool(spec.get("pop"), True)}
+            "pop": board_fx.norm_bool(spec.get("pop"), True),
+            "enter": fx_cv.norm_enter(spec.get("enter", spec.get("masuk"))) or "",
+            "post": fx_cv.norm_post(spec.get("post", spec.get("efek_gambar", spec.get("look"))))}
 
 
 def slideify_spec(spec):
@@ -1202,6 +1208,41 @@ def _lw(W):
     return max(2, int(round(0.0055 * W))) * SS
 
 
+def _stroke(layer, draw, seg, col, width, tip=False):
+    """Garis tebal berujung bulat (pycairo); tip=True menambah titik 'pena' menyala di ujung saat digambar. Cadangan: Pillow."""
+    if vec.OK:
+        try:
+            vec.stroke(layer, seg, tuple(col) + (255,), width)
+            if tip:
+                vec.glow_dot(layer, seg[-1], tuple(col), width * 2.4)
+            return
+        except Exception:       # noqa: BLE001  cairo gagal -> jalur Pillow di bawah
+            pass
+    draw.line(seg, fill=tuple(col) + (255,), width=width, joint="curve")
+
+
+def _rrect_fill(layer, draw, box, radius, col):
+    """Isi kotak membulat; pycairo memberi gradien halus. Cadangan: Pillow (warna rata)."""
+    if vec.OK:
+        try:
+            vec.rrect(layer, box, radius, tuple(col) + (255,), shade=0.07)
+            return
+        except Exception:       # noqa: BLE001
+            pass
+    draw.rounded_rectangle(box, radius=radius, fill=tuple(col) + (255,))
+
+
+def _poly(layer, draw, pts, col, soften=0.0):
+    """Segi banyak terisi dengan sudut sedikit membulat (pycairo); cadangan: Pillow."""
+    if vec.OK:
+        try:
+            vec.polygon(layer, pts, tuple(col) + (255,), soften)
+            return
+        except Exception:       # noqa: BLE001
+            pass
+    draw.polygon(pts, fill=tuple(col) + (255,))
+
+
 def _typed(d, lines, font, lh, xs, y0, fill, prog, fx=None, accent=None):
     if fx is not None:        # efek teks: typewriter + kursor, counter angka, kata demi kata, fade, dll (board_fx)
         board_fx.draw_text(d, lines, font, lh, xs, y0, fill, prog, fx, accent=accent)
@@ -1238,10 +1279,10 @@ def render_item(it, p, th, W):
         r = min(h * 0.22, w * 0.12)
         pts = [(T(a), T(b)) for a, b in _rrect_pts(0, 0, w, h, r)]
         ps, pf, pt = _clamp(p / 0.5), _clamp((p - 0.3) / 0.4), _clamp((p - 0.5) / 0.5)
-        dfl.rounded_rectangle((T(0), T(0), T(w), T(h)), radius=r * SS, fill=_fill_color(col, th) + (255,))
+        _rrect_fill(fl, dfl, (T(0), T(0), T(w), T(h)), r * SS, _fill_color(col, th))
         seg, _tot = partial_path(pts, ps, closed=True)
         if len(seg) >= 2:
-            dln.line(seg, fill=col + (255,), width=lw, joint="curve")
+            _stroke(ln, dln, seg, col, lw, tip=0.0 < ps < 1.0)
         tcx, tcy, tw_, th_ = w / 2.0, h / 2.0, w * 0.86, h * 0.78
         ico = it.get("icon")
         if board_icons.usable(ico):
@@ -1332,7 +1373,8 @@ def render_item(it, p, th, W):
         size = int(min(_hi(it, W), rh * 0.62))
         while True:
             font = _font(th["body_font"], max(8, size) * SS)
-            need = [max(font.getlength(grid[r][c]) / SS for r in range(nr)) + 0.04 * W for c in range(ncol)]
+            need = [max(font.getlength("OK" if board_charts.parse_mark(grid[r][c])[0] is not None and not board_charts.parse_mark(grid[r][c])[1]
+                                       else grid[r][c]) / SS for r in range(nr)) + 0.04 * W for c in range(ncol)]
             if t_icons:
                 need[0] += t_isz + 0.012 * W
             if sum(need) <= w or size <= 9:
@@ -1379,6 +1421,23 @@ def render_item(it, p, th, W):
                         board_icons.paste(fl, ik, T(x_a + t_isz / 2.0), T(r * rh + rh / 2.0), int(t_isz * SS), a)
                     cx = T((x_a + t_isz + xe[1]) / 2.0)
                 _fa = (_fxe or {}).get("anim", "fade")
+                _mk, _mt = board_charts.parse_mark(s)
+                if _mk is not None and not _mt:                                   # sel berisi hanya centang / silang: digambar vektor
+                    _rr = min(rh * 0.30, 0.032 * W)
+                    _cy = T(r * rh + rh / 2.0)
+                    _col = (board_charts.MARK_OK if _mk else board_charts.MARK_NO)
+                    _ea = _clamp(a * 2.5)
+                    dln.ellipse((cx - T(_rr), _cy - T(_rr), cx + T(_rr), _cy + T(_rr)), fill=_col + (int(240 * _ea),))      # di layer garis (dfl bisa basi setelah _alpha)
+                    _mlw = max(2, int(T(_rr) * 0.30))
+                    if _mk:
+                        dln.line([(cx - T(_rr) * 0.46, _cy + T(_rr) * 0.02), (cx - T(_rr) * 0.12, _cy + T(_rr) * 0.36),
+                                  (cx + T(_rr) * 0.52, _cy - T(_rr) * 0.34)], fill=(255, 255, 255, int(255 * _ea)), width=_mlw, joint="curve")
+                    else:
+                        dln.line([(cx - T(_rr) * 0.34, _cy - T(_rr) * 0.34), (cx + T(_rr) * 0.34, _cy + T(_rr) * 0.34)],
+                                 fill=(255, 255, 255, int(255 * _ea)), width=_mlw)
+                        dln.line([(cx - T(_rr) * 0.34, _cy + T(_rr) * 0.34), (cx + T(_rr) * 0.34, _cy - T(_rr) * 0.34)],
+                                 fill=(255, 255, 255, int(255 * _ea)), width=_mlw)
+                    continue
                 if _fxe and _fxe.get("counter") and board_fx.has_countable(s):     # angka di sel tabel berhitung naik
                     shown, _sx = board_fx.count_string(s, a), cx - font.getlength(s) / 2.0
                     dtx.text((_sx + font.getlength(s) - font.getlength(shown), T(r * rh + rh / 2.0) - lh / 2.0), shown, font=font,
@@ -1403,7 +1462,7 @@ def render_item(it, p, th, W):
         pl = _clamp(p / 0.8)
         seg, _tot = partial_path([(T(a_), T(b_)) for a_, b_ in line_pts], pl)
         if len(seg) >= 2:
-            dln.line(seg, fill=col + (255,), width=lw + SS, joint="curve")
+            _stroke(ln, dln, seg, col, lw + SS, tip=0.0 < pl < 1.0)
             dln.ellipse((seg[0][0] - (lw + SS) / 2.0, seg[0][1] - (lw + SS) / 2.0,
                          seg[0][0] + (lw + SS) / 2.0, seg[0][1] + (lw + SS) / 2.0), fill=col + (255,))
         if p >= 0.75:
@@ -1411,7 +1470,7 @@ def render_item(it, p, th, W):
             tip = (T(pts[-1][0]), T(pts[-1][1]))
             hp = [tip, (tip[0] - hs * math.cos(ang - 0.45), tip[1] - hs * math.sin(ang - 0.45)),
                   (tip[0] - hs * math.cos(ang + 0.45), tip[1] - hs * math.sin(ang + 0.45))]
-            dln.polygon(hp, fill=col + (255,))
+            _poly(ln, dln, hp, col, soften=SS * 1.5)
         if it.get("label") and p > 0.6 and it.get("label_xy"):
             font = _font(th["body_font"], int(0.036 * W * SS))
             mx, my = T(it["label_xy"][0] - x0), T(it["label_xy"][1] - y0)
@@ -1443,7 +1502,7 @@ def render_item(it, p, th, W):
             seg = []
             dfl.rectangle((T(lx0 - m * 0.5), T(ly0), T(lx0 - m * 0.5 + (lx1 - lx0 + m) * _clamp(p)), T(ly1)), fill=col + (95,))
         if len(seg) >= 2:
-            dln.line(seg, fill=col + (255,), width=lw + SS, joint="curve")
+            _stroke(ln, dln, seg, col, lw + SS, tip=shape != "mark" and 0.0 < p < 1.0)
     out = Image.alpha_composite(Image.alpha_composite(fl, ln), tx)
     return _down(out, w + 2 * pad, h + 2 * pad)
 
@@ -1715,6 +1774,45 @@ def pick_hero(text):
     return HERO_KINDS[int(hashlib.sha1(t.strip().encode("utf-8")).hexdigest(), 16) % len(HERO_KINDS)]
 
 
+_HERO_CHOSEN = {}       # teks -> jenis ilustrasi (stabil per teks selama satu proses render)
+_HERO_RECENT = []       # jenis yang baru dipakai kartu judul / intro / hook sebelumnya (maks 3)
+
+
+def _hero_ranked(key):
+    """Jenis ilustrasi urut dari paling cocok: kata kunci dulu, sisanya berputar menurut hash teks (teks kosong: flow dulu)."""
+    words = re.findall(r"[a-z0-9]+", key)
+    scored = []
+    for kind, kws in _HERO_WORDS.items():
+        n = sum(1 for w in words for k in kws if w == k or (len(k) >= 4 and w.startswith(k)))
+        if n:
+            scored.append((-n, HERO_KINDS.index(kind), kind))
+    out = [k for _n, _i, k in sorted(scored)]
+    if not key:
+        return ["flow"] + [k for k in HERO_KINDS if k != "flow"]
+    off = int(hashlib.sha1(key.encode("utf-8")).hexdigest(), 16) % len(HERO_KINDS)
+    return out + [k for k in (HERO_KINDS[off:] + HERO_KINDS[:off]) if k not in out]
+
+
+def pick_hero_varied(text):
+    """Seperti pick_hero, tetapi menghindari jenis yang baru dipakai kartu lain di video yang sama (hook, intro, judul scene
+    jadi berbeda-beda). Teks yang sama selalu mendapat jenis yang sama selama proses render berjalan."""
+    key = str(text or "").strip().lower()
+    if key in _HERO_CHOSEN:
+        return _HERO_CHOSEN[key]
+    ranked = _hero_ranked(key)
+    kind = next((k for k in ranked if k not in _HERO_RECENT[-2:]), ranked[0])
+    _HERO_CHOSEN[key] = kind
+    _HERO_RECENT.append(kind)
+    del _HERO_RECENT[:-3]
+    return kind
+
+
+def hero_variant(text):
+    """Bilangan stabil 1..9973 dari teks kartu: mengubah tata letak coretan dekoratif latar (0 = latar bawaan)."""
+    key = str(text or "").strip().lower()
+    return 1 + int(hashlib.sha1(("v:" + key).encode("utf-8")).hexdigest()[:8], 16) % 9973 if key else 0
+
+
 def _hero(d, W, H, th, rng, sketch, name, kind="flow", nxt=None):
     u = min(W, 0.5625 * H)
     cx, cy = W / 2.0, 0.48 * H
@@ -1915,11 +2013,11 @@ def _hero(d, W, H, th, rng, sketch, name, kind="flow", nxt=None):
         _hero_flow(d, W, H, th, rng, sketch, name, nxt)
 
 
-def _make_base(name, W, H, hero, split=False):
+def _make_base(name, W, H, hero, split=False, variant=0):
     """Latar papan bertema (gradien + cahaya + tekstur + coretan dekoratif). hero=True menambah ilustrasi di tengah
     (untuk kartu judul / intro); hero=False dipakai di belakang elemen papan (dekorasi hanya halus di tepi)."""
     th = THEMES[name]
-    rng = random.Random(f"{name}-{W}x{H}-{hero or 0}")
+    rng = random.Random(f"{name}-{W}x{H}-{hero or 0}" + (f"-v{variant}" if variant else ""))
     grad = Image.linear_gradient("L").resize((W, H))
     img = Image.composite(Image.new("RGB", (W, H), th["bg2"]), Image.new("RGB", (W, H), th["bg"]), grad)
     acc = th["accent"]
@@ -2186,14 +2284,14 @@ def _make_base(name, W, H, hero, split=False):
 
 
 @lru_cache(maxsize=48)
-def _build_base(name, W, H, hero):
-    return _make_base(name, W, H, hero)
+def _build_base(name, W, H, hero, variant=0):
+    return _make_base(name, W, H, hero, False, variant)
 
 
 @lru_cache(maxsize=6)
-def _hero_pack(name, W, H, kind):
+def _hero_pack(name, W, H, kind, variant=0):
     """(latar tanpa ilustrasi, bagian-bagian ilustrasi) untuk animasi menggambar."""
-    return _make_base(name, W, H, kind, True)
+    return _make_base(name, W, H, kind, True, variant)
 
 
 def _make_part(lay, k):
@@ -2223,8 +2321,8 @@ class HeroAnim:
 
     def __init__(self, theme, W, H, text, duration):
         self.W, self.H = int(W), int(H)
-        self.kind = pick_hero(text)
-        self.base, self.parts = _hero_pack(_theme_name(theme), self.W, self.H, self.kind)
+        self.kind = pick_hero_varied(text)
+        self.base, self.parts = _hero_pack(_theme_name(theme), self.W, self.H, self.kind, hero_variant(text))
         n = len(self.parts)
         self.dur = max(0.6, float(duration))
         self.dpart = max(0.45, self.dur * 0.34)
@@ -2297,6 +2395,13 @@ class Board2D:
             if v_ not in (None, ""):
                 spec[k_] = board_fx.norm_anim(v_) if k_ == "text_anim" else board_fx.norm_bool(v_, True)
         self.slide_mode = bool((fx or {}).get("slide"))       # layar bergantian (geser) + efek panah antar layar
+        _en = fx_cv.norm_enter((fx or {}).get("enter"))       # cara kartu masuk (pop | flip | fold | blur | none)
+        if _en:
+            spec["enter"] = _en
+        _po = fx_cv.norm_post((fx or {}).get("post"))         # tampilan film papan: vignette, grain, blur, blend
+        if _po:
+            spec["post"] = _po
+        self.post_cfg = spec.get("post") or None
         self.slide_arrows = []
         if self.slide_mode:
             _sp, self.slide_arrows = slideify_spec(spec)
@@ -2312,7 +2417,13 @@ class Board2D:
             it["fx_eff"] = {"anim": own.get("anim") or spec["text_anim"],
                             "counter": spec["counter"] if own.get("counter") is None else own["counter"],
                             "cursor": spec["cursor"], "dur": 2.0}
-            it["pop_in"] = bool(spec["pop"]) and it["type"] in ("box", "photo")
+            it["pop_in"] = (bool(spec.get("pop", True)) or it.get("enter") == "pop") and it["type"] in ("box", "photo")
+            mode = it.get("enter") or spec.get("enter") or "pop"
+            if mode == "none":
+                it["pop_in"] = False
+            it["enter_eff"] = mode if (mode in ("flip", "fold", "blur") and it["type"] in ENTER_TYPES) else None
+            if it["enter_eff"]:
+                it["pop_in"] = False                        # satu efek masuk saja per kartu
         self.sent_starts = list(sent_starts or [base_t])
         self.base_t = float(base_t)
         self.base = self._make_base()
@@ -2321,8 +2432,8 @@ class Board2D:
         _parts = [str(x) for x in (title_sentences or []) if str(x).strip()]
         _parts += [str(e.get("text") or e.get("caption") or "") for e in self.spec["elements"]
                    if e.get("sentence", 0) == 0 and e["type"] in ("title", "text", "box", "chart", "diagram")]
-        self.hero_kind = pick_hero(" ".join(_parts))
-        self.title_base = _build_base(self.spec["theme"], self.W, self.H, self.hero_kind)
+        self.hero_kind = pick_hero_varied(" ".join(_parts))
+        self.title_base = _build_base(self.spec["theme"], self.W, self.H, self.hero_kind, hero_variant(" ".join(_parts)))
         self._hero_text = " ".join(_parts)
         self.hero_anim = None
         self.title_scene = None          # diisi saat fit_title_timeline: ilustrasi kartu judul digambar bertahap
@@ -2534,6 +2645,12 @@ class Board2D:
             if fade < 1.0:
                 spr = _alpha(spr, fade)
             ox, oy = it["rect"][0] - it["pad"], it["rect"][1] - it["pad"]
+            if it.get("enter_eff") and p < 0.34:       # kartu berputar / membuka / fokus (OpenCV, cadangan Pillow)
+                res = fx_cv.enter_sprite(spr, it["enter_eff"], p / 0.34)
+                if res is None:
+                    continue
+                spr, ddx, ddy = res
+                ox, oy = ox + ddx, oy + ddy
             if it.get("pop_in") and p < 0.34:        # kotak muncul membesar dengan pantulan kecil
                 sc_ = board_fx.pop_scale(p)
                 sw, sh = max(2, int(spr.width * sc_)), max(2, int(spr.height * sc_))
@@ -2544,6 +2661,12 @@ class Board2D:
                 self._packets(img, it, t - (it["t0"] + it["dur"]), fade, dx)
         if self.slide_mode:
             self._draw_step_strip(img, t)
+        if self.post_cfg:
+            try:
+                img = fx_cv.post(img.convert("RGB"), self.post_cfg, t)
+            except Exception as exc:       # noqa: BLE001  efek gagal -> papan tampil apa adanya
+                print(f"[board2d] efek tampilan gagal: {exc!r}", flush=True)
+                self.post_cfg = None
         return self._apply_camera(img, t) if self.cam_kf else img
 
     # ---- mode slide: geser antar layar + efek panah
@@ -2685,4 +2808,4 @@ class Board2D:
 
 def theme_image(W, H, theme=None, text=None):
     """Gambar diam latar intro: papan bertema + ilustrasi yang menyesuaikan tema `text` (teks intro)."""
-    return _build_base(_theme_name(theme), int(W), int(H), pick_hero(text)).copy()
+    return _build_base(_theme_name(theme), int(W), int(H), pick_hero_varied(text), hero_variant(text)).copy()

@@ -219,8 +219,9 @@ function PromptItem({ item, assetsApi, entities }) {
     }));
 }
 
-export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bgSource, bgMix = "off", stylePreset = "", scriptFormat = "", promptResult, setPromptResult, entities = [], entitiesApi }) {
+export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bgSource, bgMix = "off", collage = null, stylePreset = "", scriptFormat = "", promptResult, setPromptResult, entities = [], entitiesApi }) {
   const [kindOverride, setKindOverride] = useState("auto");
+  const [mixPick, setMixPick] = useState("auto");
   const [loading, setLoading] = useState(false);
   const [imageStyle, setImageStyle] = useState("auto");
   const [filmClipsMode, setFilmClipsMode] = useState("auto");
@@ -248,15 +249,20 @@ export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bg
   }
 
   const scenes = scenesApi.scenes || [];
+  // Mode gabung 2D untuk prompt: ikut tab Cerita, atau dipaksa kolase objek / kartu foto (slide). Render tetap memakai pengaturan tab Cerita.
+  const mix = mixPick === "auto" ? bgMix : mixPick;
+  const mixNote = { collage: "Satu prompt per objek (latar putih polos, gaya seragam) -> obj_scene_<n>_<k>.",
+    card: "Satu prompt per kartu foto (maks 4 per scene, komposisi 4:5) -> bg_scene_<n>_s1, _s2, ...",
+    off: "Prompt gambar / video / frame penuh untuk tiap scene." }[mix] || "";
   const assets = (assetsApi && assetsApi.assets) || {};
   const payloadScenes = () => scenes.map((s) => ({
     text: s.text, title: s.title || "", bg: s.bg || "", bg_frame_mode: s.bg_frame_mode || "fps",
     narration: isFilmScene(s) ? "off" : (s.narration || "on"), film_clips: filmClipsMode === "auto" ? "auto" : filmClips, film_dialog: filmDialog, film_style: filmStyle,
-    kind: sceneKind(s, assets, kindOverride),
+    kind: sceneKind(s, assets, bgSource === "file" && mix !== "off" ? "image" : kindOverride),
     entities: Array.isArray(s.entities) ? s.entities : [],
   }));
   const entKey = (entities || []).map((e) => `${e.id}:${e.type}:${e.name}:${e.desc}`).join("~");
-  const signature = (list) => `${imageStyle}|${scriptFormat}|${entKey}\n` + list.map((s) => `${s.kind}|${s.bg_frame_mode}|${s.narration}|${s.narration === "off" ? `${s.film_clips}|${s.film_dialog}|${s.film_style}` : ""}|${(s.entities || []).join(",")}|${s.text}`).join("\n");
+  const signature = (list) => `${mix}|${imageStyle}|${scriptFormat}|${entKey}\n` + list.map((s) => `${s.kind}|${s.bg_frame_mode}|${s.narration}|${s.narration === "off" ? `${s.film_clips}|${s.film_dialog}|${s.film_style}` : ""}|${(s.entities || []).join(",")}|${s.text}`).join("\n");
 
   const onMake = async () => {
     if (loading) return;
@@ -266,7 +272,7 @@ export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bg
     try {
       const data = await api("/api/scene-prompts", {
         method: "POST",
-        json: { video_theme: theme || "", intro_text: introText || "", bg_source: bgSource || "file", bg_mix: bgSource === "file" ? bgMix : "off", style_preset: stylePreset || "", script_format: scriptFormat || "", image_style: imageStyle === "auto" ? "" : imageStyle, entities: (entities || []).map((e) => ({ id: e.id, type: e.type, name: e.name, desc: e.desc, file: e.file || "" })), scenes: list },
+        json: { video_theme: theme || "", intro_text: introText || "", bg_source: bgSource || "file", bg_mix: bgSource === "file" ? mix : "off", collage: bgSource === "file" && mix === "collage" ? (collage || undefined) : undefined, style_preset: stylePreset || "", script_format: scriptFormat || "", image_style: imageStyle === "auto" ? "" : imageStyle, entities: (entities || []).map((e) => ({ id: e.id, type: e.type, name: e.name, desc: e.desc, file: e.file || "" })), scenes: list },
       });
       setResult({ ...data, sig: signature(list) });
     } catch (err) {
@@ -277,7 +283,7 @@ export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bg
   };
 
   const stale = !!result && !!result.sig && result.sig !== signature(payloadScenes());
-  const kinds = scenes.map((s) => sceneKind(s, assets, kindOverride));
+  const kinds = scenes.map((s) => sceneKind(s, assets, bgSource === "file" && mix !== "off" ? "image" : kindOverride));
   const hasFilm = scenes.some(isFilmScene);
   const isI2V = (it) => /^(Gerak|Gambar awal)/i.test(String(it.label || ""));
   const isT2V = (it) => /text-to-video/i.test(String(it.label || ""));
@@ -289,8 +295,17 @@ export default function PromptPanel({ assetsApi, scenesApi, theme, introText, bg
 
   return h("div", { style: BOX },
     h("div", { style: TITLE }, "Prompt Gambar/Video"),
-    h("label", { style: { fontSize: 12, fontWeight: 600, color: "#374151", display: "block", marginBottom: 4 } }, "Jenis background"),
-    h(Select, { value: kindOverride, onChange: setKindOverride, options: KIND_OPTIONS, style: { marginBottom: 6 } }),
+    bgSource === "file" && h("label", { style: { fontSize: 12, fontWeight: 600, color: "#374151", display: "block", marginBottom: 4 } }, "Mode gabung 2D"),
+    bgSource === "file" && h(Select, {
+      value: mixPick, onChange: setMixPick, style: { marginBottom: 4 },
+      options: [["auto", `Ikut tab Cerita (${{ off: "tidak digabung", card: "kartu foto", collage: "kolase objek" }[bgMix] || "tidak digabung"})`],
+        ["collage", "Kolase objek"], ["card", "Kartu foto (slide)"]],
+    }),
+    bgSource === "file" && h("div", { style: { ...HINT, marginBottom: 6 } }, mixNote),
+    bgSource === "file" && mixPick !== "auto" && mixPick !== bgMix && h("div", { style: { fontSize: 11, color: "#B45309", marginBottom: 6 } },
+      `Render memakai Gabung 2D di tab Cerita (${{ off: "tidak digabung", card: "kartu foto", collage: "kolase objek" }[bgMix] || "tidak digabung"}). Samakan sebelum generate video.`),
+    !(bgSource === "file" && mix !== "off") && h("label", { style: { fontSize: 12, fontWeight: 600, color: "#374151", display: "block", marginBottom: 4 } }, "Jenis background"),
+    !(bgSource === "file" && mix !== "off") && h(Select, { value: kindOverride, onChange: setKindOverride, options: KIND_OPTIONS, style: { marginBottom: 6 } }),
     h("label", { style: { fontSize: 12, fontWeight: 600, color: "#374151", display: "block", marginBottom: 4 } }, "Gaya gambar"),
     h(Select, { value: imageStyle, onChange: setImageStyle, options: styleOptions, style: { marginBottom: 6 } }),
     h("label", { style: { fontSize: 12, fontWeight: 600, color: "#374151", display: "block", marginBottom: 4 } }, "Klip per scene film"),

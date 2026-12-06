@@ -1008,3 +1008,129 @@ def generate(theme, intro_text, raw_scenes, gemini_api_key=None, model=None, sty
     res, warnings = compose(scenes, ai, intro_text, style_hint, character_hint, photo_card=photo_card, script_format=script_format, ents=ents)
     res["warnings"] = warnings
     return res
+
+
+# ---------------------------------------------------------------- kolase objek (bg_mix = collage)
+# Satu objek = satu gambar: obj_scene_<n>_<k> (k urut mengikuti alur narasi). Gaya seragam supaya kolase kompak.
+_SUFFIX_OBJECT = ("single isolated object, die-cut sticker / paper cut-out style, centered, the whole object fully visible and not cropped, "
+                  "plain flat pure white background with nothing else (no ground, no shadow, no scene), square composition, "
+                  "no text, no letters, no watermark")
+_SUFFIX_PLAIN_BG = ("vertical 9:16, plain empty backdrop with a subtle paper texture, nothing on it, no objects, no people, "
+                    "no text, no letters, no watermark")
+MAX_COLLAGE_OBJECTS = 16      # per scene (batas atas mutlak; efektif min(ini, MAX_PER_SENTENCE x jumlah kalimat))
+MAX_PER_SENTENCE = 4          # sama dengan collage.MAX_PER_SENT
+
+
+def _collage_quota(n_sent):
+    """(minimal, target, maksimal) objek per scene: kolase = BANYAK gambar, minimal satu per kalimat, target sekitar dua per kalimat."""
+    n_sent = max(1, n_sent)
+    hi = min(MAX_COLLAGE_OBJECTS, MAX_PER_SENTENCE * n_sent)
+    return min(hi, max(2, n_sent)), min(hi, max(3, 2 * n_sent)), hi
+
+
+def build_collage_prompt(theme, intro_text, scenes, style_hint="", script_format="", with_bg=False):
+    lines = []
+    for i, s in scenes:      # scenes = [(nomor scene, scene)]
+        lo, tgt, hi = _collage_quota(len(s["sents"]))
+        lines.append(f"Scene {i} (sentences numbered from 0) - write {tgt} objects (minimum {lo}, maximum {hi}):\n"
+                     + "\n".join(f"  {k}. {t}" for k, t in enumerate(s["sents"])))
+    fields = ['"i": scene number',
+              f'"objects": [{{"sentence": sentence number (integer, from 0), "word": "ONE word copied exactly from that sentence (same spelling) '
+              f'that triggers the object when spoken; empty string if none fits", "object": "English, max 20 words: ONE single physical object '
+              f'drawn as a flat sticker, true to its look (shape, colors, material)"}}] (the object count stated for that scene, in story order; '
+              f'EVERY sentence gets at least 1 object, rich sentences get 2 to {MAX_PER_SENTENCE}, never more than {MAX_PER_SENTENCE} per sentence)']
+    if with_bg:
+        fields.append('"bg": "English, max 14 words: color and texture of a plain empty backdrop that fits the mood of this scene"')
+    return (
+        "You plan the images for an explainer video in the Vox cut-out collage style: MANY small objects pop up one after another on a plain paper "
+        "backdrop, each exactly when its trigger word is spoken in the narration. A collage needs many images, so never be stingy: "
+        "cover every sentence and every concrete noun, action or idea worth showing.\n"
+        "Rules: output ONLY valid JSON. English prompts, concise, concrete and visual. ONE object per image: a single thing (laptop, coin, "
+        "megaphone, house), never a whole scene, never several objects, no background. Every object in a scene must be DIFFERENT "
+        "(no duplicates, no near-duplicates). Abstract ideas become a simple symbolic object "
+        "(idea = light bulb, growth = potted plant, danger = warning sign). People only as ONE simple character cut-out when the sentence is "
+        "truly about a person. No text, letters, logos or brand names on the objects. All objects share one flat art style.\n"
+        + script_formats.visual_block(script_format) + "\n"
+        f"Video theme: {theme or '-'}\n"
+        + (f"Opening text: {intro_text}\n" if (intro_text or "").strip() else "")
+        + (f"Required global visual style (the \"style\" field MUST express this): {style_hint}\n" if style_hint else "")
+        + "\n" + "\n".join(lines) + "\n\n"
+        "JSON schema:\n{\n  \"style\": \"one shared art style for ALL objects: medium, palette, line, shading. English, max 25 words\",\n"
+        "  \"scenes\": [ {" + ", ".join(fields) + "} ]\n}\n")
+
+
+def _word_in(word, sent):
+    w = re.sub(r"[^\w]+", "", str(word or "").lower())
+    return bool(w) and any(w == re.sub(r"[^\w]+", "", t.lower()) for t in str(sent or "").split())
+
+
+def compose_collage(scenes, ai, style_hint="", with_bg=False):
+    """Jawaban AI + aturan tetap -> prompt objek per scene (obj_scene_<n>_<k>). Mengembalikan (hasil, peringatan)."""
+    warnings = []
+    style = _words(style_hint, 45) if style_hint else _words(ai.get("style"), 30)
+    by_i = {}
+    for pos, it in enumerate([x for x in (ai.get("scenes") or []) if isinstance(x, dict)]):
+        try:
+            by_i[int(it.get("i"))] = it
+        except (TypeError, ValueError):
+            by_i.setdefault(pos + 1, it)
+    res_scenes = []
+    for n, s in scenes:      # scenes = [(nomor scene, scene)]
+        it = by_i.get(n) or {}
+        n_sent = len(s["sents"])
+        lo, _tgt, hi = _collage_quota(n_sent)
+        objs, per, seen = [], {}, set()
+        for o in [x for x in (it.get("objects") if isinstance(it.get("objects"), list) else []) if isinstance(x, dict)]:
+            desc = _strip_ar(_words(o.get("object"), 26))
+            if not desc or _norm(desc) in seen:
+                continue
+            try:
+                sn = int(o.get("sentence"))
+            except (TypeError, ValueError):
+                sn = len(objs) * n_sent // max(1, len(objs) + 1)
+            sn = max(0, min(n_sent - 1, sn))
+            if per.get(sn, 0) >= MAX_PER_SENTENCE or len(objs) >= hi:
+                continue
+            per[sn] = per.get(sn, 0) + 1
+            seen.add(_norm(desc))
+            word = " ".join(str(o.get("word") or "").split()).split(" ")[0][:30]
+            objs.append((sn, word if _word_in(word, s["sents"][sn]) else "", desc))
+        if not objs:      # AI tidak memberi objek: satu objek per kalimat (maks 4) dari teks kalimat
+            warnings.append(f"Scene {n}: AI tidak memberi objek, memakai kalimat narasi sebagai deskripsi (edit manual).")
+            missing = list(range(min(n_sent, MAX_PER_SENTENCE)))
+        else:      # kalimat tanpa objek diisi dari teks kalimat agar kolase tidak bolong
+            missing = [k for k in range(n_sent) if not per.get(k)][:max(0, hi - len(objs))]
+            if missing:
+                warnings.append(f"Scene {n}: {len(missing)} kalimat belum punya objek, diisi dari teks kalimat (edit manual atau buat ulang).")
+        for k in missing:
+            objs.append((k, "", _words(s["sents"][k], 14)))
+        objs.sort(key=lambda x: x[0])
+        items = []
+        for k, (sn, word, desc) in enumerate(objs, 1):
+            label = f"Objek {k} (kalimat {sn + 1}" + (f", kata \"{word}\")" if word else ")")
+            items.append({"label": label, "file": f"obj_scene_{n}_{k}", "sentence": sn, "word": word,
+                          "prompt": _join(desc, style, _SUFFIX_OBJECT)})
+        if with_bg:
+            bg = _words(it.get("bg"), 18) or "soft warm off-white paper"
+            items.append({"label": "Latar polos scene", "file": f"bg_scene_{n}", "prompt": _join(bg, style, _SUFFIX_PLAIN_BG)})
+        res_scenes.append({"index": n - 1, "kind": "image", "kind_label": f"kolase objek, {len(objs)} gambar", "mode": None, "items": items})
+    return {"style": style, "character": "", "intro": None, "scenes": res_scenes, "collage": True}, warnings
+
+
+def generate_collage(theme, intro_text, raw_scenes, gemini_api_key=None, model=None, style_hint="", script_format="", with_bg=False):
+    """Satu panggilan AI -> prompt objek kolase per scene. Scene mode film dilewati. Melempar ValueError/RuntimeError berpesan Indonesia."""
+    scenes = [(n, s) for n, s in enumerate(prepare_scenes(raw_scenes), 1) if not s.get("film")]      # nomor scene tetap (aset obj_scene_<n>_<k>)
+    if not scenes:
+        raise ValueError("Belum ada scene bernarasi. Mode film tidak didukung kolase objek.")
+    story_gen._load_env()
+    key = (gemini_api_key or "").strip() or os.environ.get("GEMINI_API_KEY", "")
+    if not key and not os.environ.get("GROQ_API_KEY"):
+        raise RuntimeError("API key AI belum diatur (GEMINI_API_KEY atau GROQ_API_KEY).")
+    n_obj = sum(_collage_quota(len(s["sents"]))[1] for _n, s in scenes)      # target objek seluruh scene -> anggaran token (~55 token/objek)
+    ai = story_gen._ai_json(build_collage_prompt(theme, intro_text, scenes, style_hint, script_format, with_bg), key,
+                            model or story_gen.GEMINI_DEFAULT_MODEL, expect="object", max_tokens=min(16000, max(4000, 800 + 60 * n_obj + 60 * len(scenes))), tag="prompt-objek")
+    if not ai:
+        raise RuntimeError("AI tidak menjawab (cek koneksi/API key atau coba lagi).")
+    res, warnings = compose_collage(scenes, ai, style_hint, with_bg)
+    res["warnings"] = warnings
+    return res

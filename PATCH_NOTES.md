@@ -1,3 +1,28 @@
+# Patch: kolase objek (gaya Vox) - frontend, template, uji
+
+Sumber background = Gambar/video + **Gabung 2D = Kolase objek** (`bg_mix: collage`). Satu objek = satu PNG transparan `obj_scene_<n>_<k>`; objek muncul di atas kertas saat kata pemicunya diucapkan. Backend (`storyvid/collage.py`, `storyvid/cutout.py`, `main.py`, `app.py`, `prompt_gen.generate_collage`) sudah ada; patch ini menambah sisi pemakai.
+
+- Tab Cerita: kartu **Kolase objek** (gaya masuk, gerak bawaan, latar kertas / warna / gambar, tema kertas, tampilan film). Disimpan di `pengaturan_video.collage`.
+- Tab Scene: daftar objek yang bisa diedit (`CollageObjects.jsx`): thumbnail, kalimat, kata pemicu, posisi, ukuran, hilang, gaya masuk, gerak; urutkan / hapus; **Muat dari aset**, **Susun dengan AI** (`/api/collage-plan`), **Otomatis** (kosongkan daftar). Hasilnya jadi `scene2d` `{"style":"collage","objects":[...]}` di scene.
+- `GenerateForm.jsx`: state `collage`, payload, impor JSON; `scene2d` kolase hanya dikirim bila mode kolase aktif. `SceneTab` menerima `bgMix`; `PromptPanel` mengirim `collage` ke `/api/scene-prompts`. `storyExport.js` menyimpan `collage`.
+- Template baru `templates/template_5_kolase_objek.json`; `BACA_SAYA.md` diperbarui (tabel template + bagian "Kolase objek").
+- **Perlu `npm run build`** (sudah dijalankan: lulus; `frontend/dist` terbarui).
+- Teruji (`python tests/test_kolase.py`, tanpa jaringan): cutout (latar putih dibuang, lubang di dalam objek utuh, PNG transparan dan gambar tanpa latar polos tidak diubah); render `CollageBoard` dengan PNG buatan (waktu muncul sesuai kata pemicu, objek tidak masuk zona teks, 11 gaya masuk, latar gambar + post film); endpoint upload, `collage-assets`, `collage-plan` (cadangan sebar rata), `_clean_collage_opts`.
+- Render penuh offline (`main.py --dummy-tts --bg-mix collage`, 2 scene): objek muncul setelah kartu judul 3 dtk, berurutan sesuai scene dan kalimat. Tanpa API key AI, scene tanpa `scene2d` jatuh ke sebar rata.
+- Belum: tampilan UI di browser dan hasil render belum dilihat langsung; AI penata (`ai_plan`) belum diuji dengan key asli.
+
+---
+
+# Patch: objek matematika, morphing, dan efek OpenCV di papan 2D
+
+- Objek baru (`storyvid/board_math.py`, didaftarkan lewat titik sambung `NORM`/`SIZE`/`PARTS` di `board_charts.py`): chart `function` (ekspresi aman via AST, numpy bila ada) dan `morph`; diagram `shapemorph`, `numberline`, `geometry`, `flowchart` (konektor lengkung). Jenis terdeteksi otomatis dari field (`funcs`, `from`+`to`, `edges`).
+- Morphing (`storyvid/morph.py`): kontur di-resample sama banyak, disejajarkan, diinterpolasi per frame (numpy; Python murni bila tidak ada).
+- Efek (`storyvid/fx_cv.py`): `warpPerspective` untuk kartu `flip` / `fold`, blur masuk, lalu vignette, grain, blur, blend mode (multiply, screen, overlay, soft_light, add, darken, lighten) dan preset film/cinema/vintage/warm/soft. Kunci baru: `enter` (elemen / `scene2d`), `post` (`scene2d`), scene `bg2d_enter`, `bg2d_post`. Cadangan Pillow bila OpenCV tidak ada.
+- Berkas diubah: board_charts.py, board2d.py, renderer.py, assets.py, story_gen.py (prompt), requirements.txt (numpy), BACA_SAYA.md. Frontend tidak berubah.
+- Teruji: 17 contoh x 4 tema, normalisasi ulang lewat JSON, ekspresi berbahaya ditolak, semua mode enter x preset post, jalur Pillow (`STORYVID_CV=0`). Tampilan belum dilihat langsung.
+
+---
+
 # Patch: preview scene sebelum render penuh
 
 Di tab Scene, tiap scene punya tombol **Preview**. Modal menawarkan dua mode dan dua jenis suara.

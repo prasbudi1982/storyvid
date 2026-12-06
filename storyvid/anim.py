@@ -12,6 +12,7 @@ import random
 import subprocess
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
+from . import fx_cv
 
 from .easing import out_cubic
 from .font_styles import get_style, resolve_font_file, DEFAULT_STYLE
@@ -565,6 +566,42 @@ def _composite_at(base_rgba, img, x, y):
     base_rgba.alpha_composite(img.crop((sx0, sy0, sx1, sy1)), (x + sx0, y + sy0))
 
 
+ENTER_T = 0.65       # detik: lama efek kartu masuk (pop / flip / fold / blur)
+
+
+def enter_card(layer, mode, u):
+    """Efek KARTU MASUK pada layer RGBA transparan seukuran layar (panel + teks sekaligus), progres u 0-1.
+    mode: pop | flip | fold | blur (sama dengan kartu papan 2D); kosong / none / u >= 1 = tanpa perubahan."""
+    mode = str(mode or "").strip().lower()
+    if mode in ("", "none") or u >= 1.0:
+        return layer
+    empty = Image.new("RGBA", layer.size, (0, 0, 0, 0))
+    if u <= 0.0:
+        return empty
+    bb = layer.getbbox()
+    if not bb:
+        return layer
+    spr = layer.crop(bb)
+    if mode == "pop":
+        x = u - 1.0
+        e = 1.0 + 2.70158 * x ** 3 + 1.70158 * x * x           # ease-out-back: membesar sedikit lewat lalu menetap
+        sc = max(0.05, 0.78 + 0.22 * e)
+        nw, nh = max(1, int(spr.width * sc)), max(1, int(spr.height * sc))
+        spr = _scale_alpha(spr.resize((nw, nh), Image.BILINEAR), min(1.0, u * 2.6))
+        px, py = bb[0] + (bb[2] - bb[0] - nw) // 2, bb[1] + (bb[3] - bb[1] - nh) // 2
+    else:
+        try:
+            res = fx_cv.enter_sprite(spr, mode, u)
+        except Exception:      # noqa: BLE001  efek gagal -> kartu tampil biasa
+            return layer
+        if res is None:
+            return empty
+        spr, dx, dy = res
+        px, py = bb[0] + dx, bb[1] + dy
+    _composite_at(empty, spr, int(px), int(py))
+    return empty
+
+
 def _apply_quote_panel(base_rgba, panel, t, bg=None):
     """Panel memudar masuk dan border kiri memanjang ke bawah (t = detik sejak teks mulai).
     Latar bergerak (api/darah) memilih frame menurut t; kaca buram memburamkan `bg` (default: base_rgba sendiri,
@@ -709,7 +746,7 @@ def render_handwriting(text, out_path, w, h, fps, duration=5.0,
                        bg_color=TYPE_BG_FALLBACK, color=None,
                        hold=0.0, cursor=True, glow=None, shadow=None,
                        style_id=None, quote=None, font_size_pct=None,
-                       lead_frames=0, tail_frames=0, typing_frames_n=None, bg_fx=None, anim=None, backdrop=None):
+                       lead_frames=0, tail_frames=0, typing_frames_n=None, bg_fx=None, anim=None, backdrop=None, enter=None):
     """Render typewriter modern dengan style font.
 
     - style_id: id dari storyvid.font_styles.FONT_STYLES (default 'elegant_white')
@@ -903,12 +940,23 @@ def render_handwriting(text, out_path, w, h, fps, duration=5.0,
 
             # --- Komposit: bg -> panel quote -> text (glow) ---
             base_rgba = bg_cur.convert("RGBA")
-            if panel is not None and gi >= lead_frames:       # panel quote baru muncul saat mengetik mulai
-                _apply_quote_panel(base_rgba, panel, i / fps)
-            if glow_cfg:
-                frame = _composite_glow(base_rgba, text_layer, glow_cfg[0], glow_cfg[1])
+            _eu = (i / fps) / ENTER_T if gi >= lead_frames else 0.0
+            if enter and str(enter) != "none" and _eu < 1.0:   # efek kartu masuk: panel + teks dibungkus satu layer
+                over = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+                if panel is not None and gi >= lead_frames:
+                    _apply_quote_panel(over, panel, i / fps, bg=base_rgba)
+                if glow_cfg:
+                    over = _composite_glow(over, text_layer, glow_cfg[0], glow_cfg[1])
+                else:
+                    over = Image.alpha_composite(over, text_layer)
+                frame = Image.alpha_composite(base_rgba, enter_card(over, enter, _eu))
             else:
-                frame = Image.alpha_composite(base_rgba, text_layer)
+                if panel is not None and gi >= lead_frames:       # panel quote baru muncul saat mengetik mulai
+                    _apply_quote_panel(base_rgba, panel, i / fps)
+                if glow_cfg:
+                    frame = _composite_glow(base_rgba, text_layer, glow_cfg[0], glow_cfg[1])
+                else:
+                    frame = Image.alpha_composite(base_rgba, text_layer)
 
             proc.stdin.write(frame.convert("RGB").tobytes())
 
@@ -1045,7 +1093,7 @@ class QuoteCard:
             self._cache[key] = hit
         return hit
 
-    def apply(self, img, t, dur, anim=None, glow=None, reveal=None):
+    def apply(self, img, t, dur, anim=None, glow=None, reveal=None, enter=None):
         """Gambar kartu pada `img` (RGB) untuk waktu t; kembalikan gambar RGB baru.
         reveal: lama (detik) teks muncul untuk typewriter / kata demi kata (default: otomatis dari dur)."""
         anim = anim if anim in INTRO_ANIMS else "fade"
@@ -1082,6 +1130,8 @@ class QuoteCard:
             over = _composite_glow(over, layer, g[0], g[1])
         else:
             over = Image.alpha_composite(over, layer)
+        if enter:
+            over = enter_card(over, enter, t / ENTER_T)
         if out_a < 1.0:
             over = _scale_alpha(over, out_a)
         return Image.alpha_composite(base, over).convert("RGB")
@@ -1160,7 +1210,7 @@ class RecapCard:
             ty += self.fs * 1.22
         return lay
 
-    def apply(self, img, t, dur, times):
+    def apply(self, img, t, dur, times, enter=None):
         out_a = max(0.0, min(1.0, (dur - t) / QCARD_OUT)) if dur > 0 else 1.0
         over = _scale_alpha(self.panel, out_cubic(min(1.0, t / 0.4)))
         if self.title_layer is not None:
@@ -1172,6 +1222,8 @@ class RecapCard:
                 continue
             r_ = ImageChops.offset(row, 0, int((1.0 - e) * self.fs * 0.5)) if e < 1.0 else row
             over = Image.alpha_composite(over, _scale_alpha(r_, e) if e < 1.0 else r_)
+        if enter:
+            over = enter_card(over, enter, t / ENTER_T)
         if out_a < 1.0:
             over = _scale_alpha(over, out_a)
         return Image.alpha_composite(img.convert("RGBA"), over).convert("RGB")

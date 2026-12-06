@@ -12,7 +12,7 @@ import time
 
 from PIL import Image, ImageOps
 
-from storyvid import assets, audio, board2d, dialog, scene2d, story_gen, tts, tts_presets, vidchain
+from storyvid import assets, audio, board2d, collage, dialog, scene2d, script_formats, story_gen, tts, tts_presets, vidchain
 from storyvid.audio import mix_bgm, typing_click_track, mix_audio, mix_ambience
 from storyvid.anim import iter_video_frames, render_handwriting, INTRO_ANIMS, QuoteCard, RecapCard
 from storyvid.renderer import SceneRender, TitleFx
@@ -68,7 +68,9 @@ def _resolve_board(sc, n, sentences, title, api_key=None):
     if spec is None:
         _cards = [(("foto" if len(sc.get("_mix_photos") or []) == 1 else f"foto{k + 1}"), ph["sentence"])
                   for k, ph in enumerate(sc.get("_mix_photos") or [])]
-        key = hashlib.sha1(json.dumps(["board-v2p" if _cards else "board-v1", sentences, title, _cards], ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
+        _fmt = "bandingkan" if script_formats.clean_id(sc.get("script_format")) == "bandingkan" else ""      # hanya format yang memengaruhi papan
+        _key_src = ["board-v2p" if _cards else "board-v1", sentences, title, _cards] + ([_fmt] if _fmt else [])      # format lain: kunci cache lama tetap
+        key = hashlib.sha1(json.dumps(_key_src, ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
         cache_file = os.path.join(PROJ, "cache", "scene2d", f"board-{key}.json")
         if os.path.isfile(cache_file):
             try:
@@ -80,7 +82,7 @@ def _resolve_board(sc, n, sentences, title, api_key=None):
             story_gen._load_env()
             print(f"[scene {n}] papan: AI menyusun elemen dari cerita ...", flush=True)
             spec = story_gen.board_spec_for_scene(sentences, api_key or os.environ.get("GEMINI_API_KEY"), tag=f"scene {n}",
-                                                  photos=_cards)
+                                                  photos=_cards, script_format=_fmt or None)
             if spec is None:
                 print(f"[scene {n}] papan: AI tidak tersedia -> alur kotak dari kalimat", flush=True)
                 spec = board2d.heuristic_board_spec(sentences, title=title)    # tidak di-cache
@@ -141,6 +143,80 @@ def _apply_bg_mix(sc, n):
     return True
 
 
+def _apply_collage(sc, n):
+    """Kolase objek (bg_mix=collage): scene dirender sebagai kolase dari aset obj_scene_<n>_<k> (PNG transparan, 1 objek = 1 gambar).
+    Tidak untuk mode film, atau scene tanpa aset objek (-> latar biasa)."""
+    sc.pop("_collage_objs", None)
+    if str(sc.get("bg_mix") or "off").lower() != "collage" or str(sc.get("bg_source") or "file").lower() != "file":
+        return False
+    if _narration_off(sc):
+        print(f"[scene {n}] kolase dilewati: mode film tidak didukung", flush=True)
+        return False
+    found = collage.resolve_assets(PROJ, n, sc.get("scene2d"))
+    if not found:
+        print(f"[scene {n}] kolase dilewati: tidak ada aset obj_scene_{n}_1 -> latar biasa", flush=True)
+        return False
+    sc["_collage_objs"] = found
+    sc["bg_source"] = "2d"          # dirender lewat jalur latar 2D dengan CollageBoard
+    return True
+
+
+def _resolve_collage(sc, n, sentences, api_key=None):
+    """Spesifikasi kolase scene: dari JSON (scene2d style=collage), cache, atau AI melihat gambar objek (cadangan: sebar rata)."""
+    objs = sc.pop("_collage_objs", None) or []
+    n_sent = max(1, len(sentences))
+    names, paths = [x[0] for x in objs], [x[1] for x in objs]
+    spec = None
+    manual = False
+    if isinstance(sc.get("scene2d"), dict) and sc["scene2d"].get("style") == "collage":      # spesifikasi manual dari JSON / daftar objek di tab Scene
+        spec = collage.normalize_spec(sc["scene2d"], n_sent)
+        manual = bool(spec["objects"])
+        if spec["objects"]:
+            print(f"[scene {n}] kolase: spesifikasi dari JSON ({len(spec['objects'])} objek)", flush=True)
+        else:
+            spec = None
+    if spec is None:
+        sig = []
+        for _nm, _p in objs:
+            try:
+                sig.append((_nm, os.path.getsize(_p), int(os.path.getmtime(_p))))
+            except OSError:
+                sig.append((_nm, 0, 0))
+        key = hashlib.sha1(json.dumps(["collage-v2", sentences, sig], ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
+        cache_file = os.path.join(PROJ, "cache", "scene2d", f"collage-{key}.json")
+        if os.path.isfile(cache_file):
+            try:
+                spec = collage.normalize_spec(json.load(open(cache_file, encoding="utf-8")), n_sent)
+                print(f"[scene {n}] kolase: dari cache", flush=True)
+            except (OSError, ValueError):
+                spec = None
+        if spec is None or not spec["objects"]:
+            story_gen._load_env()
+            print(f"[scene {n}] kolase: AI menata {len(names)} objek dari cerita ...", flush=True)
+            spec = collage.ai_plan(names, paths, sentences, api_key or os.environ.get("GEMINI_API_KEY"), tag=f"scene {n}")
+            if spec is None or not spec["objects"]:
+                print(f"[scene {n}] kolase: AI tidak tersedia -> objek disebar rata mengikuti kalimat", flush=True)
+                spec = collage.heuristic_plan(names, n_sent)       # tidak di-cache
+            else:
+                try:
+                    os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+                    json.dump(spec, open(cache_file, "w", encoding="utf-8"), ensure_ascii=False)
+                except OSError:
+                    pass
+    spec = collage.attach_paths(spec, PROJ)
+    spec = collage.apply_options(spec, sc.get("collage_opts"), PROJ, n, scene_bg=str(sc.get("bg") or ""), manual=manual)
+    if not spec["objects"]:
+        sc["bg_source"] = "file"
+        sc.pop("scene2d", None)
+        print(f"[scene {n}] kolase: tidak ada objek yang bisa dipakai -> latar biasa", flush=True)
+        return False
+    sc["scene2d"] = spec
+    sc.pop("title_scene2d", None)
+    print(f"[scene {n}] kolase: " + ", ".join(f"{o['name']}@{o['sentence'] + 1}" + (f"({o['word']})" if o["word"] else "")
+                                             for o in spec["objects"]), flush=True)
+    return True
+
+
 def _resolve_scene2d(sc, n, api_key=None):
     """Latar 2D otomatis (bg_source=2d): satu gaya saja, yaitu papan presentasi untuk video explainer.
 
@@ -150,6 +226,8 @@ def _resolve_scene2d(sc, n, api_key=None):
         sc.pop("scene2d", None)
         return False
     sentences = [x for x in assets.split_into_sentences(str(sc.get("text", ""))) if x.strip()]
+    if sc.get("_collage_objs") is not None:       # kolase objek (diset _apply_collage)
+        return _resolve_collage(sc, n, sentences, api_key)
     title = str(sc.get("title") or "").strip()
     return _resolve_board(sc, n, sentences, title, api_key)
 
@@ -817,6 +895,8 @@ def main():
                     help="hook pembuka: kalimat menarik diputar (suara + kartu quote) SEBELUM intro. off | auto (kalimat "
                          "hook di cerita, atau dipilih otomatis) | text (pakai --hook-text)")
     ap.add_argument("--hook-text", metavar="TEKS", default=None, help="kalimat hook (mode text; mode auto memakainya bila diisi)")
+    ap.add_argument("--card-enter", metavar="EFEK", default="", choices=["", "pop", "flip", "fold", "blur", "none"],
+                    help="efek kartu masuk untuk intro, hook, dan ringkasan (kosong = animasi bawaan gaya teks)")
     ap.add_argument("--hook-anim", metavar="GAYA", default="word", choices=INTRO_ANIMS,
                     help="gaya animasi teks hook: " + ", ".join(INTRO_ANIMS) + " (default word)")
     ap.add_argument("--hook-duration", type=float, default=None,
@@ -1038,6 +1118,7 @@ def main():
             sc["text_dialog"] = sc["text"]
             sc["text"] = dialog.display_text(_turns)
         _apply_bg_mix(sc, n)
+        _apply_collage(sc, n)
         _resolve_clip_chain(sc, n, W, H, a.fps)
         narr_off = _narration_off(sc)
         if narr_off:        # mode film: teks scene hanya catatan; tidak dibacakan dan tidak ditampilkan
@@ -1601,7 +1682,7 @@ def main():
                                                                       (_zw - W) // 2 + W, (_zh - H) // 2 + H))
             _tt = max(0.0, _t - 0.15)
             emit(_hk_card.apply(_bgz, _tt, _hk_dur - 0.15, a.hook_anim,
-                                reveal=max(0.4, hook_speech * 0.92)).tobytes())
+                                reveal=max(0.4, hook_speech * 0.92), enter=a.card_enter or None).tobytes())
     remaining = list(enumerate(title_imgs))  # default: semua title dirender biasa (tanpa typewriter)
     if a.intro_text:
         intro_path = os.path.join(BUILD, "intro.mp4")
@@ -1630,6 +1711,7 @@ def main():
             hold=0.0,  # tidak ada hold internal; lead/tail diatur eksplisit di sini
             lead_frames=lead_frames, tail_frames=tail_frames, typing_frames_n=typing_frames,
             bg_fx=_bg_cb, anim=getattr(a, "intro_anim", None), backdrop=getattr(a, "intro_bg", None),
+            enter=getattr(a, "card_enter", None) or None,
         )
 
         # Video intro memuat SEMUA fase: [LEAD: latar saja] -> [TYPEWRITER] -> [TAIL: latar + teks lengkap],
@@ -1700,7 +1782,7 @@ def main():
         _rin = max(1, int(round(0.4 * a.fps)))
         _prev = Image.frombytes("RGB", (W, H), last_frame)
         for _fi in range(recap_frames):
-            _fr = _rcard.apply(_rb_img, _fi / float(a.fps), _rdur, recap_times)
+            _fr = _rcard.apply(_rb_img, _fi / float(a.fps), _rdur, recap_times, enter=a.card_enter or None)
             if _fi < _rin:
                 _fr = Image.blend(_prev, _fr, (_fi + 1) / float(_rin + 1))
             emit(_fr.tobytes())

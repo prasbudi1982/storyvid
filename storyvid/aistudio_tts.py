@@ -16,7 +16,8 @@ DEFAULT_BASE_URL = "https://aistudio.id/v1"
 DEFAULT_MODEL = "tts-1"
 DEFAULT_VOICE = "Paijah"
 SAMPLE_BASE = "https://aistudio.id/assets/suara/"
-TIMEOUT = 120
+TIMEOUT = int(os.environ.get("AISTUDIO_TTS_TIMEOUT") or 300)   # TTS gateway lambat untuk teks panjang (±2x durasi audio + overhead)
+CHUNK_CHARS = int(os.environ.get("AISTUDIO_TTS_CHUNK") or 450)  # teks lebih panjang dipecah per kalimat lalu digabung
 
 # (id, gender, gaya, nama file sampel). Gender mengikuti nama file sampel; di dokumen Tukiran tertulis
 # "Perempuan" tapi sampelnya Laki-laki, jadi tes dengar dulu.
@@ -152,6 +153,92 @@ def _err_text(r):
 
 
 def synthesize(text, voice, path, intonation=None, speed=1.0, api_key=None, base_url=None, model=None):
+    """Sintesis teks -> file audio di path. Teks panjang dipecah per kalimat (<= CHUNK_CHARS), disintesis paralel,
+    lalu digabung jadi satu WAV; ini mencegah timeout karena gateway memproses lambat untuk teks panjang."""
+    text = str(text or "").strip()
+    parts = _split_text(text, CHUNK_CHARS)
+    kw = dict(intonation=intonation, speed=speed, api_key=api_key, base_url=base_url, model=model)
+    if len(parts) <= 1:
+        return _synthesize_one(text, voice, path, **kw)
+
+    from concurrent.futures import ThreadPoolExecutor
+    tmp = [f"{path}.part{i}.wav" for i in range(len(parts))]
+    try:
+        with ThreadPoolExecutor(max_workers=min(3, len(parts))) as ex:
+            futs = [ex.submit(_synthesize_one, p, voice, t, **kw) for p, t in zip(parts, tmp)]
+            for f in futs:
+                f.result()
+        _concat_audio(tmp, path)
+    finally:
+        for t in tmp:
+            try:
+                os.remove(t)
+            except OSError:
+                pass
+
+
+def _split_text(text, limit):
+    """Pecah di batas kalimat menjadi potongan <= limit karakter (kalimat tunggal yang lebih panjang dipecah di koma/spasi)."""
+    if len(text) <= limit:
+        return [text] if text else []
+    sents = re.split(r"(?<=[.!?…])\s+|\n+", text)
+    out, cur = [], ""
+    for s in sents:
+        s = s.strip()
+        if not s:
+            continue
+        while len(s) > limit:                       # kalimat sangat panjang
+            cut = max(s.rfind(", ", 0, limit), s.rfind(" ", 0, limit))
+            cut = cut if cut > limit // 3 else limit
+            if cur:
+                out.append(cur)
+                cur = ""
+            out.append(s[:cut + 1].strip())
+            s = s[cut + 1:].strip()
+        if cur and len(cur) + 1 + len(s) > limit:
+            out.append(cur)
+            cur = s
+        else:
+            cur = f"{cur} {s}".strip()
+    if cur:
+        out.append(cur)
+    return out
+
+
+def _concat_audio(files, out_path):
+    """Gabung WAV berurutan. Pakai modul wave bila parameternya sama, kalau tidak ffmpeg."""
+    import wave
+    try:
+        with wave.open(files[0], "rb") as w0:
+            params = w0.getparams()
+        with wave.open(out_path, "wb") as wo:
+            wo.setparams(params)
+            for fp in files:
+                with wave.open(fp, "rb") as wi:
+                    if wi.getparams()[:3] != params[:3] or wi.getframerate() != params.framerate:
+                        raise ValueError("parameter WAV berbeda")
+                    wo.writeframes(wi.readframes(wi.getnframes()))
+        return
+    except (wave.Error, ValueError, EOFError):
+        pass
+    import subprocess
+    lst = out_path + ".list.txt"
+    with open(lst, "w", encoding="utf-8") as f:
+        for fp in files:
+            f.write("file '" + os.path.abspath(fp).replace("'", "'\\''") + "'\n")
+    try:
+        r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst,
+                            "-c:a", "pcm_s16le", out_path], capture_output=True, text=True, timeout=300)
+        if r.returncode != 0 or not os.path.isfile(out_path):
+            raise AiStudioError("gagal menggabung potongan audio: " + (r.stderr or "")[-200:])
+    finally:
+        try:
+            os.remove(lst)
+        except OSError:
+            pass
+
+
+def _synthesize_one(text, voice, path, intonation=None, speed=1.0, api_key=None, base_url=None, model=None):
     """Sintesis satu teks -> file audio di path (isi apa adanya dari gateway; ffmpeg membaca dari isi, bukan ekstensi)."""
     import requests
 

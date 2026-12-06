@@ -6,7 +6,7 @@ import useSfx from "../../hooks/useSfx";
 import useFonts from "../../hooks/useFonts";
 import useScenes from "../../hooks/useScenes";
 import { api } from "../../api/client";
-import { GEN_SUBTABS, CINE_DEFAULT, SCRIPT_FORMAT_FALLBACK } from "../../constants";
+import { GEN_SUBTABS, CINE_DEFAULT, SCRIPT_FORMAT_FALLBACK, COLLAGE_DEFAULT } from "../../constants";
 import { buildStoryJson, downloadJson } from "../../storyExport";
 import SubTabBar from "../layout/SubTabBar";
 import CeritaTab from "./CeritaTab";
@@ -96,6 +96,9 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
   const [bg2dTextAnim, setBg2dTextAnim] = useState("");
   const [bg2dCounter, setBg2dCounter] = useState("");
   const [bg2dSlide, setBg2dSlide] = useState("");
+  const [bg2dEnter, setBg2dEnter] = useState("");
+  const [bg2dPost, setBg2dPost] = useState("");
+  const [collage, setCollage] = useState({ ...COLLAGE_DEFAULT });
   const [titleDuration, setTitleDuration] = useState(10.0);
   const [selectedTitleMedia, setSelectedTitleMedia] = useState("");
   const [introEffects, setIntroEffects] = useState({ ...CINE_DEFAULT });
@@ -137,6 +140,9 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
     set("bg2d_text_anim", setBg2dTextAnim);
     set("bg2d_counter", setBg2dCounter);
     set("bg2d_slide", setBg2dSlide);
+    set("bg2d_enter", setBg2dEnter);
+    set("bg2d_post", setBg2dPost);
+    if (st.collage && typeof st.collage === "object") setCollage({ ...COLLAGE_DEFAULT, ...st.collage });
     set("title_duration", setTitleDuration); set("title_media", setSelectedTitleMedia);
     if (st.intro_effects && typeof st.intro_effects === "object") setIntroEffects({ ...CINE_DEFAULT, ...st.intro_effects });
     set("intro_area_effect", setIntroAreaEffect);
@@ -194,7 +200,7 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
       openTransition, openTransitionDuration, openSfx, sfxVolume, sentencePause, pauseScale, ttsUnit, typingSound, typingSoundVolume,
       ttsEngine: tts.engine, ttsVoice: tts.voice, ttsCast: tts.cast, ttsPreset: tts.preset,
       bgm: bgm.selected, bgmVolume: bgm.volume, bgmFadeIn: bgm.fadeIn, bgmFadeOut: bgm.fadeOut, bgmDucking: bgm.ducking, bgmDuckDepth: bgm.duckDepth, bgmDuckHold: bgm.duckHold,
-      titleDuration, titleMedia: selectedTitleMedia, scriptFormat, bgSource, bgMix, bg2dPalette, bg2dStyle, bg2dBoardTheme, bg2dTextAnim, bg2dCounter, bg2dSlide,
+      titleDuration, titleMedia: selectedTitleMedia, scriptFormat, bgSource, bgMix, bg2dPalette, bg2dStyle, bg2dBoardTheme, bg2dTextAnim, bg2dCounter, bg2dSlide, bg2dEnter, bg2dPost, collage,
       introAreaEffect, introEffects,
       scenes: scenesApi.scenes, promptResult, series,
       entities: entitiesApi.entities,
@@ -351,6 +357,15 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
     }
   };
 
+  // Daftar objek kolase (scene2d style=collage) hanya dikirim bila mode Gabung 2D = kolase; selain itu dibuang agar tidak dipakai papan 2D.
+  const payloadScenes = () => (scenesApi.scenes || []).map((s) => {
+    const sp = s && s.scene2d;
+    if (!sp || sp.style !== "collage") return s;
+    if (bgSource === "file" && bgMix === "collage" && Array.isArray(sp.objects) && sp.objects.length) return s;
+    const { scene2d, ...rest } = s;
+    return rest;
+  });
+
   const buildPayload = () => ({
     video_theme: theme,
     out_name: outName.trim() || `story_${Date.now()}.mp4`,
@@ -402,7 +417,7 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
     bgm_duck_hold: bgm.duckHold,
     intro_quote: introQuote,
     intro_font_pct: introFontMode === "manual" ? Number(introFontPct) : null,
-    scenes: scenesApi.scenes,
+    scenes: payloadScenes(),
     bg_source: bgSource,
     bg_mix: bgSource === "file" ? bgMix : "off",
     bg2d_palette: bg2dPalette,
@@ -411,6 +426,10 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
     bg2d_text_anim: bg2dTextAnim,
     bg2d_counter: bg2dCounter,
     bg2d_slide: bg2dSlide,
+    bg2d_enter: bg2dEnter,
+    bg2d_post: bg2dPost,
+    collage: bgSource === "file" && bgMix === "collage" ? collage : undefined,
+    script_format: scriptFormat,
     tts_engine: tts.engine,
     tts_voice: tts.voice,
     tts_cast: Object.keys(tts.cast || {}).length ? tts.cast : undefined,
@@ -459,6 +478,7 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
     bgSource, setBgSource, bgMix, setBgMix, bg2dPalette, setBg2dPalette,
     bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme,
     bg2dTextAnim, setBg2dTextAnim, bg2dCounter, setBg2dCounter, bg2dSlide, setBg2dSlide,
+    bg2dEnter, setBg2dEnter, bg2dPost, setBg2dPost, collage, setCollage,
     titleDuration, setTitleDuration, selectedTitleMedia, setSelectedTitleMedia,
     introEffects, setIntroEffects, introAreaEffect, setIntroAreaEffect,
     introTransition, setIntroTransition,

@@ -6,7 +6,7 @@ import Slider from "../common/Slider";
 import { inputStyle } from "../../styles/theme";
 import { api } from "../../api/client";
 import { INTRO_BG_OPTIONS } from "../../constants";
-import { TRANSITION_OPTIONS, BG_SOURCE_OPTIONS, BG_MIX_OPTIONS, BOARD_THEME_OPTIONS, BOARD_TEXT_ANIM_OPTIONS, BOARD_COUNTER_OPTIONS, BOARD_SLIDE_OPTIONS, INTRO_ANIM_OPTIONS, HOOK_MODE_OPTIONS, OPEN_MODE_OPTIONS, RECAP_MODE_OPTIONS } from "../../constants";
+import { TRANSITION_OPTIONS, BG_SOURCE_OPTIONS, BG_MIX_OPTIONS, BOARD_THEME_OPTIONS, BOARD_TEXT_ANIM_OPTIONS, BOARD_COUNTER_OPTIONS, BOARD_SLIDE_OPTIONS, BOARD_ENTER_OPTIONS, BOARD_POST_OPTIONS, COLLAGE_DEFAULT, COLLAGE_ENTER_OPTIONS, COLLAGE_MOTION_OPTIONS, COLLAGE_BG_OPTIONS, INTRO_ANIM_OPTIONS, HOOK_MODE_OPTIONS, OPEN_MODE_OPTIONS, RECAP_MODE_OPTIONS } from "../../constants";
 
 export default function CeritaTab({
   assetsApi, fonts,
@@ -23,7 +23,7 @@ export default function CeritaTab({
   concept = "off", setConcept,
   openMode = "title", setOpenMode, openAnim = "fade", setOpenAnim,
   bgSource, setBgSource, bgMix = "off", setBgMix, bg2dPalette, setBg2dPalette,
-  bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme, bg2dTextAnim, setBg2dTextAnim, bg2dCounter, setBg2dCounter, bg2dSlide, setBg2dSlide,
+  bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme, bg2dTextAnim, setBg2dTextAnim, bg2dCounter, setBg2dCounter, bg2dSlide, setBg2dSlide, bg2dEnter = "", setBg2dEnter, bg2dPost = "", setBg2dPost, collage = COLLAGE_DEFAULT, setCollage,
   onUploadStoryJson, onDraft, drafting, sceneCount,
   aiStyle, setAiStyle, stylePreset = "", setStylePreset, stylePresets = [], onApplyPreset,
   scriptFormat = "", setScriptFormat, scriptFormats = [], scriptFormatsErr = false,
@@ -33,6 +33,11 @@ export default function CeritaTab({
 }) {
   const [uploadingJson, setUploadingJson] = useState(false);
   const [storyJson, setStoryJson] = useState(null);
+  const patchCollage = (p) => setCollage && setCollage((prev) => ({ ...COLLAGE_DEFAULT, ...prev, ...p }));
+  const A = assetsApi?.assets || {};
+  const bgImageOptions = (A.backgrounds || [])
+    .filter((n) => !/^obj_scene_\d+_\d+$/.test(n) && !(A.bgVideos || []).includes(n) && !(A.bgAnim || []).includes(n))
+    .map((n) => [n, n]);
 
   const handleJson = async (e) => {
     const file = e.target.files?.[0];
@@ -73,7 +78,7 @@ export default function CeritaTab({
             <b>AI atur gaya video</b> (transisi, font, cinematic)
           </span>
         </label>
-        <Field label="Format naskah" hint="Cara AI menulis draft. Memilih format juga mengisi kartu Konsep Video otomatis">
+        <Field label="Format naskah" hint="Gaya draft AI; mengisi Konsep Video">
           <Select
             value={scriptFormat}
             onChange={setScriptFormat}
@@ -194,7 +199,7 @@ export default function CeritaTab({
         {bgSource === "file" && (
           <Field
             label="Gabung 2D"
-            hint="Satu kartu foto per kalimat (maks 4): bg_scene_<n>_s1, _s2, ... Tanpa itu, bg scene jadi satu kartu. Tidak untuk video / mode film"
+            hint={bgMix === "collage" ? "1 objek = 1 gambar: obj_scene_<n>_<k>" : "Foto per kalimat (maks 4)"}
           >
             <Select value={bgMix} onChange={setBgMix} options={BG_MIX_OPTIONS} />
           </Field>
@@ -210,14 +215,63 @@ export default function CeritaTab({
             <Field label="Counter angka" hint="75%, Rp 1.500.000 berhitung naik dari 0">
               <Select value={bg2dCounter} onChange={setBg2dCounter} options={BOARD_COUNTER_OPTIONS} />
             </Field>
-            <Field label="Slide papan" hint="Tiap kalimat satu layar besar yang bergeser bergantian; panah antar elemen jadi efek geser">
+            <Field label="Slide papan" hint="Satu layar per kalimat">
               <Select value={bg2dSlide} onChange={setBg2dSlide} options={BOARD_SLIDE_OPTIONS} />
+            </Field>
+            <Field label="Tampilan film papan" hint="Vignette, grain, blend">
+              <Select value={bg2dPost} onChange={setBg2dPost} options={BOARD_POST_OPTIONS} />
             </Field>
           </>
         )}
       </Card>
 
+      {bgSource === "file" && bgMix === "collage" && (
+        <Card title="Kolase objek">
+          <div style={{ fontSize: 11, color: "#6B7280", marginBottom: 10 }}>
+            Tiap objek = satu PNG transparan: <b>obj_scene_&lt;n&gt;_&lt;k&gt;</b>. Objek muncul saat kata pemicunya diucapkan.
+            Gambar berlatar polos dipotong otomatis saat diunggah. Atur per objek di tab Scene.
+          </div>
+          <Field label="Gaya masuk" hint="Menimpa pilihan AI. Isian per objek di tab Scene tetap menang">
+            <Select value={collage.enter} onChange={(v) => patchCollage({ enter: v })} options={COLLAGE_ENTER_OPTIONS} />
+          </Field>
+          <Field label="Gerak bawaan" hint="Gerak halus setelah objek tampil">
+            <Select value={collage.motion} onChange={(v) => patchCollage({ motion: v })} options={COLLAGE_MOTION_OPTIONS} />
+          </Field>
+          <Field label="Teks papan" hint="Judul / kata kunci singkat di atas layar, diganti tiap kalimat. Hanya digambar bila scene punya aset objek">
+            <Select value={collage.text === "off" ? "off" : "on"} onChange={(v) => patchCollage({ text: v })} options={[["on", "Tampil"], ["off", "Sembunyikan"]]} />
+          </Field>
+          <Field label="Latar">
+            <Select value={collage.bg} onChange={(v) => patchCollage({ bg: v })} options={COLLAGE_BG_OPTIONS} />
+          </Field>
+          {collage.bg === "paper" && (
+            <Field label="Tema kertas">
+              <Select value={bg2dBoardTheme} onChange={setBg2dBoardTheme} options={BOARD_THEME_OPTIONS} />
+            </Field>
+          )}
+          {collage.bg === "color" && (
+            <Field label="Warna latar">
+              <input
+                type="color" value={/^#[0-9a-f]{6}$/i.test(collage.color) ? collage.color : COLLAGE_DEFAULT.color}
+                onChange={(e) => patchCollage({ color: e.target.value })}
+                style={{ width: 64, height: 36, padding: 2, border: "1px solid #CCCCCC", borderRadius: 8, background: "#fff" }}
+              />
+            </Field>
+          )}
+          {collage.bg === "image" && (
+            <Field label="Gambar latar" hint="Kosong = bg_scene_<n>, lalu gambar bg scene">
+              <Select value={collage.image} onChange={(v) => patchCollage({ image: v })} options={bgImageOptions} placeholder="(otomatis)" />
+            </Field>
+          )}
+          <Field label="Tampilan film" hint="Vignette, grain, blend">
+            <Select value={bg2dPost} onChange={setBg2dPost} options={BOARD_POST_OPTIONS} />
+          </Field>
+        </Card>
+      )}
+
       <Card title="Pembuka">
+        <Field label="Efek kartu masuk" hint="Hook, intro, judul, ringkasan: hanya bila Transisi awal = tanpa transisi">
+          <Select value={bg2dEnter} onChange={setBg2dEnter} options={BOARD_ENTER_OPTIONS} />
+        </Field>
         <Field label="Transisi awal" hint="Detik pertama video">
           <Select value={openTransition} onChange={setOpenTransition} options={TRANSITION_OPTIONS} />
         </Field>
@@ -362,7 +416,7 @@ export default function CeritaTab({
         )}
         <Field
           label="Latar teks hook & intro"
-          hint="Bentuk di belakang teks. Polos = tanpa latar"
+          hint="Polos = tanpa latar"
         >
           <Select value={introBg} onChange={setIntroBg} options={INTRO_BG_OPTIONS} />
         </Field>

@@ -6,7 +6,7 @@ import random
 
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFont, ImageOps, ImageFilter
 
-from . import assets, board2d, font_styles, narasi_summary, scene2d
+from . import assets, board2d, collage, font_styles, narasi_summary, scene2d
 from .anim import _make_gradient, QuoteCard
 from .easing import bump, out_cubic, clamp
 from .lipsync import lip_index, smooth_env
@@ -1458,13 +1458,23 @@ class SceneRender:
         self.scene2d = None
         _spec = scene.get("scene2d") if str(scene.get("bg_source") or "") == "2d" else None
         if isinstance(_spec, dict):
-            # papan presentasi: kotak, tabel, panah, sorotan (satu-satunya gaya latar 2D)
-            self.scene2d = board2d.Board2D(_spec, W, H, self.sent_starts or [self.title_dur], base_t=self.title_dur,
-                                           palette=str(scene.get("bg2d_board_theme") or "").strip().lower(),
-                                           fx={"text_anim": scene.get("bg2d_text_anim") or None,
-                                               "counter": {"on": True, "off": False}.get(str(scene.get("bg2d_counter") or "").lower()),
-                                               "slide": str(scene.get("bg2d_slide") or "").strip().lower() == "on"},
-                                           title_sentences=[self.title] if self.title else None)
+            if _spec.get("style") == "collage":
+                # kolase objek (gaya Vox): layer PNG transparan muncul berurutan di atas kertas, sesuai kata pemicu
+                self.scene2d = collage.CollageBoard(_spec, W, H, self.sent_starts or [self.title_dur], base_t=self.title_dur,
+                                                    palette=str(scene.get("bg2d_board_theme") or "").strip().lower(),
+                                                    fx={"enter": scene.get("bg2d_enter") or None,
+                                                        "post": scene.get("bg2d_post") or None},
+                                                    words=self.words, ranges=self.sentence_ranges)
+            else:
+                # papan presentasi: kotak, tabel, panah, sorotan (satu-satunya gaya latar 2D selain kolase)
+                self.scene2d = board2d.Board2D(_spec, W, H, self.sent_starts or [self.title_dur], base_t=self.title_dur,
+                                               palette=str(scene.get("bg2d_board_theme") or "").strip().lower(),
+                                               fx={"text_anim": scene.get("bg2d_text_anim") or None,
+                                                   "counter": {"on": True, "off": False}.get(str(scene.get("bg2d_counter") or "").lower()),
+                                                   "slide": str(scene.get("bg2d_slide") or "").strip().lower() == "on",
+                                                   "enter": scene.get("bg2d_enter") or None,
+                                                   "post": scene.get("bg2d_post") or None},
+                                               title_sentences=[self.title] if self.title else None)
             self.bg_frames = []
             self.scene2d.fit_title_timeline(self.title_dur)   # jadwal menggambar objek di kartu judul
             self.bg = self.scene2d.title_frame()        # gambar jadi kartu judul (dasar setelah animasi selesai)
@@ -1944,7 +1954,6 @@ class SceneRender:
             comp = moved
         if a < 1.0:
             comp.putalpha(comp.getchannel("A").point(lambda v: int(v * a)))
-
         banner = Image.new("RGBA", (W, Hh), (0, 0, 0, 0))
         ImageDraw.Draw(banner).rectangle([0, 0, W, self.tb_h], fill=(0, 0, 0, int(150 * a)))
         region = img.crop((0, oy, W, oy + Hh)).convert("RGBA")
@@ -1964,7 +1973,7 @@ class SceneRender:
         D = max(0.001, self.title_text_dur)
         env = min(out_cubic(t / 0.4), clamp((D - t) / 0.35))
         base = Image.blend(img.convert("RGB"), Image.new("RGB", img.size, (0, 0, 0)), 0.38 * env)
-        img.paste(self._quote_card.apply(base, t, D, self.open_anim))
+        img.paste(self._quote_card.apply(base, t, D, self.open_anim, enter=self.scene.get("title_card_enter") or None))
 
     def _chip_draw(self, img, t):
         """Label judul kecil di pojok kiri atas (pill gelap + garis emas) selama beberapa detik pertama narasi.

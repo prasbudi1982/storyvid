@@ -60,6 +60,11 @@ KIND_ALIAS = {
 }
 SEQ = ("blue", "orange", "green", "purple", "teal", "red", "yellow", "pink")
 
+# Titik sambung untuk jenis tambahan (diisi board_math.register() di akhir berkas ini):
+NORM = {}        # (type, kind) -> fungsi(el, e) -> bool   normalisasi data
+SIZE = {}        # (type, kind) -> fungsi(e) -> (lebar, tinggi) bawaan 0-1
+PARTS = {}       # (type, kind) -> fungsi(it) -> daftar teks bagian yang bisa disorot
+
 
 def _B():
     from . import board2d          # impor tunda: board2d mengimpor modul ini
@@ -83,6 +88,25 @@ def _ease(x):
 
 def _t(v, n):
     return " ".join(str(v if v is not None else "").split())[:n]
+
+
+CHECK_CHARS, CROSS_CHARS = "\u2713\u2714\u2611", "\u2717\u2718\u2715\u2612\u00d7"     # centang / silang
+MARK_OK, MARK_NO = (52, 190, 96), (232, 74, 74)
+
+
+def parse_mark(v):
+    """Teks poin -> (tanda, teks bersih). tanda: True = centang, False = silang, None = biasa.
+    Dikenali: awalan simbol centang/silang, atau dict {"text": ..., "ok": true/false}."""
+    if isinstance(v, dict):
+        ok = v.get("ok", v.get("check", v.get("centang")))
+        txt = _t(v.get("text") or v.get("teks") or v.get("label"), 40)
+        return (bool(ok) if isinstance(ok, bool) else None), txt
+    s = str(v if v is not None else "").strip()
+    if s and s[0] in CHECK_CHARS:
+        return True, _t(s[1:], 40)
+    if s and s[0] in CROSS_CHARS:
+        return False, _t(s[1:], 40)
+    return None, _t(s, 40)
 
 
 def _f(v):
@@ -195,6 +219,11 @@ def _kind_of(el, t, kind0):
     if k in valid:
         return k
     if t == "chart":
+        if any(el.get(x) not in (None, "", [], {}) for x in ("funcs", "functions", "fungsi", "func", "expr", "formula", "rumus")):
+            return "function"
+        if any(el.get(x) not in (None, "", [], {}) for x in ("from", "dari", "before", "sebelum")) and \
+                any(el.get(x) not in (None, "", [], {}) for x in ("to", "ke", "after", "sesudah")):
+            return "morph"
         if el.get("points") or (el.get("x") and el.get("y")):
             return "scatter"
         if _list(el.get("data")) and not el.get("labels") and all(_f(x) is not None for x in _list(el.get("data"))):
@@ -202,6 +231,8 @@ def _kind_of(el, t, kind0):
         if el.get("value") is not None and not el.get("values"):
             return "gauge"
         return "bar"
+    if el.get("edges"):
+        return "flowchart"
     if el.get("root"):
         return "tree"
     if el.get("center") and not el.get("overlap"):
@@ -217,6 +248,9 @@ def normalize(el, e, t, kind0=None):
     e["x_label"] = _t(el.get("x_label") or el.get("xlabel") or el.get("sumbu_x"), 26)
     e["y_label"] = _t(el.get("y_label") or el.get("ylabel") or el.get("sumbu_y"), 26)
     try:
+        fn = NORM.get((t, e["kind"]))
+        if fn is not None:
+            return bool(fn(el, e))
         return (_norm_chart if t == "chart" else _norm_diagram)(el, e)
     except Exception:           # noqa: BLE001  data aneh dari AI -> elemen dilewati, papan tetap jalan
         return False
@@ -474,10 +508,19 @@ def _norm_diagram(el, e):
         for x in raw[:2]:
             if isinstance(x, dict):
                 title = _t(x.get("title") or x.get("judul") or x.get("text") or x.get("label") or x.get("nama"), 20)
-                pts = [_t(c, 40) for c in _list(x.get("points") or x.get("poin") or x.get("items")) if c][:4]
+                raw_pts = [c for c in _list(x.get("points") or x.get("poin") or x.get("items")) if c][:4]
+                prev = x.get("marks") if isinstance(x.get("marks"), (list, tuple)) else []      # spesifikasi bisa dinormalisasi ulang: pertahankan tanda lama
+                parsed = []
+                for qi, c in enumerate(raw_pts):
+                    mk, tx_ = parse_mark(c)
+                    if mk is None and qi < len(prev) and isinstance(prev[qi], bool):
+                        mk = prev[qi]
+                    if tx_:
+                        parsed.append((mk, tx_))
+                pts, marks = [m[1] for m in parsed], [m[0] for m in parsed]
             else:
-                title, pts = _t(x, 20), []
-            it.append({"text": title, "label": "", "value": "", "children": [], "points": pts})
+                title, pts, marks = _t(x, 20), [], []
+            it.append({"text": title, "label": "", "value": "", "children": [], "points": pts, "marks": marks})
         if len(it) < 2 or not all(d["text"] for d in it):
             return False
         e["items"] = it
@@ -606,6 +649,18 @@ class Cv:
             self.dfl.ellipse(box, fill=self._a(fill, a))
         if outline is not None:
             self.dln.ellipse(box, outline=self._a(outline, a), width=max(1, int(round((lw or self.lw) * SS))))
+
+    def mark(self, ok, cx, cy, r, a=1.0, bg=None):
+        """Tanda centang (ok=True, hijau) atau silang (ok=False, merah) digambar sebagai vektor, di dalam lingkaran."""
+        col = MARK_OK if ok else MARK_NO
+        self.circle(cx, cy, r, fill=col, a=a * 0.95)
+        lw = max(self.lw * 1.15, r * 0.30)
+        white = (255, 255, 255)
+        if ok:
+            self.line([(cx - r * 0.46, cy + r * 0.02), (cx - r * 0.12, cy + r * 0.36), (cx + r * 0.52, cy - r * 0.34)], white, lw, a)
+        else:
+            self.line([(cx - r * 0.34, cy - r * 0.34), (cx + r * 0.34, cy + r * 0.34)], white, lw, a)
+            self.line([(cx - r * 0.34, cy + r * 0.34), (cx + r * 0.34, cy - r * 0.34)], white, lw, a)
 
     def text(self, s, x, y, size, col=None, a=1.0, anchor="mm", title=False):
         if a <= 0.01 or not s:
@@ -1668,8 +1723,12 @@ def d_versus(cv, p):
                 if pa <= 0:
                     continue
                 yc = y0 + g["hh"] + rh * (q + 0.5)
-                cv.circle(x0 + 0.032 * W, yc, 0.009 * W, fill=c, a=pa)
-                cv.block(s, 0, yc, (x1 - x0) - 0.07 * W, rh * 0.92, fs, a=pa, lo=8, left=x0 + 0.056 * W)
+                mk = (d.get("marks") or [None] * len(pts))[q] if q < len(d.get("marks") or []) else None
+                if mk is None:
+                    cv.circle(x0 + 0.032 * W, yc, 0.009 * W, fill=c, a=pa)
+                else:
+                    cv.mark(mk, x0 + 0.034 * W, yc, min(0.020 * W, rh * 0.30), a=pa)
+                cv.block(s, 0, yc, (x1 - x0) - 0.07 * W, rh * 0.92, fs, a=pa, lo=8, left=x0 + 0.062 * W)
     k = _ease(_grow(p, 0.36, 0.56))
     if k > 0:
         r = min(0.05 * W, g["pw"] * 0.22) * (0.5 + 0.5 * k)
@@ -1696,6 +1755,9 @@ DRAW = {("chart", "bar"): d_bar, ("chart", "hbar"): d_hbar, ("chart", "histogram
 def default_size(e):
     """(lebar, tinggi) bawaan 0-1 terhadap area papan, dipakai tata letak otomatis."""
     k = e.get("kind")
+    fn = SIZE.get((e.get("type"), k))
+    if fn is not None:
+        return fn(e)
     n = len(e.get("labels") or e.get("items") or [])
     if e["type"] == "chart":
         h = {"hbar": min(0.66, 0.085 * max(n, 1) + 0.16), "pie": 0.46, "donut": 0.46, "gauge": 0.34,
@@ -1708,6 +1770,9 @@ def default_size(e):
 
 def part_labels(it):
     """Teks bagian yang bisa disorot (highlight target): kategori grafik / butir diagram. Urutan sama dengan slots."""
+    fn = PARTS.get((it["type"], it.get("kind")))
+    if fn is not None:
+        return fn(it)
     if it["type"] == "chart":
         return list(it.get("labels") or []) if it["kind"] not in ("scatter", "gauge") else []
     k = it["kind"]
@@ -1755,3 +1820,8 @@ def draw(it, p, th, W, w, h, o, layers):
                 it["_warned"] = True
                 print("[board_charts] %s/%s gagal digambar: %r" % (it["type"], it.get("kind"), exc), flush=True)
     return cv.fl, cv.ln, cv.tx
+
+
+# Jenis tambahan (fungsi, morph, bentuk berubah, garis bilangan, geometri, flowchart) dipasang paling akhir
+# supaya semua nama di atas sudah ada saat board_math mengimpor modul ini. board_math memanggil register() sendiri.
+from . import board_math as _board_math      # noqa: E402,F401

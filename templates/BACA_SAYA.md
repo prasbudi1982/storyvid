@@ -1,4 +1,4 @@
-# Template cerita (3 jenis)
+# Template cerita (5 jenis)
 
 Upload lewat tab **Cerita → upload JSON cerita**. Semua pengaturan terisi otomatis (font, style, transisi, audio, BGM, sinematik); teks scene tinggal diganti.
 
@@ -7,6 +7,8 @@ Upload lewat tab **Cerita → upload JSON cerita**. Semua pengaturan terisi otom
 | template_1_bg_2d.json | 2D otomatis (`bg_source: 2d`) | papan presentasi digambar dari isi cerita (kotak, tabel, panah, sorotan); gambar/video background tidak perlu |
 | template_2_bg_gambar_video.json | gambar/video aset (`bg_source: file`) | isi `bg` tiap scene; gambar judul lewat `title_image` (mis. `judul_scene_1`) |
 | template_3_frame_animasi.json | frame animasi (`bg_source: file`) | isi `bg` dengan nama folder animasi; `bg_frame_mode`: fps / sentence / lipsync |
+| template_4_papan_presentasi.json | 2D otomatis (`bg_source: 2d`) | papan presentasi dengan `scene2d` buatan sendiri (kotak, tabel, panah, sorotan) |
+| template_5_kolase_objek.json | gambar/video aset + `bg_mix: collage` | kolase objek gaya Vox: PNG transparan `obj_scene_<n>_<k>` muncul di atas kertas saat kata pemicunya diucapkan |
 
 ## Font (salin folder `assets/fonts` ke proyek)
 Poppins (Bold/Medium/Regular), FiraSans (Bold/Medium), Anton, Archivo Black, Crimson Text Bold, Cardo Bold, Comic Relief Bold, Anonymous Pro Bold. Semua berlisensi SIL OFL.
@@ -73,4 +75,15 @@ Selain box, daftar, tabel, panah, dan sorotan, papan 2D punya elemen edukasi (`t
 - **Grafik**: `bar`, `hbar`, `histogram` (data mentah + rata-rata otomatis), `line`, `area`, `pie`, `donut`, `scatter` (garis tren + r), `gauge`.
 - **Diagram**: `venn`, `cycle`, `pyramid`, `funnel`, `timeline`, `tree`, `mindmap`, `stat` (angka besar menghitung naik), `versus`.
 - Contoh: `{"type":"chart","kind":"bar","caption":"Penjualan","labels":["Jan","Feb"],"values":[12,19],"unit":" jt","sentence":1}`; `{"type":"diagram","kind":"cycle","items":["A","B","C"],"center":"Inti","sentence":2}`.
+- **Matematika dan sains (tambahan)**: grafik `function` (`funcs: ["x^2 - 4"]`, `xmin`, `xmax`, `marks`; hanya x, angka, pi, e, sin cos tan sqrt abs exp ln log), `morph` (`from` + `to`, satu grafik berubah ke grafik lain); diagram `shapemorph` (`items: ["kotak","lingkaran","bintang"]` berubah bentuk), `numberline`, `geometry` (`figure`: angle, triangle, rectangle, square, circle, polygon), `flowchart` (`nodes` + `edges` dengan konektor lengkung).
+- **Efek kartu (OpenCV)**: `enter` per elemen atau di `scene2d` = `pop` (bawaan) | `flip` (berputar) | `fold` (membuka dari engsel kiri) | `blur` (dari buram ke fokus) | `none`. Berlaku untuk box, foto, tabel, daftar, grafik, diagram. Tampilan film papan: `scene2d.post` = `film` | `cinema` | `vintage` | `warm` | `soft` atau `{"vignette":0.3,"grain":0.05,"blur":0,"blend":[{"mode":"overlay","color":"#ffb066","opacity":0.1,"shape":"radial"}]}`. Per scene lewat `bg2d_enter` dan `bg2d_post`. Tanpa OpenCV/numpy otomatis jatuh ke Pillow (`STORYVID_CV=0` memaksanya).
 - `highlight` boleh menyorot satu bagian lewat labelnya (mis. target "Feb"). AI memilih jenis sesuai isi narasi.
+
+## Kolase objek (gaya Vox)
+Pilih Sumber background = Gambar/video, lalu **Gabung 2D = Kolase objek** (JSON: `bg_source: file`, `bg_mix: collage`). Satu objek = satu gambar: `obj_scene_<nomor scene>_<urutan>` (mis. `obj_scene_1_1`, `obj_scene_1_2`), diunggah di tab Aset. PNG transparan dipertahankan; gambar berlatar polos dipotong otomatis saat diunggah.
+- **Tampil**: tiap objek muncul di atas kertas saat kata pemicunya diucapkan; sepertiga bawah layar untuk teks narasi. Maks 4 objek aktif per kalimat. Scene mode film (`narration: off`) atau tanpa aset objek memakai latar biasa.
+- **Atur otomatis**: tanpa `scene2d`, AI melihat gambar objek dan menata kata pemicu, posisi, ukuran, gaya masuk, dan gerak (hasil di-cache). Tanpa AI, objek disebar rata mengikuti kalimat.
+- **Atur sendiri**: di tab Scene (daftar objek: thumbnail, kalimat, kata pemicu, posisi, ukuran, gaya masuk, gerak, hilang) atau di JSON: `scene2d: {"style":"collage","objects":[{"name":"obj_scene_1_1","sentence":0,"word":"laptop","pos":"center","size":"large","enter":"pop","motion":"float","exit":"sentence"}]}`. Semua field selain `name` boleh kosong.
+- `pos`: `left|center|right` + `top|middle|bottom` (mis. `left-top`). `size`: `small|medium|large`. `enter`: `pop`, `fade`, `drop`, `slide_left|right|up|down`, `flip`, `fold`, `blur`, `none`. `motion`: `still`, `float`, `wobble`, `pulse`. `exit`: `sentence` (hilang saat kalimat berikutnya mulai) atau `scene` (bertahan, diparkir kecil di atas).
+- **Pengaturan global** (`pengaturan_video.collage`, kartu "Kolase objek" di tab Cerita): `enter` dan `motion` menimpa pilihan AI (isian per objek di JSON/tab Scene tetap menang), `bg` = `paper` | `color` (+ `color` hex) | `image` (+ `image`, kosong = `bg_scene_<n>` lalu bg scene). Tema kertas lewat `bg2d_board_theme`, tampilan film lewat `bg2d_post`.
+- Tombol **Buat prompt** (tab Prompt) dengan mode kolase menulis satu prompt gambar per objek dengan gaya seragam.

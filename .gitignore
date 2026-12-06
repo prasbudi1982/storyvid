@@ -43,3 +43,7 @@ lerna-debug.log*
 .aicode-backup/
 .aider-backup/
 .aicode-session.json
+
+# MCP server
+mcp-server/node_modules/
+mcp-server/*.save

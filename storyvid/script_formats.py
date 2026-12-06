@@ -223,6 +223,26 @@ FORMATS = {
             "tiap scene diisi nama produk atau peran scene singkat (mis. 'Kenalan dengan Lemonia', 'Cara pakai', 'Promo'); "
             "(6) JANGAN mengarang testimoni, angka, diskon, harga, atau klaim yang tidak ada di tema; bila tidak ada, cukup ajakan 'coba sekarang'."
         )},
+    "bandingkan": {
+        "label": "Bandingkan produk (A vs B)",
+        "desc": "Adu dua produk: kenalan keduanya, dibandingkan per kriteria (satu kriteria per scene), vonis cocok untuk siapa.",
+        "style": "plain",
+        "prompt": (
+            "Tulis sebagai VIDEO PERBANDINGAN PRODUK yang adil dan berimbang, BUKAN iklan dan BUKAN cerita: tanpa tokoh fiktif, tanpa dialog; sapa penonton sebagai 'kamu'. "
+            "Persiapan (di kepala, jangan ditulis): dari tema tentukan DUA produk yang diadu, sebut sebagai Produk A (yang disebut pertama di tema) dan Produk B, lengkap dengan "
+            "nama dan jenisnya. Bila tema hanya memuat satu produk, bandingkan dengan alternatif umum sejenis (mis. 'Kopi sachet vs kopi seduh'); bila memuat lebih dari dua, "
+            "ambil dua yang paling relevan. Pilih 2-4 KRITERIA yang paling menentukan untuk jenis produk itu (mis. tampilan, kualitas bahan, kemudahan pakai, daya tahan, "
+            "nilai untuk harga, rasa, performa).\n"
+            "ALUR SCENE: scene 1 = HOOK pilihan yang membingungkan penonton ('Bingung pilih A atau B?') lalu KENALAN singkat: sebut nama kedua produk beserta satu ciri fisik "
+            "masing-masing yang terlihat; scene tengah = SATU KRITERIA per scene dengan pola tetap: kalimat pembuka menyebut kriterianya, satu kalimat tentang Produk A, satu kalimat "
+            "tentang Produk B, lalu satu kalimat pemenang kriteria itu ('Untuk urusan ini, A unggul' atau 'Di sini imbang'); scene terakhir = VONIS: ringkas siapa unggul di kriteria "
+            "apa, lalu cocok untuk siapa ('Pilih A kalau kamu... Pilih B kalau kamu...') dan satu ajakan ringan.\n"
+            "ATURAN: (1) SETIAP kalimat tentang sebuah produk menyebut NAMA produknya, jangan hanya 'yang pertama', 'yang satu lagi', atau 'ini'; (2) urutan selalu A lebih dulu "
+            "lalu B di semua scene; (3) adil: kedua produk punya kelebihan DAN kekurangan nyata; bagi kemenangan antar kriteria sehingga TIAP produk menang di minimal satu kriteria (atau imbang), dan VONIS akhir harus PERSIS sesuai pemenang yang sudah disebut di scene-scene kriteria (jangan menyebut sebuah produk unggul di kriteria yang tadi dimenangkan produk lain); (4) tulis tiap poin sebagai hal "
+            "yang TERLIHAT atau bisa dibuktikan (bentuk, ukuran, bahan, cara pakai, hasil), bukan 'lebih bagus' tanpa alasan; (5) JANGAN mengarang spesifikasi, angka, harga, skor, atau "
+            "testimoni yang tidak ada di tema; bila datanya tidak ada, bandingkan karakteristik umum jenis produk itu dan pakai kata 'umumnya'; (6) kalimat pendek dan lugas; "
+            "(7) field \"title\" tiap scene diisi 'A vs B' untuk scene 1, 'Kriteria: nama kriteria' untuk scene tengah, dan 'Vonis' untuk scene terakhir."
+        )},
     "masalah_solusi": {
         "label": "Masalah dan solusi",
         "desc": "Awal video menggambarkan masalah yang dirasakan penonton, sisanya solusi. Label MASALAH / SOLUSI per scene dibuat otomatis.",
@@ -283,7 +303,7 @@ IDS = tuple(FORMATS)
 #   film   = naskah adegan visual untuk mode film (voice over mati)
 # Format lain di FORMATS (storyteller, explainer, podcast, dst) TETAP berfungsi untuk proyek lama dan CLI,
 # tetapi disembunyikan dari dropdown agar pilihan tidak tumpang tindih.
-MAIN = ("cerita", "drama", "edukasi", "masalah_solusi", "vlog", "film")
+MAIN = ("cerita", "drama", "edukasi", "masalah_solusi", "bandingkan", "vlog", "film")
 
 # Format yang otomatis mengaktifkan konsep video tertentu (label peran per scene); field "Konsep video" di UI disembunyikan.
 CONCEPT_FOR = {"masalah_solusi": "masalah_solusi"}
@@ -307,6 +327,7 @@ PRESET = {
     "fakta":          {"cold_open": False, "hook_mode": "auto", "open_mode": "title", "recap_mode": "auto"},
     "tutorial":       {"cold_open": False, "hook_mode": "off",  "open_mode": "title", "recap_mode": "auto"},
     "promosi":        {"cold_open": True,  "hook_mode": "auto", "open_mode": "chip",  "recap_mode": "off"},
+    "bandingkan":     {"cold_open": False, "hook_mode": "auto", "open_mode": "title", "recap_mode": "auto"},
 }
 
 
@@ -413,6 +434,11 @@ VISUAL = {
                            "with empty space. When the narration covers several products, every scene shows ITS OWN product, never the same one repeated. Commercial product photography, appealing light, one clear subject. "
                            "NO story character: never draw a recurring or named person. A person appears only when the narration describes someone using the product, and then only partly (hands, or upper body without a focused face)."),
     "masalah_solusi": ("subject", "Problem-then-solution explainer: the first scenes show the PROBLEM as a visible everyday situation or object (the habit, the mess, the discomfort) with a slightly dull, tense mood; the later scenes show the SOLUTION being applied and its visible result with a brighter, calmer mood. Each image shows exactly what its scene's narration describes, no recurring named character, a person only when the narration describes someone doing something (then from behind or partly in frame)."),
+    "bandingkan": ("product", "PRODUCT COMPARISON (A vs B): every image shows BOTH compared products side by side, the first-named product on the left and the second on the right, "
+                              "same camera angle, same scale and identical neutral lighting on a clean plain background so the comparison looks fair. Introduction scene = the two products "
+                              "together as a head-to-head lineup; criterion scenes = the same two products with the feature being compared clearly visible (a close-up detail, a material, a size "
+                              "difference, one of them in use), still left and right in the same order; verdict scene = both products as a clean packshot with empty space. True to each product's "
+                              "physical look, never merged into one. NO recurring character: a person appears only as hands using a product."),
     "fakta": ("subject", "Fact video: each scene shows the SUBJECT OF ITS FACT (the animal, object, place or phenomenon named in the narration) as one striking, clean hero image; no recurring character, nothing unrelated to the fact."),
     "dongeng": ("character", "Children's storybook illustration: soft colors, rounded shapes, cute friendly animals or magical characters, cozy safe settings; nothing scary."),
     "sejarah": ("subject", "Historical reconstruction: accurate clothing, architecture, tools and landscape of the period and place named in the narration, painterly or archival look, no modern objects. Show historical figures only as generic period figures from a distance, from behind or in silhouette."),

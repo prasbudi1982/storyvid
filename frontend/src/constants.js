@@ -59,6 +59,7 @@ export const TRANSITION_OPTIONS = [
 export const BG_MIX_OPTIONS = [
   ["off", "Tidak (gambar/video penuh)"],
   ["card", "Kartu foto di papan 2D"],
+  ["collage", "Kolase objek (obj_scene)"],
 ];
 export const BG_SOURCE_OPTIONS = [
   ["file", "Gambar/video (aset)"],
@@ -209,6 +210,14 @@ export const SCRIPT_FORMAT_FALLBACK = [
     "film_note": "Kurang cocok untuk mode film: isinya penjelasan atau narasi yang tidak akan dibacakan. Pakai voice over aktif."
   },
   {
+    "id": "bandingkan",
+    "label": "Bandingkan produk (A vs B)",
+    "desc": "Adu dua produk: kenalan keduanya, dibandingkan per kriteria (satu kriteria per scene), vonis cocok untuk siapa.",
+    "style": "plain",
+    "film": "poor",
+    "film_note": "Kurang cocok untuk mode film: isinya penjelasan atau narasi yang tidak akan dibacakan. Pakai voice over aktif."
+  },
+  {
     "id": "fakta",
     "label": "Fakta unik / daftar",
     "desc": "Daftar fakta atau hitung mundur: satu fakta mengejutkan per scene dengan angka dan 'jadi kenapa'.",
@@ -241,6 +250,41 @@ export const BOARD_TEXT_ANIM_OPTIONS = [
 ];
 export const BOARD_COUNTER_OPTIONS = [
   ["", "Otomatis (hidup)"], ["on", "Hidup: angka berhitung naik"], ["off", "Mati: angka langsung tampil"],
+];
+
+export const BOARD_ENTER_OPTIONS = [
+  ["", "Otomatis (bawaan tiap kartu)"], ["pop", "Membesar memantul"], ["flip", "Kartu berputar"],
+  ["fold", "Kartu membuka (engsel kiri)"], ["blur", "Dari buram ke fokus"], ["none", "Langsung tampil"],
+];
+// Kolase objek (bg_mix = collage): nilai sama dengan storyvid/collage.py
+export const COLLAGE_DEFAULT = { enter: "", motion: "", bg: "paper", color: "#f4efe4", image: "", text: "on" };
+export const COLLAGE_ENTER_OPTIONS = [
+  ["", "Otomatis (AI / bawaan)"], ["pop", "Membesar memantul"], ["fade", "Memudar masuk"], ["drop", "Jatuh memantul"],
+  ["slide_left", "Geser dari kiri"], ["slide_right", "Geser dari kanan"], ["slide_up", "Geser dari bawah"], ["slide_down", "Geser dari atas"],
+  ["flip", "Kartu berputar"], ["fold", "Kartu membuka"], ["blur", "Dari buram ke fokus"], ["none", "Langsung tampil"],
+];
+export const COLLAGE_MOTION_OPTIONS = [
+  ["", "Otomatis (bergantian)"], ["still", "Diam"], ["float", "Melayang"], ["wobble", "Goyang"], ["pulse", "Denyut"],
+];
+export const COLLAGE_BG_OPTIONS = [
+  ["paper", "Kertas (ikut tema)"], ["color", "Warna polos"], ["image", "Gambar (bg_scene_<n> / bg scene)"],
+];
+export const COLLAGE_SIZE_OPTIONS = [
+  ["", "Sedang (otomatis)"], ["small", "Kecil"], ["medium", "Sedang"], ["large", "Besar"],
+];
+export const COLLAGE_EXIT_OPTIONS = [
+  ["sentence", "Hilang di akhir kalimat"], ["scene", "Bertahan sampai scene selesai"],
+];
+export const COLLAGE_POS_OPTIONS = [
+  ["", "Otomatis"],
+  ["left-top", "Kiri atas"], ["center-top", "Tengah atas"], ["right-top", "Kanan atas"],
+  ["left-middle", "Kiri tengah"], ["center-middle", "Tengah"], ["right-middle", "Kanan tengah"],
+  ["left-bottom", "Kiri bawah"], ["center-bottom", "Tengah bawah"], ["right-bottom", "Kanan bawah"],
+];
+
+export const BOARD_POST_OPTIONS = [
+  ["", "Mati: papan bersih"], ["film", "Film (vignette + grain hangat)"], ["cinema", "Sinema (biru-teal)"],
+  ["vintage", "Vintage (sepia + grain)"], ["warm", "Hangat lembut"], ["soft", "Vignette halus"],
 ];
 
 export const BOARD_SLIDE_OPTIONS = [

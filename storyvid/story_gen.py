@@ -328,9 +328,9 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
     aistudio_api_key = aistudio_api_key or os.environ.get("AISTUDIO_API_KEY")
     api_key = api_key or os.environ.get("OPENAI_API_KEY") or os.environ.get("GROQ_API_KEY")
     base_url = base_url or os.environ.get("OPENAI_BASE_URL") or "https://api.groq.com/openai/v1"
-    if not (aistudio_api_key or api_key):
-        raise ValueError("API key diperlukan. Set AISTUDIO_API_KEY (utama) atau GROQ_API_KEY / OPENAI_API_KEY (fallback).")
     gemini_api_key = gemini_api_key or os.environ.get("GEMINI_API_KEY")
+    if not (aistudio_api_key or api_key or gemini_api_key):
+        raise ValueError("API key diperlukan. Set AISTUDIO_API_KEY, GEMINI_API_KEY, atau GROQ_API_KEY / OPENAI_API_KEY.")
     print(f"[Gemini debug] gemini_api_key tersedia: {bool(gemini_api_key)}", flush=True)
 
     if not model:
@@ -432,9 +432,15 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
     providers = []
     if aistudio_api_key:
         providers.append(("AI Studio", OpenAI(api_key=aistudio_api_key, base_url=os.environ.get("AISTUDIO_BASE_URL") or AISTUDIO_BASE_URL,
-                                              timeout=180, max_retries=1), aistudio_model))
+                                              timeout=float(os.environ.get("AISTUDIO_TIMEOUT") or 45), max_retries=0), aistudio_model))
+    if gemini_api_key:
+        # Gemini langsung (endpoint kompatibel OpenAI) sebagai fallback bila gateway AI Studio mati/lambat.
+        providers.append(("Gemini", OpenAI(api_key=gemini_api_key,
+                                           base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+                                           timeout=90, max_retries=0),
+                          os.environ.get("GEMINI_DRAFT_MODEL") or gemini_model or GEMINI_DEFAULT_MODEL))
     if api_key:
-        providers.append(("Groq", OpenAI(api_key=api_key, base_url=base_url, max_retries=1 if aistudio_api_key else 2), model))
+        providers.append(("Groq", OpenAI(api_key=api_key, base_url=base_url, timeout=60, max_retries=1 if aistudio_api_key else 2), model))
     print("[ai] rantai penyedia draft: " + " -> ".join([p[0] for p in providers] + ["manual"]), flush=True)
     for _name, _key in (("AISTUDIO_API_KEY", aistudio_api_key), ("GROQ_API_KEY", api_key)):
         if not _key:
@@ -1329,7 +1335,7 @@ _BOARD_EXAMPLE = json.dumps({"theme": "chalk", "elements": [
     ensure_ascii=False, separators=(",", ":"))
 
 
-def _board_prompt(sentences, photos=None):
+def _board_prompt(sentences, photos=None, script_format=None):
     narasi = "\n".join(f"{i}. {s}" for i, s in enumerate(sentences))
     photos = photos or []
     if len(photos) == 1:
@@ -1346,6 +1352,16 @@ def _board_prompt(sentences, photos=None):
             + ". Sorotan dengan target id foto boleh dipakai bila sebuah kalimat membahas isi gambar itu.\n\n")
     else:
         photo_note = ""
+    if script_formats.clean_id(script_format) == "bandingkan":
+        photo_note += (
+            "FORMAT PERBANDINGAN PRODUK (A vs B): urutan tetap, produk pertama di kiri dan produk kedua di kanan, di semua layar. "
+            "Layar pembuka: SATU diagram versus saja (kind \"versus\", 2 items {title: nama produk, points: 2-3 ciri khas}), JANGAN membuat kotak (box) dan teks \"vs\" "
+            "terpisah karena lencana VS sudah digambar otomatis di tengah. "
+            "Layar kriteria: SATU tabel dengan cols [\"Kriteria\", \"<nama A>\", \"<nama B>\"] dan 1-3 baris; isi sel produk HANYA simbol \"\u2713\" (unggul) atau \"\u2717\" (tertinggal), "
+            "imbang = keduanya \"\u2713\"; baris muncul pada kalimat yang membahasnya. Nama produk maks 2 kata di kepala kolom. "
+            "Atau versus bertanda: tiap poin diawali \"\u2713 \" (kelebihan) atau \"\u2717 \" (kekurangan), mis. {\"title\": \"A\", \"points\": [\"\u2713 Baterai awet\", \"\u2717 Berat\"]}. "
+            "Layar vonis: tabel ringkasan semua kriteria dengan \u2713/\u2717 yang SAMA dengan layar sebelumnya, lalu teks kesimpulan \"cocok untuk siapa\". "
+            "Tanda \u2713/\u2717 harus konsisten dengan pemenang yang disebut narasi. Isi hanya dari narasi, JANGAN mengarang angka atau harga.\n\n")
     return photo_note + (
         "Kamu menyusun PAPAN PRESENTASI untuk video penjelasan (layar portrait 9:16, area papan hanya bagian atas layar). "
         "Dari narasi berikut (indeks kalimat mulai 0), pilih elemen papan yang menjelaskan isi tiap kalimat.\n"
@@ -1355,7 +1371,7 @@ def _board_prompt(sentences, photos=None):
         "  * box: kotak berteks pendek (id, text maks 6 kata, color: blue|green|orange|red|purple|teal|yellow|gray)\n"
         "  * text: teks bebas pendek (text maks 14 kata), untuk catatan atau kesimpulan\n"
         "  * list: poin-poin (items, maks 5 poin, tiap poin maks 8 kata)\n"
-        "  * table: tabel (cols = judul kolom maks 4, rows = maks 5 baris, tiap sel maks 3 kata)\n"
+        "  * table: tabel (cols = judul kolom maks 4, rows = maks 5 baris, tiap sel maks 3 kata; sel berisi hanya \"\u2713\" atau \"\u2717\" digambar sebagai centang hijau / silang merah)\n"
         "  * arrow: panah alur dari kotak ke kotak (from, to = id/teks kotak; label opsional 1-2 kata)\n"
         "  * highlight: sorotan pada elemen yang sedang dibahas (target = id/teks elemen; shape: circle|underline|rect|mark). "
         "Untuk grafik/diagram, target boleh label bagian (mis. nama batang \"Feb\" atau tahap \"Hujan\") -> bagian itu disorot\n"
@@ -1365,7 +1381,12 @@ def _board_prompt(sentences, photos=None):
         "gauge (value, max, label). Pilihan: caption (judul kecil), unit (mis. \"%\"), x_label, y_label. Maks 8 kategori / 7 irisan. Angka hanya dari narasi, JANGAN mengarang.\n"
         "  * diagram: kind: venn (items 2-3, overlap) | cycle (items 3-6, center) | pyramid (items 2-5, atas ke bawah) | "
         "funnel (items 2-5, boleh {text, value}) | timeline (items 2-6 {label, text}) | tree (root + items maks 4, tiap item boleh {text, children maks 3}) | "
-        "mindmap (center + items 2-6) | stat (items 1-3 {value, label}) | versus (2 items {title, points maks 4}). caption opsional.\n"
+        "mindmap (center + items 2-6) | stat (items 1-3 {value, label}) | versus (2 items {title, points maks 4; poin boleh diawali \"\u2713 \" centang hijau atau \"\u2717 \" silang merah}) | "
+        "flowchart (nodes maks 8 {id, text, shape: start|end|process|decision|io}, edges [{from, to, label}]; atau items teks berurutan) | "
+        "numberline (min, max, points, ranges [{from, to, open_from}], jumps [{from, to, label}]) | "
+        "geometry (figure: angle {angle} | triangle {angles [3 sudut]} | rectangle/square {width, height} | circle {radius, sector} | polygon {n 3-8}) | "
+        "shapemorph (items 2-5 nama bentuk: kotak, lingkaran, segitiga, bintang, hati, ...; bentuk berubah satu ke berikutnya). caption opsional.\n"
+        "  * chart tambahan (untuk matematika/sains): kind function (funcs [\"x^2-4\"], xmin, xmax, marks) | morph (from + to angka, labels, style line|bar: satu grafik berubah ke grafik lain).\n"
         "ATURAN:\n"
         "  - Setiap elemen punya sentence = kalimat yang menyebutnya; elemen muncul saat kalimat itu dibacakan.\n"
         "  - JANGAN isi posisi/ukuran (x, y, w, h): aplikasi menata otomatis (pola bervariasi, ukuran box/font menyesuaikan jumlah dan isi). Panah hanya antar elemen satu layar; untuk siklus, tambah panah dari kotak terakhir ke kotak pertama.\n"
@@ -1392,12 +1413,12 @@ def _board_prompt(sentences, photos=None):
         'Output HANYA JSON object: {"theme": "...", "elements": [...]}')
 
 
-def board_spec_for_scene(sentences, api_key, model=GEMINI_DEFAULT_MODEL, tag="scene", photos=None):
+def board_spec_for_scene(sentences, api_key, model=GEMINI_DEFAULT_MODEL, tag="scene", photos=None, script_format=None):
     """Spesifikasi papan presentasi satu scene dari AI (Gemini lalu Groq), sudah dinormalisasi. None bila gagal/kosong."""
     if not sentences:
         return None
     from . import board2d
-    raw = _ai_json(_board_prompt(sentences, photos), api_key, model, expect="object", max_tokens=3072, tag=f"{tag} papan")
+    raw = _ai_json(_board_prompt(sentences, photos, script_format), api_key, model, expect="object", max_tokens=3072, tag=f"{tag} papan")
     if raw is None:
         return None
     spec = board2d.normalize_board_spec(raw, len(sentences))

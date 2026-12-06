@@ -1,0 +1,145 @@
+{
+  "_template": "Template 5 - Kolase objek (gaya Vox: objek PNG transparan muncul di atas kertas)",
+  "_catatan": "Sumber background = Gambar/video (bg_source=file) dan Gabung 2D = Kolase objek (bg_mix=collage). Tiap objek = satu PNG transparan bernama obj_scene_<nomor scene>_<urutan>, diunggah di tab Aset (latar polos dipotong otomatis). Tanpa scene2d, AI menata objek (kata pemicu, posisi, gerak); untuk mengatur sendiri, isi scene2d seperti scene 1. Scene mode film (narration off) atau tanpa aset objek memakai latar biasa.",
+  "_petunjuk": {
+    "aset": "obj_scene_1_1, obj_scene_1_2, ... (k berurutan mengikuti alur narasi; berhenti di nomor yang tidak ada, maks 16). Satu objek = satu gambar. Tombol Buat prompt (tab Prompt) menulis prompt gambar per objek dengan gaya seragam.",
+    "scene2d": "style = collage; objects[] berisi name (obj_scene_<n>_<k>), sentence (0 = kalimat pertama), word (SATU kata persis dari kalimat itu, pemicu muncul; kosong = awal kalimat), pos, size, enter, motion, exit. Semua field selain name boleh kosong (otomatis).",
+    "pos": "sumbu x (left|center|right) + sumbu y (top|middle|bottom), mis. left-top, center, right-bottom. Kosong = otomatis (menyebar di zona atas layar; sepertiga bawah untuk teks narasi).",
+    "size": [
+      "small",
+      "medium",
+      "large"
+    ],
+    "enter": [
+      "pop",
+      "fade",
+      "drop",
+      "slide_left",
+      "slide_right",
+      "slide_up",
+      "slide_down",
+      "flip",
+      "fold",
+      "blur",
+      "none"
+    ],
+    "motion": {
+      "still": "diam",
+      "float": "melayang",
+      "wobble": "goyang",
+      "pulse": "denyut"
+    },
+    "exit": {
+      "sentence": "hilang saat kalimat berikutnya mulai",
+      "scene": "bertahan sampai scene selesai; saat objek baru datang, objek ini menyusut ke baris parkir di atas"
+    },
+    "batas": "Maks 4 objek aktif per kalimat; kelebihan bergeser ke kalimat berikutnya. Objek exit=scene yang bertahan diparkir di baris atas (maks 3).",
+    "pengaturan_video.collage": {
+      "enter": "menimpa gaya masuk pilihan AI (kosong = otomatis)",
+      "motion": "gerak bawaan (kosong = bergantian)",
+      "bg": "paper | color | image",
+      "color": "hex, dipakai bila bg = color",
+      "image": "nama aset gambar latar bila bg = image (kosong = bg_scene_<n>, lalu bg scene)"
+    },
+    "pengaturan_video.bg2d_board_theme": "tema kertas: chalk | paper | slide | dark",
+    "pengaturan_video.bg2d_post": "tampilan film: film | cinema | vintage | warm | soft (kosong = mati)",
+    "zoom_latar_2d": "Latar kolase tanpa zoom: isi area_effect dan kenburns = none.",
+    "tips_narasi": "Sebut benda secara konkret di narasi (laptop, kopi, jam) agar objek punya kata pemicu yang jelas. Satu kalimat = 1-3 objek."
+  },
+  "theme": "Sehari Tanpa Fokus",
+  "intro_text": "",
+  "pengaturan_video": {
+    "size": "540x960",
+    "fps": 24,
+    "bg_source": "file",
+    "bg_mix": "collage",
+    "bg2d_style": "board",
+    "bg2d_board_theme": "paper",
+    "bg2d_post": "film",
+    "collage": {
+      "enter": "",
+      "motion": "",
+      "bg": "paper",
+      "color": "",
+      "image": ""
+    },
+    "hook_mode": "off",
+    "hook_text": "",
+    "hook_anim": "word",
+    "open_mode": "title",
+    "open_anim": "fade",
+    "cold_open": false,
+    "recap_mode": "off",
+    "recap_title": "",
+    "recap_points": ""
+  },
+  "scenes": [
+    {
+      "text": "Pagi hari kamu langsung membuka laptop. Lalu secangkir kopi menemani, sementara jam terus berjalan.",
+      "title": "Pagi yang Sibuk",
+      "bg": "",
+      "bg_source": "file",
+      "bg_mix": "collage",
+      "anim": "karaoke",
+      "area_effect": "none",
+      "effects": {
+        "kenburns": "none"
+      },
+      "scene2d": {
+        "style": "collage",
+        "theme": "paper",
+        "objects": [
+          {
+            "name": "obj_scene_1_1",
+            "sentence": 0,
+            "word": "laptop",
+            "pos": "center",
+            "size": "large",
+            "enter": "pop",
+            "motion": "float",
+            "exit": "sentence"
+          },
+          {
+            "name": "obj_scene_1_2",
+            "sentence": 1,
+            "word": "kopi",
+            "pos": "left-top",
+            "size": "medium",
+            "enter": "drop",
+            "motion": "wobble",
+            "exit": "sentence"
+          },
+          {
+            "name": "obj_scene_1_3",
+            "sentence": 1,
+            "word": "jam",
+            "pos": "right-top",
+            "size": "medium",
+            "enter": "slide_right",
+            "motion": "pulse",
+            "exit": "scene"
+          }
+        ]
+      },
+      "open_mode": "",
+      "open_quote": ""
+    },
+    {
+      "text": "Notifikasi ponsel berdatangan satu per satu. Akhirnya buku catatan di meja tidak tersentuh.",
+      "title": "Perhatian Terpecah",
+      "bg": "",
+      "bg_source": "file",
+      "bg_mix": "collage",
+      "anim": "karaoke",
+      "area_effect": "none",
+      "effects": {
+        "kenburns": "none"
+      },
+      "open_mode": "",
+      "open_quote": ""
+    }
+  ],
+  "hook": "",
+  "recap": [],
+  "recap_title": ""
+}

@@ -13,6 +13,7 @@ import subprocess
 IMG_EXT = (".png", ".jpg", ".jpeg", ".webp")
 from . import scene2d as _scene2d  # noqa: E402  (palet latar 2D)
 from . import board2d as _board2d  # noqa: E402  (tema papan presentasi)
+from . import fx_cv  # noqa: E402  (efek masuk kartu + tampilan film papan)
 from .transitions import TRANSITIONS  # noqa: E402  (daftar efek transisi yang valid)
 VIDEO_EXT = (".mp4", ".mov", ".mkv", ".webm")
 ANIMS = ("karaoke", "popin", "typewriter")
@@ -565,6 +566,9 @@ class _Assigner:
         return hit
 
 
+OBJ_ASSET_RE = re.compile(r"obj_scene_\d+_\d+")      # aset objek kolase (storyvid/collage.py)
+
+
 def sanitize_story(story, bg_names=()):
     """Rapikan cerita hasil AI/UI agar sinkron dengan aset & renderer.
 
@@ -574,6 +578,7 @@ def sanitize_story(story, bg_names=()):
     """
     if not isinstance(story, dict):
         raise ValueError("Cerita harus berupa objek JSON.")
+    bg_names = [b for b in (bg_names or ()) if not OBJ_ASSET_RE.fullmatch(os.path.splitext(str(b))[0])]      # objek kolase bukan latar scene
     pick_bg = _Assigner(bg_names) if bg_names else None
     scenes = []
     last_bg = None
@@ -732,6 +737,9 @@ def sanitize_story(story, bg_names=()):
         sc["bg2d_counter"] = bct if bct in ("on", "off") else ""            # kosong = ikut spesifikasi (bawaan hidup)
         bsl = str(sc.get("bg2d_slide") or "").strip().lower()
         sc["bg2d_slide"] = "on" if bsl == "on" else ""                      # slide papan: kosong = mati (semua elemen di satu papan)
+        sc["bg2d_enter"] = fx_cv.norm_enter(sc.get("bg2d_enter")) or ""     # cara kartu masuk: kosong = ikut spesifikasi
+        _bpo = str(sc.get("bg2d_post") or "").strip().lower()
+        sc["bg2d_post"] = _bpo if _bpo in fx_cv.PRESETS else ""             # tampilan film papan: film | cinema | vintage | warm | soft
         # Efek suara (nama file di assets/sfx); kosong = tanpa suara
         for _k in ("transition_sfx", "title_transition_sfx", "frame_sfx"):
             sc[_k] = os.path.basename(str(sc.get(_k) or "").strip())
@@ -899,7 +907,7 @@ DEFAULT_TEXT_POS = "bottom-center"
 AREA_EFFECTS = ("auto", "zoom", "none")
 # Sumber latar scene: "file" = gambar/video dari aset; "2d" = digambar otomatis dari isi cerita (scene2d).
 BG_SOURCES = ("file", "2d")
-BG_MIX = ("off", "card")          # gabung bg gambar + papan 2D: off | card (foto jadi kartu di papan)
+BG_MIX = ("off", "card", "collage")   # gabung bg gambar + 2D: off | card (foto jadi kartu di papan) | collage (kolase objek obj_scene_<n>_<k>)
 BG2D_PALETTES = ("auto",) + tuple(_scene2d.PALETTES)
 BG2D_STYLES = ("board",)                 # gaya latar 2D: hanya papan presentasi (kotak, tabel, panah) untuk video explainer
 BOARD_TEXT_ANIMS = tuple(_board2d.board_fx.TEXT_ANIMS)      # animasi teks papan: type | word | fade | slide | pop | none

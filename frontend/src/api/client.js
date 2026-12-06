@@ -1,6 +1,8 @@
+// VITE_API_BASE kosong ("") = alamat yang sama dengan halaman (lewat proxy /api di vite.config.js).
+// Tidak diisi sama sekali = langsung ke port 5050 di host yang sama.
 export const API_BASE =
-  import.meta.env.VITE_API_BASE ||
-  `${window.location.protocol}//${window.location.hostname}:5000`;
+  import.meta.env.VITE_API_BASE ??
+  `${window.location.protocol}//${window.location.hostname}:5050`;
 
 const PROJECT_KEY = "storyvid_project";
 let currentProject = "default";

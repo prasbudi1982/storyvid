@@ -29,7 +29,7 @@ DEFAULT_VOICE = "id-ID-ArdiNeural"
 TRANSITIONS = ("fade", "slide_left", "slide_right", "zoom_in", "wipe_left", "none")
 
 sys.path.insert(0, str(ROOT))
-from storyvid import aistudio_tts, videogen, imagegen, assets, story_gen, font_styles, tts, tts_presets, scene2d, style_ai, prompt_gen, style_presets, publish_kit, dialog, script_formats, film_check  # noqa: E402
+from storyvid import aistudio_tts, videogen, imagegen, assets, story_gen, font_styles, tts, tts_presets, scene2d, style_ai, prompt_gen, style_presets, publish_kit, dialog, script_formats, film_check, fx_cv, collage, cutout  # noqa: E402
 from storyvid.anim import INTRO_ANIMS  # noqa: E402
 
 app = Flask(__name__)
@@ -259,7 +259,7 @@ def _prepare_names(p, pd):
         bg_videos = _pick(p["bg_videos"], assets.list_bg_videos(pd.root), allow_empty=True)
     # Gambar bg kosong boleh jika video bg dipilih (video menjadi sumber latar).
     bg_names = _pick(p["bg_files"], assets.list_bgs(pd.root),
-                      allow_empty=bool(bg_videos) or p.get("bg_source") == "2d" or p.get("bg_mix") == "card")
+                      allow_empty=bool(bg_videos) or p.get("bg_source") == "2d" or p.get("bg_mix") in ("card", "collage"))
     # Video background juga boleh dipilih sebagai bg scene (gabung ke daftar bg yang tersedia untuk AI).
     for v in bg_videos:
         if v not in bg_names:
@@ -450,6 +450,12 @@ def _make_story(p, bg_names, scene_titles):
         sc["bg2d_text_anim"] = p.get("bg2d_text_anim") or ""
         sc["bg2d_counter"] = p.get("bg2d_counter") or ""
         sc["bg2d_slide"] = p.get("bg2d_slide") or ""
+        sc["bg2d_enter"] = p.get("bg2d_enter") or ""      # kartu papan 2D: selalu
+        # kartu judul quote: efek masuk hanya jika transisi awal = tanpa transisi
+        sc["title_card_enter"] = (p.get("bg2d_enter") or "") if str(p.get("open_transition") or "none") == "none" else ""
+        sc["bg2d_post"] = p.get("bg2d_post") or ""
+        sc["collage_opts"] = p.get("collage") or {}      # kolase objek: gaya masuk / gerak bawaan + latar
+        sc["script_format"] = p.get("script_format") or ""
         if p["bg_source"] == "2d":
             sc["title_image"] = ""
     return story
@@ -466,6 +472,9 @@ def _build_cmd(p, story_path, out_path, titles):
             "--bg2d-style", p["bg2d_style"]]
     if p.get("bg2d_board_theme"):
         cmd += ["--bg2d-board-theme", p["bg2d_board_theme"]]
+    # Efek kartu masuk (hook, intro, ringkasan) hanya jika transisi awal = tanpa transisi
+    if p.get("bg2d_enter") and str(p.get("open_transition") or "none") == "none":
+        cmd += ["--card-enter", p["bg2d_enter"]]
     if p.get("hook_mode") and p["hook_mode"] != "off":
         cmd += ["--hook-mode", p["hook_mode"], "--hook-anim", p.get("hook_anim") or "word"]
         if p.get("hook_text"):
@@ -670,9 +679,36 @@ def _save_image_from(stream, target, mode, max_side):
     tmp.replace(target)
 
 
+def _is_object_name(name):
+    """Aset objek kolase: obj_scene_<n>_<k> (satu objek satu gambar, harus transparan)."""
+    return bool(re.fullmatch(r"obj_scene_\d+_\d+", str(name or "")))
+
+
+def _save_object_image(stream, target, max_side=1280):
+    """Simpan aset objek kolase sebagai PNG RGBA: transparansi asli dipertahankan; gambar berlatar polos dipotong otomatis."""
+    try:
+        im = ImageOps.exif_transpose(Image.open(stream))
+        im.load()
+    except Exception as e:  # noqa: BLE001
+        raise ValueError("File bukan gambar yang valid (pakai PNG/JPG/WEBP).") from e
+    note = ""
+    if cutout.has_alpha(im):
+        im = im.convert("RGBA")
+    else:
+        im = cutout.cutout(im)
+        note = "latar polos dipotong otomatis" if im.getchannel("A").getextrema()[0] < 255 else "latar tidak terdeteksi (gambar tidak dipotong; pakai PNG transparan)"
+    im.thumbnail((max_side, max_side))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(target.name + ".tmp")
+    im.save(tmp, "PNG")
+    tmp.replace(target)
+    return note
+
+
 def _handle_upload(ftype):
     pd = _pd()
     raw_name = request.form.get("name", "").strip()
+    obj_note = ""
     file = request.files.get("file")
     if not file:
         return jsonify({"ok": False, "error": "file wajib diisi"}), 400
@@ -687,7 +723,10 @@ def _handle_upload(ftype):
                 old = pd.bg / f"{name}{e}"
                 if old.exists() and old != target:
                     old.unlink()
-            _save_image(file, target, "RGB", 1920)
+            if _is_object_name(name):      # objek kolase: alpha dipertahankan (tidak diratakan ke RGB)
+                obj_note = _save_object_image(file.stream, target)
+            else:
+                _save_image(file, target, "RGB", 1920)
             for e in assets.VIDEO_EXT:  # video bernama sama + cache framenya dibuang (gambar baru yang dipakai)
                 oldv = pd.bg / f"{name}{e}"
                 if oldv.is_file():
@@ -704,7 +743,7 @@ def _handle_upload(ftype):
         return jsonify({"ok": False, "error": str(e)}), 400
 
     # name = nama yang dipakai AI/renderer (sudah dinormalisasi); path hanya info
-    return jsonify({"ok": True, "type": ftype, "name": used, "file": fname, "path": str(target)})
+    return jsonify({"ok": True, "type": ftype, "name": used, "file": fname, "path": str(target), **({"note": obj_note} if obj_note else {})})
 
 
 @app.route("/api/upload", methods=["POST"])
@@ -985,7 +1024,7 @@ def api_generate_image():
         full_prompt += "\n\nNo text, no letters, no captions, no watermark, no logo."
     ref_image = _load_ref_image(pd, data.get("ref_file")) if data.get("ref_file") else None
     ref_auto = False
-    if ref_image is None and ftype != "title":
+    if ref_image is None and ftype != "title" and not _is_object_name(base):      # objek kolase berdiri sendiri: bukan lanjutan bg scene sebelumnya
         ref_image = _prev_scene_bg_bytes(pd, file or base)
         ref_auto = bool(ref_image)
     # Aset cerita scene ini (karakter/lokasi/properti): gambar aset jadi acuan tambahan (total maks 3 bersama frame/bg sebelumnya),
@@ -1051,8 +1090,12 @@ def api_generate_image():
                 old = pd.bg / f"{name}{e}"
                 if old.exists() and old != target:
                     old.unlink()
+    obj_note = ""
     try:
-        _save_image_from(io.BytesIO(raw), target, "RGB", 1920)
+        if ftype == "bg" and _is_object_name(name):      # objek kolase: latar polos dipotong -> PNG transparan
+            obj_note = _save_object_image(io.BytesIO(raw), target)
+        else:
+            _save_image_from(io.BytesIO(raw), target, "RGB", 1920)
     except ValueError:
         return jsonify({"ok": False, "error": "Gateway mengembalikan data yang bukan gambar valid"}), 502
     used = target.name if ftype == "title" else name
@@ -1061,8 +1104,8 @@ def api_generate_image():
                     "ref_used": bool(gen_info.get("ref_used")),
                     "ref_names": ref_names if gen_info.get("ref_used") else [],
                     "ref_auto": ref_auto,
-                    "note": gen_info.get("note") or ("" if ref_image or not data.get("ref_file")
-                                                      else "Gambar referensi belum ada di aset (buat frame/scene sebelumnya dulu); dibuat dari prompt teks saja.")})
+                    "note": gen_info.get("note") or obj_note or ("" if ref_image or not data.get("ref_file")
+                                                                 else "Gambar referensi belum ada di aset (buat frame/scene sebelumnya dulu); dibuat dari prompt teks saja.")})
 
 
 # ---------------------------------------------------------------- generate entity image (karakter / lokasi / properti)
@@ -1590,6 +1633,10 @@ def _clean_video_settings(raw):
     text("bg2d_text_anim", ("",) + tuple(assets.BOARD_TEXT_ANIMS))
     text("bg2d_counter", ("", "on", "off"))
     text("bg2d_slide", ("", "on"))
+    text("bg2d_enter", ("",) + tuple(fx_cv.ENTER_MODES))
+    text("bg2d_post", ("",) + tuple(fx_cv.PRESETS))
+    if isinstance(raw.get("collage"), dict):
+        out["collage"] = _clean_collage_opts(raw["collage"])      # kartu "Kolase objek": gaya masuk, gerak, latar
     text("tts_engine")
     text("tts_voice")
     if isinstance(raw.get("tts_cast"), dict):
@@ -2117,6 +2164,10 @@ def _params_from(data, pd, theme, scenes, size):
         "bg2d_text_anim": _choice(data.get("bg2d_text_anim"), assets.BOARD_TEXT_ANIMS) or "",
         "bg2d_counter": _choice(data.get("bg2d_counter"), ("on", "off")) or "",
         "bg2d_slide": _choice(data.get("bg2d_slide"), ("on",)) or "",
+        "bg2d_enter": _choice(data.get("bg2d_enter"), fx_cv.ENTER_MODES) or "",
+        "bg2d_post": _choice(data.get("bg2d_post"), tuple(fx_cv.PRESETS)) or "",
+        "collage": _clean_collage_opts(data.get("collage")),
+        "script_format": script_formats.clean_id(data.get("script_format")),      # format naskah: papan 2D mengikuti jenis video (mis. bandingkan = tabel A vs B)
         "bg_files": data.get("bg_files") or [],
         "bg_videos": (data.get("bg_videos") if isinstance(data.get("bg_videos"), list) else None),
         "title_images": data.get("title_images") or [],            # gambar intro/pre-roll global
@@ -2653,6 +2704,65 @@ def _entity_prompt_list(raw_entities, scenes, image_style=None):
     return out
 
 
+def _clean_collage_opts(raw):
+    """Pengaturan kartu "Kolase objek": gaya masuk + gerak bawaan, dan latar (kertas | warna | gambar)."""
+    raw = raw if isinstance(raw, dict) else {}
+    enter = _choice(raw.get("enter"), tuple(collage.ENTERS) + tuple(collage.CV_ENTERS) + ("none",)) or ""
+    motion = _choice(raw.get("motion"), tuple(collage.MOTIONS)) or ""
+    bg = _choice(raw.get("bg"), collage.BG_MODES) or "paper"
+    m = re.fullmatch(r"#?([0-9a-fA-F]{6})", str(raw.get("color") or "").strip())
+    return {"enter": enter, "motion": motion, "bg": bg, "color": ("#" + m.group(1).lower()) if m else "",
+            "image": os.path.basename(str(raw.get("image") or "").strip()),
+            "text": "off" if str(raw.get("text") or "").strip().lower() == "off" else "on"}      # teks papan di atas kolase
+
+
+@app.route("/api/collage-assets", methods=["POST"])
+def api_collage_assets():
+    """Aset objek obj_scene_<n>_<k> yang ada untuk satu scene (urut), plus daftar kalimat scene. JSON: scene (nomor, mulai 1), text."""
+    pd = _pd()
+    data = request.get_json(silent=True) or {}
+    try:
+        n = max(1, int(data.get("scene") or 1))
+    except (TypeError, ValueError):
+        n = 1
+    sentences = [x for x in assets.split_into_sentences(str(data.get("text") or "")) if x.strip()]
+    objs = [{"name": nm, "file": os.path.basename(p)} for nm, p in collage.find_objects(pd.root, n)]
+    return jsonify({"ok": True, "scene": n, "objects": objs, "sentences": sentences})
+
+
+@app.route("/api/collage-plan", methods=["POST"])
+def api_collage_plan():
+    """Rencana kolase satu scene dari AI (melihat gambar objek): isi awal daftar objek di tab Scene. JSON: scene (nomor), text,
+    names (opsional, urutan objek; kosong = aset obj_scene_<n>_<k> yang ada)."""
+    pd = _pd()
+    data = request.get_json(silent=True) or {}
+    try:
+        n = max(1, int(data.get("scene") or 1))
+    except (TypeError, ValueError):
+        n = 1
+    sentences = [x for x in assets.split_into_sentences(str(data.get("text") or "")) if x.strip()]
+    if not sentences:
+        return jsonify({"ok": False, "error": "Teks scene kosong."}), 400
+    names = [os.path.splitext(os.path.basename(str(x)))[0] for x in (data.get("names") or []) if str(x).strip()]
+    found = [(nm, assets.find_bg(pd.root, nm)) for nm in (names or [nm for nm, _p in collage.find_objects(pd.root, n)])]
+    found = [(nm, p) for nm, p in found if p][:collage.MAX_PER_SENT * len(sentences)]
+    if not found:
+        return jsonify({"ok": False, "error": f"Belum ada aset objek untuk scene {n} (obj_scene_{n}_1, obj_scene_{n}_2, ...)."}), 400
+    story_gen._load_env()
+    key = str(data.get("gemini_api_key") or "").strip() or os.environ.get("GEMINI_API_KEY", "")
+    spec = None
+    try:
+        spec = collage.ai_plan([x[0] for x in found], [x[1] for x in found], sentences, key or None, tag=f"scene {n}")
+    except Exception as e:  # noqa: BLE001
+        print(f"[kolase] rencana AI gagal: {e}", flush=True)
+    note = ""
+    if spec is None or not spec["objects"]:
+        spec = collage.heuristic_plan([x[0] for x in found], len(sentences))
+        note = "AI tidak tersedia: objek disebar rata mengikuti kalimat."
+    objs = [{k: o.get(k, "") for k in ("name", "sentence", "word", "pos", "size", "enter", "motion", "exit")} for o in spec["objects"]]
+    return jsonify({"ok": True, "scene": n, "objects": objs, "sentences": sentences, "note": note})
+
+
 @app.route("/api/scene-prompts", methods=["POST"])
 def api_scene_prompts():
     """Prompt gambar / video / frame animasi (bahasa Inggris, 9:16) untuk scene di daftar, dibuat AI.
@@ -2663,6 +2773,22 @@ def api_scene_prompts():
     scenes = [s for s in (data.get("scenes") or []) if isinstance(s, dict) and str(s.get("text") or "").strip()]
     if not scenes:
         return jsonify({"ok": False, "error": "Belum ada scene bertext. Tambah scene atau buat draft dulu."}), 400
+    if str(data.get("bg_mix") or "off") == "collage":
+        # kolase objek: satu prompt per objek (obj_scene_<n>_<k>), gaya seragam; latar polos scene hanya bila mode latar = gambar
+        _opts = _clean_collage_opts(data.get("collage"))
+        try:
+            res = prompt_gen.generate_collage(
+                str(data.get("video_theme") or "").strip(), str(data.get("intro_text") or "").strip(), scenes,
+                gemini_api_key=str(data.get("gemini_api_key") or "").strip(),
+                style_hint=imagegen.style_directive(data.get("image_style")) or style_presets.image_style(data.get("style_preset")),
+                script_format=script_formats.clean_id(data.get("script_format")),
+                with_bg=_opts.get("bg") == "image")
+        except ValueError as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
+        except Exception as e:  # noqa: BLE001
+            return jsonify({"ok": False, "error": str(e)}), 502
+        res["entities"] = []
+        return jsonify({"ok": True, **res})
     try:
         res = prompt_gen.generate(
             str(data.get("video_theme") or "").strip(), str(data.get("intro_text") or "").strip(), scenes,
@@ -2985,4 +3111,6 @@ def api_project_delete(name):
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    # Default 5050 supaya tidak bentrok dengan mcp-server (3000).
+    # Pakai BACKEND_PORT (bukan PORT, karena PORT dipakai mcp-server).
+    app.run(host="0.0.0.0", port=int(os.environ.get("BACKEND_PORT", "5050")), debug=False)
