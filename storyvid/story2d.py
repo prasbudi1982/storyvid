@@ -2785,7 +2785,7 @@ class StoryBoard:
             n_ = 9
             for i_ in range(n_):
                 x0 = (i_ / float(n_)) * W * 1.3 - 0.25 * W
-                sp.poly([(x0, 0), (x0 + 0.075 * W, 0), (x0 + 0.075 * W - 0.30 * W, 0.62 * H), (x0 - 0.30 * W, 0.62 * H)], (236, 226, 200, 54))
+                sp.poly([(x0, 0), (x0 + 0.022 * W, 0), (x0 + 0.022 * W - 0.30 * W, 0.62 * H), (x0 - 0.30 * W, 0.62 * H)], (236, 226, 200, 12))
             lay = sp.out().filter(ImageFilter.GaussianBlur(2))
             _paste(img, lay, W / 2.0, lay.height / 2.0, a * (0.9 + 0.1 * math.sin(t * 0.7)))
         elif k == "smoke":

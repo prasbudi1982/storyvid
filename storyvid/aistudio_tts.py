@@ -18,6 +18,7 @@ DEFAULT_VOICE = "Paijah"
 SAMPLE_BASE = "https://aistudio.id/assets/suara/"
 TIMEOUT = int(os.environ.get("AISTUDIO_TTS_TIMEOUT") or 300)   # TTS gateway lambat untuk teks panjang (±2x durasi audio + overhead)
 CHUNK_CHARS = int(os.environ.get("AISTUDIO_TTS_CHUNK") or 450)  # teks lebih panjang dipecah per kalimat lalu digabung
+RETRIES = max(1, int(os.environ.get("AISTUDIO_TTS_RETRIES") or 4))  # total percobaan per potongan teks
 
 # (id, gender, gaya, nama file sampel). Gender mengikuti nama file sampel; di dokumen Tukiran tertulis
 # "Perempuan" tapi sampelnya Laki-laki, jadi tes dengar dulu.
@@ -257,13 +258,19 @@ def _synthesize_one(text, voice, path, intonation=None, speed=1.0, api_key=None,
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
 
     r = None
-    for attempt in range(2):   # 1x ulang untuk 429/5xx sementara
+    for attempt in range(RETRIES):   # ulang untuk 408/429/5xx sementara (termasuk 500 "Request Timeout" dari gateway) dan gangguan jaringan
+        last = attempt == RETRIES - 1
         try:
             r = requests.post(f"{base}/audio/speech", headers=headers, json=body, timeout=TIMEOUT)
         except requests.RequestException as e:
+            if not last:
+                print(f"[aistudio_tts] {type(e).__name__}; ulangi ({attempt + 2}/{RETRIES})", flush=True)
+                time.sleep(3 * (attempt + 1))
+                continue
             raise AiStudioError(f"AI Studio tidak terjangkau: {type(e).__name__}: {e}") from e
-        if r.status_code in (429, 502, 503, 504) and attempt == 0:
-            time.sleep(3)
+        if r.status_code in (408, 429, 500, 502, 503, 504) and not last:
+            print(f"[aistudio_tts] HTTP {r.status_code}; ulangi ({attempt + 2}/{RETRIES})", flush=True)
+            time.sleep(3 * (attempt + 1))
             continue
         break
     if requests.challenge_message(r):
