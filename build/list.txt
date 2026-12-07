@@ -1,5 +1,0 @@
-file '/workspaces/storyvid/build/s01.wav'
-file '/workspaces/storyvid/build/s02.wav'
-file '/workspaces/storyvid/build/s03.wav'
-file '/workspaces/storyvid/build/s04.wav'
-file '/workspaces/storyvid/build/s05.wav'
