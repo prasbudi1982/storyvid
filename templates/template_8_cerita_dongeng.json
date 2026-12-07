@@ -1,0 +1,229 @@
+{
+  "_template": "Template 8: Cerita 2D (siluet) - genre dongeng / fabel",
+  "_catatan": "Impor lewat tab Cerita > Impor JSON Cerita. Scene tanpa 'scene2d' disusun otomatis oleh AI / kata kunci.",
+  "_petunjuk": {
+    "lokasi": [
+      "tale_forest",
+      "castle",
+      "kampung",
+      "meadow"
+    ],
+    "waktu": [
+      "day",
+      "dawn",
+      "dusk",
+      "night"
+    ],
+    "tokoh": [
+      "king",
+      "princess",
+      "farmer",
+      "child",
+      "man",
+      "woman",
+      "kancil",
+      "tiger",
+      "turtle"
+    ],
+    "pose": [
+      "stand",
+      "walk",
+      "run",
+      "point",
+      "reach",
+      "cheer",
+      "bow"
+    ],
+    "properti": [
+      "lantern",
+      "candle",
+      "bird",
+      "flower",
+      "chest",
+      "window"
+    ],
+    "efek": [
+      "fireflies",
+      "sparkle",
+      "rain",
+      "fog"
+    ],
+    "catatan": "Tampilan siluet wayang / potongan kertas berpalet hangat. Nilai di luar daftar genre ini dibuang otomatis. Kunang-kunang cocok untuk senja / malam; sparkle untuk momen sihir."
+  },
+  "theme": "Dongeng Nusantara: Kancil dan Harimau",
+  "intro_text": "",
+  "pengaturan_video": {
+    "size": "540x960",
+    "fps": 24,
+    "bg_source": "2d",
+    "bg2d_style": "story",
+    "bg2d_post": "cinema",
+    "story": {
+      "genre": "fairy",
+      "setting": "",
+      "time": "",
+      "intensity": "mid",
+      "camera": "on",
+      "planner": "ai"
+    }
+  },
+  "scenes": [
+    {
+      "title": "Kancil di Hutan",
+      "text": "Pada suatu senja, Kancil berjalan riang di tengah hutan. Kunang-kunang menari di antara pepohonan, dan ia bersenandung kecil.",
+      "bg_source": "2d",
+      "bg2d_style": "story",
+      "anim": "karaoke",
+      "scene2d": {
+        "style": "story",
+        "genre": "fairy",
+        "setting": "tale_forest",
+        "time": "dusk",
+        "characters": [
+          {
+            "id": "kancil",
+            "kind": "kancil",
+            "x": "left",
+            "enter": 0,
+            "acts": [
+              {
+                "sentence": 0,
+                "pose": "walk"
+              },
+              {
+                "sentence": 1,
+                "pose": "cheer"
+              }
+            ]
+          }
+        ],
+        "props": [
+          {
+            "kind": "flower",
+            "sentence": 0,
+            "x": 0.7
+          },
+          {
+            "kind": "lantern",
+            "sentence": 1,
+            "x": 0.5
+          }
+        ],
+        "fx": [
+          {
+            "kind": "fireflies",
+            "sentence": 0
+          }
+        ]
+      }
+    },
+    {
+      "title": "Bertemu Harimau",
+      "text": "Tiba-tiba Harimau muncul dan mengaum keras di padang rumput. Kancil menunduk sopan, lalu menunjuk ke istana raja di kejauhan.",
+      "bg_source": "2d",
+      "bg2d_style": "story",
+      "anim": "karaoke",
+      "scene2d": {
+        "style": "story",
+        "genre": "fairy",
+        "setting": "meadow",
+        "time": "day",
+        "characters": [
+          {
+            "id": "kancil",
+            "kind": "kancil",
+            "x": "left",
+            "enter": 0,
+            "acts": [
+              {
+                "sentence": 0,
+                "pose": "stand"
+              },
+              {
+                "sentence": 1,
+                "pose": "bow"
+              }
+            ]
+          },
+          {
+            "id": "harimau",
+            "kind": "tiger",
+            "x": "right",
+            "enter": 0
+          }
+        ],
+        "props": [
+          {
+            "kind": "bird",
+            "sentence": 1,
+            "x": 0.5
+          }
+        ],
+        "fx": [
+          {
+            "kind": "sparkle",
+            "sentence": 1
+          }
+        ]
+      }
+    },
+    {
+      "title": "Sidang di Istana",
+      "text": "Raja dan Putri menyambut mereka di istana. Sebuah peti emas dibuka, dan cahaya sihir memenuhi ruangan.",
+      "bg_source": "2d",
+      "bg2d_style": "story",
+      "anim": "karaoke",
+      "scene2d": {
+        "style": "story",
+        "genre": "fairy",
+        "setting": "castle",
+        "time": "night",
+        "characters": [
+          {
+            "id": "raja",
+            "kind": "king",
+            "x": "left",
+            "enter": 0
+          },
+          {
+            "id": "putri",
+            "kind": "princess",
+            "x": "right",
+            "enter": 0,
+            "acts": [
+              {
+                "sentence": 0,
+                "pose": "bow"
+              }
+            ]
+          }
+        ],
+        "props": [
+          {
+            "kind": "chest",
+            "sentence": 1,
+            "x": 0.5
+          },
+          {
+            "kind": "candle",
+            "sentence": 0,
+            "x": 0.8
+          }
+        ],
+        "fx": [
+          {
+            "kind": "sparkle",
+            "sentence": 1
+          },
+          {
+            "kind": "fireflies",
+            "sentence": 0
+          }
+        ]
+      }
+    }
+  ],
+  "hook": null,
+  "recap": null,
+  "recap_title": ""
+}

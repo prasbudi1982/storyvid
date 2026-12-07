@@ -47,3 +47,8 @@ lerna-debug.log*
 # MCP server
 mcp-server/node_modules/
 mcp-server/*.save
+.bak_objectgen/
+
+# Runtime (start.sh)
+.run/
+out.png

@@ -1,0 +1,196 @@
+{
+  "_template": "Template 6: Cerita 2D (siluet) - genre horor",
+  "_catatan": "Impor lewat tab Cerita > Impor JSON Cerita. Scene tanpa 'scene2d' disusun otomatis oleh AI / kata kunci; isi 'scene2d' untuk mengatur adegan sendiri.",
+  "_petunjuk": {
+    "lokasi": [
+      "forest",
+      "house",
+      "graveyard",
+      "corridor",
+      "bedroom",
+      "road",
+      "village",
+      "cave"
+    ],
+    "waktu": [
+      "night",
+      "dusk",
+      "blood_moon",
+      "storm"
+    ],
+    "tokoh": [
+      "child",
+      "man",
+      "woman",
+      "tall",
+      "ghost"
+    ],
+    "pose": [
+      "stand",
+      "walk",
+      "run",
+      "crouch",
+      "reach",
+      "point",
+      "cover",
+      "tremble"
+    ],
+    "properti": [
+      "window",
+      "lantern",
+      "door",
+      "tombstone",
+      "crow",
+      "eyes",
+      "hand",
+      "candle",
+      "bat"
+    ],
+    "efek": [
+      "flash",
+      "flicker",
+      "shake",
+      "glitch",
+      "blackout",
+      "blood",
+      "heartbeat",
+      "zoom",
+      "rain",
+      "fog"
+    ],
+    "catatan": "sentence = nomor kalimat mulai 0; 'word' pada efek = kata pemicu persis dari kalimat; x = left|center|right atau 0-1; approach=true membuat sosok makin dekat. Efek kejut cukup 1-3 kali per scene."
+  },
+  "theme": "Cerita horor: rumah tua di tengah hutan",
+  "intro_text": "",
+  "pengaturan_video": {
+    "size": "540x960",
+    "fps": 24,
+    "bg_source": "2d",
+    "bg2d_style": "story",
+    "bg2d_post": "cinema",
+    "story": {
+      "genre": "horror",
+      "setting": "",
+      "time": "",
+      "intensity": "mid",
+      "camera": "on",
+      "planner": "ai"
+    }
+  },
+  "scenes": [
+    {
+      "title": "Hutan Malam",
+      "text": "Malam itu aku berjalan sendirian menyusuri hutan. Kabut turun, dan dari kejauhan terdengar suara gagak. Di antara pepohonan, sepasang mata merah menatapku.",
+      "bg_source": "2d",
+      "bg2d_style": "story",
+      "anim": "karaoke",
+      "scene2d": {
+        "style": "story",
+        "setting": "forest",
+        "time": "night",
+        "characters": [
+          {
+            "id": "aku",
+            "kind": "man",
+            "x": "left",
+            "enter": 0,
+            "acts": [
+              {
+                "sentence": 0,
+                "pose": "walk"
+              },
+              {
+                "sentence": 2,
+                "pose": "tremble"
+              }
+            ]
+          }
+        ],
+        "props": [
+          {
+            "kind": "crow",
+            "sentence": 1
+          },
+          {
+            "kind": "eyes",
+            "sentence": 2,
+            "x": 0.8
+          }
+        ],
+        "fx": [
+          {
+            "kind": "fog",
+            "sentence": 0
+          },
+          {
+            "kind": "heartbeat",
+            "sentence": 2
+          }
+        ]
+      }
+    },
+    {
+      "title": "Rumah Tua",
+      "text": "Aku masuk ke sebuah rumah tua. Pintunya berderit terbuka sendiri. Lalu lampu padam, dan sosok tinggi hitam berdiri di ujung lorong.",
+      "bg_source": "2d",
+      "bg2d_style": "story",
+      "anim": "karaoke",
+      "scene2d": {
+        "style": "story",
+        "setting": "corridor",
+        "time": "night",
+        "characters": [
+          {
+            "id": "aku",
+            "kind": "man",
+            "x": "left",
+            "enter": 0,
+            "acts": [
+              {
+                "sentence": 0,
+                "pose": "walk"
+              },
+              {
+                "sentence": 2,
+                "pose": "cover"
+              }
+            ]
+          },
+          {
+            "id": "sosok",
+            "kind": "tall",
+            "x": "right",
+            "enter": 2,
+            "approach": true
+          }
+        ],
+        "props": [
+          {
+            "kind": "door",
+            "sentence": 1,
+            "x": 0.7
+          }
+        ],
+        "fx": [
+          {
+            "kind": "blackout",
+            "sentence": 2,
+            "word": "padam"
+          },
+          {
+            "kind": "zoom",
+            "sentence": 2,
+            "word": "sosok"
+          },
+          {
+            "kind": "glitch",
+            "sentence": 2
+          }
+        ]
+      }
+    }
+  ],
+  "hook": null,
+  "recap": null,
+  "recap_title": ""
+}

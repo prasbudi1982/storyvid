@@ -431,8 +431,10 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
     aistudio_model = aistudio_model or os.environ.get("AISTUDIO_DRAFT_MODEL") or AISTUDIO_DRAFT_MODEL
     providers = []
     if aistudio_api_key:
+        from storyvid import aihttp
         providers.append(("AI Studio", OpenAI(api_key=aistudio_api_key, base_url=os.environ.get("AISTUDIO_BASE_URL") or AISTUDIO_BASE_URL,
-                                              timeout=float(os.environ.get("AISTUDIO_TIMEOUT") or 45), max_retries=0), aistudio_model))
+                                              timeout=float(os.environ.get("AISTUDIO_TIMEOUT") or 45), max_retries=0,
+                                              default_headers=aihttp.base_headers()), aistudio_model))
     if gemini_api_key:
         # Gemini langsung (endpoint kompatibel OpenAI) sebagai fallback bila gateway AI Studio mati/lambat.
         providers.append(("Gemini", OpenAI(api_key=gemini_api_key,
@@ -1288,6 +1290,126 @@ def _fill_missing_objects(spec, sentences, api_key, model, tag):
         print(f"[scene2d] {tag}: objek dilengkapi -> " + ", ".join(e["name"] for e in added), flush=True)
         spec = scene2d.normalize_spec({"palette": spec["palette"], "elements": added + list(spec["elements"])},
                                       len(sentences))
+    return spec
+
+
+def _story_objects_prompt(sentences, chars):
+    narasi = "\n".join(f"{i}. {s}" for i, s in enumerate(sentences))
+    cast = "\n".join(f"- id={c['id']} (jenis {c['kind']}), mulai tampil di kalimat {c['enter']}" for c in chars) or "- (belum ada tokoh)"
+    return (
+        "Dari narasi berikut (indeks kalimat mulai 0), daftarkan benda/hewan KONKRET yang terlihat di adegan, dan di MANA letaknya "
+        f"menurut cerita.\n{narasi}\n\nTokoh yang sudah digambar (JANGAN didaftarkan sebagai objek):\n{cast}\n\n"
+        "Tiap objek: sentence (kalimat tempat objek pertama kali muncul), name (kata/frasa pendek bahasa narasi, mis. \"guci tanah liat\"), "
+        "living (true bila hewan/orang), place, holder, rel_h.\n"
+        "- place: \"held\" = dipegang / dibawa / dipanggul tokoh; \"beside\" = di dekat / di samping tokoh (duduk, berdiri di sebelahnya, "
+        "diletakkan di dekat kakinya); \"ground\" = di tanah, tidak terkait tokoh tertentu; \"high\" = melayang / di langit / tergantung tinggi.\n"
+        "- holder: id tokoh dari daftar di atas (wajib untuk held dan beside, selain itu null).\n"
+        "- rel_h: tinggi objek sebagai pecahan tinggi badan tokoh dewasa (cangkir 0.08, guci 0.22, tongkat 0.9, kucing 0.3, perahu 1.2).\n"
+        "Maksimal 3 objek per kalimat; abaikan konsep abstrak, kata ganti, dan latar umum (langit, tanah, pohon, hutan).\n"
+        'Output HANYA JSON array: [{"sentence": 0, "name": "guci tanah liat", "living": false, "place": "held", "holder": "elf", "rel_h": 0.22}]'
+    )
+
+
+def _extract_story_objects(sentences, chars, api_key, model, tag):
+    data = _ai_json(_story_objects_prompt(sentences, chars), api_key, model, expect="array", max_tokens=1536, tag=f"{tag} objek cerita")
+    ids = {str(c["id"]).lower(): c["id"] for c in chars}
+    kinds = {}
+    for c in chars:
+        kinds.setdefault(str(c["kind"]).lower(), c["id"])
+    out, seen = [], set()
+    for it in data or []:
+        if not isinstance(it, dict):
+            continue
+        name = str(it.get("name") or "").strip().lower()[:40]
+        if not name or name in seen:
+            continue
+        try:
+            si = max(0, min(len(sentences) - 1, int(it.get("sentence", 0))))
+        except (TypeError, ValueError):
+            si = 0
+        place = str(it.get("place") or "ground").strip().lower()
+        place = place if place in ("held", "beside", "ground", "high") else "ground"
+        h = str(it.get("holder") or "").strip().lower()
+        holder = ids.get(h) or kinds.get(h) or ""
+        if place in ("held", "beside") and not holder:
+            place = "ground"
+        try:
+            rel_h = max(0.04, min(1.6, float(it.get("rel_h"))))
+        except (TypeError, ValueError):
+            rel_h = None
+        seen.add(name)
+        out.append({"sentence": si, "name": name, "living": bool(it.get("living")), "place": place, "holder": holder, "rel_h": rel_h})
+    return out
+
+
+MAX_STORY_OBJECTS = 4
+_STORY_OBJ_X = (0.84, 0.16, 0.68, 0.32, 0.92)
+
+
+def story_custom_props(spec, sentences, api_key, tag="cerita", cache_dir=None, model=GEMINI_DEFAULT_MODEL):
+    """Cerita 2D dongeng / fantasi: benda di narasi yang tidak ada di daftar properti bawaan digambar AI sebagai bentuk
+    poligon (JSON `shapes`, bukan kode), lalu ditambahkan ke spec["props"] sebagai properti `custom`.
+    Letaknya mengikuti cerita: dipegang tokoh (menempel di tangan, ikut bergerak), di samping tokoh, di tanah, atau tinggi.
+
+    Hasil (termasuk 'tidak ada objek') di-cache per narasi di cache_dir; gambar per objek di-cache per nama."""
+    import hashlib
+    from . import story2d
+    if not isinstance(spec, dict) or spec.get("genre") not in ("fairy", "fantasy") or not sentences:
+        return spec
+    if any(p.get("kind") == "custom" for p in spec.get("props") or []):
+        return spec
+    chars = [{"id": c["id"], "kind": c["kind"], "enter": c.get("enter", 0)} for c in spec.get("characters") or []]
+    ckey = hashlib.sha1(json.dumps(["custom-v2", spec["genre"], sentences, chars], ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
+    cfile = os.path.join(cache_dir, f"custom-{ckey}.json") if cache_dir else None
+    props = None
+    if cfile and os.path.isfile(cfile):
+        try:
+            props = json.load(open(cfile, encoding="utf-8"))
+        except (OSError, ValueError):
+            props = None
+    if props is None:
+        if not (api_key or os.environ.get("GROQ_API_KEY")):
+            return spec
+        known = story2d.covered_words(spec["genre"])
+        objs = _extract_story_objects(sentences, chars, api_key, model, tag)
+        pick = []
+        for o in objs:
+            nm = o["name"]
+            if any(w in nm or (len(nm) > 3 and nm in w) for w in known):          # sudah ditangani tokoh / properti / latar bawaan
+                continue
+            pick.append(o)
+        props = []
+        for o in pick[:MAX_STORY_OBJECTS]:
+            ofile = os.path.join(cache_dir, "obj-" + hashlib.sha1((o["name"] + str(o["living"])).encode("utf-8")).hexdigest()[:16] + ".json") if cache_dir else None
+            el = None
+            if ofile and os.path.isfile(ofile):
+                try:
+                    el = json.load(open(ofile, encoding="utf-8"))
+                except (OSError, ValueError):
+                    el = None
+            if el is None:
+                el = _draw_object(o, sentences[o["sentence"]], api_key, model, tag)
+                if el and ofile:
+                    try:
+                        os.makedirs(cache_dir, exist_ok=True)
+                        json.dump(el, open(ofile, "w", encoding="utf-8"), ensure_ascii=False)
+                    except OSError:
+                        pass
+            if el and el.get("shapes"):
+                props.append({"kind": "custom", "name": o["name"], "sentence": o["sentence"], "shapes": el["shapes"],
+                              "place": o["place"], "holder": o["holder"], "rel_h": o["rel_h"],
+                              "x": _STORY_OBJ_X[len(props) % len(_STORY_OBJ_X)] if o["place"] in ("ground", "high") else None, "size": "medium"})
+        if cfile:
+            try:
+                os.makedirs(cache_dir, exist_ok=True)
+                json.dump(props, open(cfile, "w", encoding="utf-8"), ensure_ascii=False)
+            except OSError:
+                pass
+        if props:
+            print(f"[story2d] {tag}: objek buatan AI -> " + ", ".join(f"{p['name']} ({p['place']}{' ' + p['holder'] if p['holder'] else ''})" for p in props), flush=True)
+    if props:
+        spec = dict(spec)
+        spec["props"] = list(spec.get("props") or []) + props
     return spec
 
 

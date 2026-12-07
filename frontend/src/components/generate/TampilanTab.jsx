@@ -7,6 +7,7 @@ import { askName } from "../common/NamePrompt";
 import AssetPickerModal from "../modals/AssetPickerModal";
 import { api, mediaUrl } from "../../api/client";
 import CineControls from "./CineControls";
+import StickerCard from "./StickerCard";
 import { baseName, INTRO_QUOTE_OPTIONS, TRANSITION_OPTIONS, AREA_EFFECT_OPTIONS, CINE_DEFAULT, CINE_PRESET } from "../../constants";
 
 export default function TampilanTab({
@@ -19,6 +20,7 @@ export default function TampilanTab({
   titleDuration, setTitleDuration, selectedTitleMedia, setSelectedTitleMedia,
   introTransition, setIntroTransition, bgSource = "file",
   introEffects, setIntroEffects, introAreaEffect, setIntroAreaEffect,
+  stickers, setStickers,
 }) {
   const is2d = bgSource === "2d";
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -200,6 +202,8 @@ export default function TampilanTab({
           </div>
         </details>
       </Card>
+
+      {stickers && setStickers && <StickerCard stickers={stickers} setStickers={setStickers} />}
 
       <Card title="Gaya Intro">
         <Field label="Gaya font">

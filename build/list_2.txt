@@ -1,2 +1,0 @@
-file '/data/data/com.termux/files/home/storyvid/build/s02_silent.wav'
-file '/data/data/com.termux/files/home/storyvid/build/s02.wav'

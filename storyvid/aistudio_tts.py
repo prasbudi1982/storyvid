@@ -240,7 +240,7 @@ def _concat_audio(files, out_path):
 
 def _synthesize_one(text, voice, path, intonation=None, speed=1.0, api_key=None, base_url=None, model=None):
     """Sintesis satu teks -> file audio di path (isi apa adanya dari gateway; ffmpeg membaca dari isi, bukan ekstensi)."""
-    import requests
+    from storyvid import aihttp as requests      # header browser + curl_cffi bila ada; menggantikan modul requests
 
     text = str(text or "").strip()
     if not text:
@@ -266,6 +266,8 @@ def _synthesize_one(text, voice, path, intonation=None, speed=1.0, api_key=None,
             time.sleep(3)
             continue
         break
+    if requests.challenge_message(r):
+        raise AiStudioError(requests.challenge_message(r))
     if r.status_code in (401, 403):
         raise AiStudioError(f"API key AI Studio ditolak (HTTP {r.status_code}): {_err_text(r)}")
     if r.status_code == 402:

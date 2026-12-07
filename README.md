@@ -28,3 +28,22 @@ Nama file yang Anda upload = nama yang dipakai AI. Beri nama yang menggambarkan 
   sehingga nama selalu cocok dengan file.
 - Scene manual (jika ada) dipakai langsung tanpa AI.
 - Intro/gambar judul memberi jeda hening di audio supaya suara cerita tetap sinkron dengan scene.
+
+## Stiker hidup (emoji, ikon vektor, maskot)
+Emoji dan ikon vektor muncul saat kata pemicunya diucapkan; maskot (9 karakter vektor) berdiri di pojok layar, berekspresi
+per kalimat, dan mulutnya mengikuti suara. Mati secara bawaan.
+- UI: tab **Tampilan** -> kartu "Stiker hidup" (ikut tersimpan di JSON cerita; Preview scene ikut menampilkannya).
+- CLI: `python main.py cerita.json --sticker-mode auto --mascot --mascot-variant robot`
+  atau `--stickers '{"mode":"auto","density":"mid","mascot":{"on":true,"variant":"woman","pos":"left"}}'`.
+- Manual per scene: isi `"stickers": {"items": [{"kind":"icon","name":"rocket","sentence":0}], "mascot": [{"sentence":0,"expr":"happy","pose":"wave"}]}`
+  di scene JSON (mode `manual` hanya memakai ini).
+- Rencana otomatis: AI bila tersedia, kalau tidak kata kunci; hasilnya di-cache di `cache/stickers/`.
+- Uji: `python tests/test_stiker.py`; lembar contoh semua ikon + maskot: `python -m storyvid.stickers sheet out.png`.
+
+## Cerita 2D (siluet; genre: horor, detektif noir)
+Latar 2D gaya **cerita**: tokoh siluet, kabut, efek horor yang dipicu kalimat/kata.
+- UI: tab **Cerita** -> Background: Sumber = 2D otomatis -> Gaya 2D = Cerita -> kartu "Cerita 2D".
+- CLI: `python main.py templates/template_6_cerita_horor.json --dummy-tts`  atau `--bg-source 2d --bg2d-style story`.
+- Per scene: `"scene2d": {"style":"story","setting":"forest","characters":[...],"props":[...],"fx":[...]}` (lihat template 6).
+- Lembar contoh: `python -m storyvid.story2d sheet out.png`; uji: `python tests/test_cerita.py`.
+- Genre noir: pilih di kartu Cerita 2D, atau `"story_opts": {"genre": "noir"}` per scene; contoh: `templates/template_7_cerita_noir.json`.

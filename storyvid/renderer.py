@@ -6,7 +6,7 @@ import random
 
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFont, ImageOps, ImageFilter
 
-from . import assets, board2d, collage, font_styles, narasi_summary, scene2d
+from . import assets, board2d, collage, font_styles, narasi_summary, scene2d, story2d, stickers as stickers_mod
 from .anim import _make_gradient, QuoteCard
 from .easing import bump, out_cubic, clamp
 from .lipsync import lip_index, smooth_env
@@ -1319,7 +1319,7 @@ class TitleFx:
 
 class SceneRender:
     def __init__(self, root, W, H, fps, scene, words, env, nframes, highlight_style=None, narasi_font=None,
-                 quote_style=None, emphasis_style=None, title_font=None, narasi_display=None):
+                 quote_style=None, emphasis_style=None, title_font=None, narasi_display=None, stickers=None):
         self.root = root
         self.W, self.H, self.fps, self.n = W, H, fps, nframes
         self.env = env
@@ -1465,8 +1465,13 @@ class SceneRender:
                                                     fx={"enter": scene.get("bg2d_enter") or None,
                                                         "post": scene.get("bg2d_post") or None},
                                                     words=self.words, ranges=self.sentence_ranges)
+            elif _spec.get("style") == "story":
+                # cerita 2D siluet (horor): latar berlapis, tokoh siluet, properti, efek dipicu kalimat / kata
+                self.scene2d = story2d.StoryBoard(_spec, W, H, self.sent_starts or [self.title_dur], base_t=self.title_dur,
+                                                  fx={"post": scene.get("bg2d_post") or None},
+                                                  words=self.words, ranges=self.sentence_ranges)
             else:
-                # papan presentasi: kotak, tabel, panah, sorotan (satu-satunya gaya latar 2D selain kolase)
+                # papan presentasi: kotak, tabel, panah, sorotan
                 self.scene2d = board2d.Board2D(_spec, W, H, self.sent_starts or [self.title_dur], base_t=self.title_dur,
                                                palette=str(scene.get("bg2d_board_theme") or "").strip().lower(),
                                                fx={"text_anim": scene.get("bg2d_text_anim") or None,
@@ -1522,6 +1527,18 @@ class SceneRender:
                 self.vid_hold = self.title_dur + _clip
         self.zoom_keys = self._build_zoom_keys()
         self._zoom_ts = [k["t0"] for k in self.zoom_keys]
+        # Stiker hidup (emoji, ikon vektor, maskot): rencana per scene dari main.py (scene["sticker_spec"]).
+        self.stickers = None
+        _sopts = stickers_mod.normalize_opts(stickers) if isinstance(stickers, dict) else None
+        _sspec = scene.get("sticker_spec")
+        if (_sopts and _sopts["mode"] != "off" and isinstance(_sspec, dict) and self.sent_starts
+                and (_sspec.get("items") or _sopts["mascot"]["on"])):
+            try:
+                self.stickers = stickers_mod.StickerLayer(
+                    _sspec, _sopts, W, H, self.sent_starts, words=self.words, ranges=self.sentence_ranges,
+                    text_pos=scene.get("text_pos"), base_t=self.title_dur, end_t=self.n / float(fps))
+            except Exception as e:      # stiker tidak boleh menggagalkan render
+                print(f"[stiker] dinonaktifkan untuk scene ini: {type(e).__name__}: {e}", flush=True)
         # Efek gambar kartu judul: animasi area AI (area dibaca main.py dari gambar kartu; tidak untuk latar 2D yang
         # sudah digambar bertahap) + cinematic scene (Ken Burns, grade, bloom, grain, letterbox, vignette).
         _ta = scene.get("title_anim_area") if (self.scene2d is None and isinstance(scene.get("title_anim_area"), dict)) else None
@@ -2278,6 +2295,10 @@ class SceneRender:
             self._chip_draw(img, t)
         if self.role:
             self._role_draw(img, t)
+        if self.stickers is not None:
+            if img.mode != "RGB":
+                img = img.convert("RGB")
+            self.stickers.draw(img, t, lip)
 
         if self.vignette > 0:
             img = apply_vignette(img, self.vignette)

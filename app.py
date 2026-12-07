@@ -29,7 +29,7 @@ DEFAULT_VOICE = "id-ID-ArdiNeural"
 TRANSITIONS = ("fade", "slide_left", "slide_right", "zoom_in", "wipe_left", "none")
 
 sys.path.insert(0, str(ROOT))
-from storyvid import aistudio_tts, videogen, imagegen, assets, story_gen, font_styles, tts, tts_presets, scene2d, style_ai, prompt_gen, style_presets, publish_kit, dialog, script_formats, film_check, fx_cv, collage, cutout  # noqa: E402
+from storyvid import aistudio_tts, videogen, imagegen, assets, story_gen, font_styles, tts, tts_presets, scene2d, style_ai, prompt_gen, style_presets, publish_kit, dialog, script_formats, film_check, fx_cv, collage, cutout, stickers, story2d  # noqa: E402
 from storyvid.anim import INTRO_ANIMS  # noqa: E402
 
 app = Flask(__name__)
@@ -455,6 +455,7 @@ def _make_story(p, bg_names, scene_titles):
         sc["title_card_enter"] = (p.get("bg2d_enter") or "") if str(p.get("open_transition") or "none") == "none" else ""
         sc["bg2d_post"] = p.get("bg2d_post") or ""
         sc["collage_opts"] = p.get("collage") or {}      # kolase objek: gaya masuk / gerak bawaan + latar
+        sc["story_opts"] = p.get("story") or {}          # cerita 2D: lokasi, waktu, intensitas, perencana
         sc["script_format"] = p.get("script_format") or ""
         if p["bg_source"] == "2d":
             sc["title_image"] = ""
@@ -540,6 +541,8 @@ def _build_cmd(p, story_path, out_path, titles):
     # Efek gambar intro / judul pre-roll: cinematic + animasi area AI.
     cmd += ["--intro-effects", json.dumps(_norm_effects(p.get("intro_effects")), ensure_ascii=False),
             "--intro-area-effect", p.get("intro_area_effect") or "auto"]
+    if (p.get("stickers") or {}).get("mode", "off") != "off":
+        cmd += ["--stickers", json.dumps(p["stickers"], ensure_ascii=False)]
     if p.get("tts_engine"):
         cmd += ["--tts-engine", str(p["tts_engine"])]
     if p.get("tts_voice"):
@@ -1635,6 +1638,10 @@ def _clean_video_settings(raw):
     text("bg2d_slide", ("", "on"))
     text("bg2d_enter", ("",) + tuple(fx_cv.ENTER_MODES))
     text("bg2d_post", ("",) + tuple(fx_cv.PRESETS))
+    if isinstance(raw.get("stickers"), dict):
+        out["stickers"] = stickers.normalize_opts(raw["stickers"])
+    if isinstance(raw.get("story"), dict):
+        out["story"] = _clean_story_opts(raw["story"])
     if isinstance(raw.get("collage"), dict):
         out["collage"] = _clean_collage_opts(raw["collage"])      # kartu "Kolase objek": gaya masuk, gerak, latar
     text("tts_engine")
@@ -2167,6 +2174,8 @@ def _params_from(data, pd, theme, scenes, size):
         "bg2d_enter": _choice(data.get("bg2d_enter"), fx_cv.ENTER_MODES) or "",
         "bg2d_post": _choice(data.get("bg2d_post"), tuple(fx_cv.PRESETS)) or "",
         "collage": _clean_collage_opts(data.get("collage")),
+        "story": _clean_story_opts(data.get("story")),
+        "stickers": stickers.normalize_opts(data.get("stickers")),      # kartu "Stiker hidup": emoji, ikon vektor, maskot
         "script_format": script_formats.clean_id(data.get("script_format")),      # format naskah: papan 2D mengikuti jenis video (mis. bandingkan = tabel A vs B)
         "bg_files": data.get("bg_files") or [],
         "bg_videos": (data.get("bg_videos") if isinstance(data.get("bg_videos"), list) else None),
@@ -2714,6 +2723,55 @@ def _clean_collage_opts(raw):
     return {"enter": enter, "motion": motion, "bg": bg, "color": ("#" + m.group(1).lower()) if m else "",
             "image": os.path.basename(str(raw.get("image") or "").strip()),
             "text": "off" if str(raw.get("text") or "").strip().lower() == "off" else "on"}      # teks papan di atas kolase
+
+
+def _clean_story_opts(raw):
+    """Pengaturan kartu "Cerita 2D": lokasi / waktu tetap (kosong = otomatis), intensitas, kamera, perencana."""
+    raw = raw if isinstance(raw, dict) else {}
+    return {"genre": _choice(raw.get("genre"), assets.STORY_GENRES) or "horror",
+            "setting": _choice(raw.get("setting"), story2d.SETTINGS) or "",
+            "time": _choice(raw.get("time"), story2d.TIMES) or "",
+            "intensity": _choice(raw.get("intensity"), story2d.INTENSITIES) or "mid",
+            "camera": "off" if str(raw.get("camera") or "").lower() == "off" else "on",
+            "look": "color" if str(raw.get("look") or "").lower() == "color" else "silhouette",      # berwarna hanya berlaku utk fairy / fantasy
+            "planner": "keyword" if str(raw.get("planner") or "").lower() == "keyword" else "ai"}
+
+
+@app.route("/api/story2d/options")
+def api_story2d_options():
+    return jsonify({"genres": list(assets.STORY_GENRES), "settings": list(story2d.SETTINGS), "times": list(story2d.TIMES),
+                    "kinds": list(story2d.KINDS), "poses": list(story2d.POSES), "props": list(story2d.PROPS),
+                    "fx": list(story2d.FX), "intensities": list(story2d.INTENSITIES),
+                    "by_genre": {g: {"settings": list(story2d.GENRE_SETTINGS[g]), "times": list(story2d.GENRE_TIMES[g]),
+                                     "kinds": list(story2d.GENRE_KINDS[g]), "props": list(story2d.GENRE_PROPS[g]),
+                                     "poses": list(story2d.GENRE_POSES[g])} for g in story2d.GENRES}})
+
+
+@app.route("/api/stickers/catalog")
+def api_stickers_catalog():
+    """Katalog Stiker hidup untuk UI: varian maskot, ekspresi, pose, kulit, ikon, emoji, gaya masuk/gerak."""
+    return jsonify(stickers.catalog())
+
+
+@app.route("/api/stickers/preview")
+def api_stickers_preview():
+    """PNG pratinjau satu stiker: ?kind=mascot|icon|emoji&name=...&px=160."""
+    kind = _choice(request.args.get("kind"), ("mascot", "icon", "emoji")) or "icon"
+    try:
+        px = max(32, min(512, int(request.args.get("px") or 160)))
+    except ValueError:
+        px = 160
+    name = str(request.args.get("name") or "").strip().lower()
+    if kind == "icon" and not stickers.icon_exists(name):
+        return jsonify({"error": "stiker tidak ditemukan"}), 404
+    try:
+        data = stickers.preview_png(kind, name, px)
+    except Exception:       # noqa: BLE001  (nama emoji tak dikenal, dll.)
+        data = None
+    if not data:
+        return jsonify({"error": "stiker tidak ditemukan"}), 404
+    import io
+    return send_file(io.BytesIO(data), mimetype="image/png", max_age=3600)
 
 
 @app.route("/api/collage-assets", methods=["POST"])

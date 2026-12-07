@@ -728,7 +728,8 @@ def sanitize_story(story, bg_names=()):
         sc["bg_mix"] = bmix if bmix in BG_MIX else "off"
         bpal = str(sc.get("bg2d_palette") or "auto").strip().lower()
         sc["bg2d_palette"] = bpal if bpal in BG2D_PALETTES else "auto"
-        sc["bg2d_style"] = "board"          # gaya 2D tunggal; nilai lama ("scene") otomatis jadi papan presentasi
+        _bst = str(sc.get("bg2d_style") or "board").strip().lower()
+        sc["bg2d_style"] = _bst if _bst in BG2D_STYLES else "board"     # board (papan presentasi) | story (cerita siluet)
         bth = str(sc.get("bg2d_board_theme") or "").strip().lower()
         sc["bg2d_board_theme"] = bth if bth in BOARD_THEMES else ""
         bta = str(sc.get("bg2d_text_anim") or "").strip().lower()
@@ -909,7 +910,8 @@ AREA_EFFECTS = ("auto", "zoom", "none")
 BG_SOURCES = ("file", "2d")
 BG_MIX = ("off", "card", "collage")   # gabung bg gambar + 2D: off | card (foto jadi kartu di papan) | collage (kolase objek obj_scene_<n>_<k>)
 BG2D_PALETTES = ("auto",) + tuple(_scene2d.PALETTES)
-BG2D_STYLES = ("board",)                 # gaya latar 2D: hanya papan presentasi (kotak, tabel, panah) untuk video explainer
+BG2D_STYLES = ("board", "story")         # gaya latar 2D: board = papan presentasi | story = cerita siluet
+STORY_GENRES = ("horror", "noir", "fairy", "fantasy")
 BOARD_TEXT_ANIMS = tuple(_board2d.board_fx.TEXT_ANIMS)      # animasi teks papan: type | word | fade | slide | pop | none
 BOARD_THEMES = tuple(_board2d.THEMES)     # tema papan: chalk | paper | slide | dark
 # Jenis efek yang bisa dipilih AI per kalimat (dan digambar renderer). Efek baru: tambahkan di sini,

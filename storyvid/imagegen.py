@@ -277,7 +277,9 @@ def _aistudio(prompt, key, aspect, requests, ref_image=None, ref_instruction=Non
     where = f"AI Studio: {base}, model: {model}"
     if not key:
         raise ImageGenError("AISTUDIO_API_KEY belum diatur")
-    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    from storyvid import aihttp
+    requests = aihttp                       # header browser + curl_cffi bila ada (hindari verifikasi bot gateway)
+    headers = aihttp.headers(key)
     full_prompt = prompt
     body = {"model": model, "prompt": prompt, "size": os.environ.get("AISTUDIO_IMAGE_SIZE") or AISTUDIO_SIZE,
             "aspect_ratio": aspect, "response_format": "url", "n": 1}
@@ -290,6 +292,8 @@ def _aistudio(prompt, key, aspect, requests, ref_image=None, ref_instruction=Non
         r = _post(requests, f"{base}/images/generations", headers, body)
     except requests.RequestException as e:
         raise ImageGenError(f"({where}) tidak terjangkau: {type(e).__name__}: {e}") from e
+    if aihttp.challenge_message(r):
+        raise ImageGenError(aihttp.challenge_message(r))
     if r.status_code in (401, 403):
         raise ImageGenError(f"API key ditolak (HTTP {r.status_code}): {_err_text(r)}")
     if r.status_code == 402:

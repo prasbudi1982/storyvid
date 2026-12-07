@@ -1,4 +1,4 @@
-# Template cerita (5 jenis)
+# Template cerita (9 jenis)
 
 Upload lewat tab **Cerita → upload JSON cerita**. Semua pengaturan terisi otomatis (font, style, transisi, audio, BGM, sinematik); teks scene tinggal diganti.
 
@@ -9,6 +9,10 @@ Upload lewat tab **Cerita → upload JSON cerita**. Semua pengaturan terisi otom
 | template_3_frame_animasi.json | frame animasi (`bg_source: file`) | isi `bg` dengan nama folder animasi; `bg_frame_mode`: fps / sentence / lipsync |
 | template_4_papan_presentasi.json | 2D otomatis (`bg_source: 2d`) | papan presentasi dengan `scene2d` buatan sendiri (kotak, tabel, panah, sorotan) |
 | template_5_kolase_objek.json | gambar/video aset + `bg_mix: collage` | kolase objek gaya Vox: PNG transparan `obj_scene_<n>_<k>` muncul di atas kertas saat kata pemicunya diucapkan |
+| template_6_cerita_horor.json | 2D otomatis (`bg_source: 2d`, `bg2d_style: story`) | cerita siluet genre horor: kabut, kejutan, sosok mendekat |
+| template_7_cerita_noir.json | 2D otomatis (`bg2d_style: story`) | cerita siluet genre detektif noir: hujan, lampu jalan, bayangan tajam |
+| template_8_cerita_dongeng.json | 2D otomatis (`bg2d_style: story`) | cerita siluet genre dongeng / fabel: palet hangat, hutan, istana, kampung, hewan (kancil, harimau, kura-kura), kunang-kunang dan sihir; nilai di luar daftar genre dibuang otomatis |
+| template_9_cerita_fantasi.json | 2D otomatis (`bg2d_style: story`) | cerita siluet genre petualangan / fantasi: pegunungan, hutan ajaib, gua kristal, reruntuhan; penyihir, ksatria, peri, naga; kunang-kunang, sihir, gerbang sihir |
 
 ## Font (salin folder `assets/fonts` ke proyek)
 Poppins (Bold/Medium/Regular), FiraSans (Bold/Medium), Anton, Archivo Black, Crimson Text Bold, Cardo Bold, Comic Relief Bold, Anonymous Pro Bold. Semua berlisensi SIL OFL.

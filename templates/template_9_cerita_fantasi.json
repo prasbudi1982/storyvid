@@ -1,0 +1,234 @@
+{
+  "_template": "Template 9: Cerita 2D (siluet berwarna) - genre petualangan / fantasi",
+  "_catatan": "Impor lewat tab Cerita > Impor JSON Cerita. Scene tanpa 'scene2d' disusun otomatis oleh AI / kata kunci.",
+  "_petunjuk": {
+    "lokasi": [
+      "mountain",
+      "magic_forest",
+      "glow_cave",
+      "ruins"
+    ],
+    "waktu": [
+      "day",
+      "dawn",
+      "dusk",
+      "night"
+    ],
+    "tokoh": [
+      "wizard",
+      "knight",
+      "elf",
+      "dragon",
+      "man",
+      "woman",
+      "child"
+    ],
+    "pose": [
+      "stand",
+      "walk",
+      "run",
+      "point",
+      "reach",
+      "cast",
+      "cheer"
+    ],
+    "properti": [
+      "crystal",
+      "torch",
+      "sword",
+      "portal",
+      "mushroom",
+      "chest",
+      "bird"
+    ],
+    "efek": [
+      "fireflies",
+      "sparkle",
+      "fog",
+      "rain",
+      "flash"
+    ],
+    "catatan": "Siluet berwarna jenuh. wizard bertongkat, knight berpedang dan berperisai, elf bersenjata busur, dragon = naga bersayap besar (berjalan di tanah). cast = merapal sihir; pasang efek sparkle di kalimat yang sama. portal terbuka pelan, crystal / mushroom bercahaya. Efek flash cukup 1-2 kali. Nilai di luar daftar genre ini dibuang otomatis."
+  },
+  "theme": "Petualangan fantasi: penyihir, ksatria, dan naga di pegunungan",
+  "intro_text": "",
+  "pengaturan_video": {
+    "size": "540x960",
+    "fps": 24,
+    "bg_source": "2d",
+    "bg2d_style": "story",
+    "bg2d_post": "cinema",
+    "story": {
+      "genre": "fantasy",
+      "setting": "",
+      "time": "",
+      "intensity": "mid",
+      "camera": "on",
+      "planner": "ai"
+    }
+  },
+  "scenes": [
+    {
+      "title": "Pendakian",
+      "text": "Penyihir muda mendaki lereng gunung bersalju saat fajar. Di sampingnya, seorang ksatria menggenggam pedang dengan waspada.",
+      "bg_source": "2d",
+      "bg2d_style": "story",
+      "anim": "karaoke",
+      "scene2d": {
+        "style": "story",
+        "genre": "fantasy",
+        "setting": "mountain",
+        "time": "dawn",
+        "characters": [
+          {
+            "id": "penyihir",
+            "kind": "wizard",
+            "x": "left",
+            "to": 0.42,
+            "enter": 0,
+            "acts": [
+              {
+                "sentence": 0,
+                "pose": "walk"
+              },
+              {
+                "sentence": 1,
+                "pose": "stand"
+              }
+            ]
+          },
+          {
+            "id": "ksatria",
+            "kind": "knight",
+            "x": 0.62,
+            "enter": 1
+          }
+        ],
+        "props": [
+          {
+            "kind": "sword",
+            "sentence": 1,
+            "x": 0.85
+          }
+        ],
+        "fx": [
+          {
+            "kind": "fog",
+            "sentence": 0
+          }
+        ]
+      }
+    },
+    {
+      "title": "Gua Kristal",
+      "text": "Mereka masuk ke gua yang berpendar biru. Peri hutan menyambut, lalu penyihir merapal mantra dan sebuah gerbang sihir terbuka.",
+      "bg_source": "2d",
+      "bg2d_style": "story",
+      "anim": "karaoke",
+      "scene2d": {
+        "style": "story",
+        "genre": "fantasy",
+        "setting": "glow_cave",
+        "time": "night",
+        "characters": [
+          {
+            "id": "penyihir",
+            "kind": "wizard",
+            "x": "left",
+            "enter": 0,
+            "acts": [
+              {
+                "sentence": 1,
+                "pose": "cast"
+              }
+            ]
+          },
+          {
+            "id": "peri",
+            "kind": "elf",
+            "x": 0.5,
+            "enter": 0
+          }
+        ],
+        "props": [
+          {
+            "kind": "crystal",
+            "sentence": 0,
+            "x": 0.82
+          },
+          {
+            "kind": "portal",
+            "sentence": 1,
+            "x": 0.7
+          }
+        ],
+        "fx": [
+          {
+            "kind": "fireflies",
+            "sentence": 0
+          },
+          {
+            "kind": "sparkle",
+            "sentence": 1,
+            "word": "mantra"
+          }
+        ]
+      }
+    },
+    {
+      "title": "Sang Naga",
+      "text": "Dari balik gerbang, seekor naga raksasa mengaum di reruntuhan kuno. Penyihir mengangkat tongkatnya dan cahaya meledak!",
+      "bg_source": "2d",
+      "bg2d_style": "story",
+      "anim": "karaoke",
+      "scene2d": {
+        "style": "story",
+        "genre": "fantasy",
+        "setting": "ruins",
+        "time": "dusk",
+        "characters": [
+          {
+            "id": "penyihir",
+            "kind": "wizard",
+            "x": "left",
+            "enter": 0,
+            "acts": [
+              {
+                "sentence": 1,
+                "pose": "cast"
+              }
+            ]
+          },
+          {
+            "id": "naga",
+            "kind": "dragon",
+            "x": 0.72,
+            "enter": 0,
+            "facing": "left"
+          }
+        ],
+        "props": [
+          {
+            "kind": "torch",
+            "sentence": 0,
+            "x": 0.12
+          }
+        ],
+        "fx": [
+          {
+            "kind": "flash",
+            "sentence": 1,
+            "word": "meledak"
+          },
+          {
+            "kind": "sparkle",
+            "sentence": 1
+          }
+        ]
+      }
+    }
+  ],
+  "hook": null,
+  "recap": null,
+  "recap_title": ""
+}

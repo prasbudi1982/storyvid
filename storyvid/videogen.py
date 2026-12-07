@@ -120,7 +120,7 @@ def encode_media(path, max_side=1280):
 
 def generate_video(prompt, mode="t2v", media=None, ratio=None, model=None, api_key=None, base_url=None, on_status=None):
     """Buat satu video dari prompt. Mengembalikan bytes video (mp4)."""
-    import requests
+    from storyvid import aihttp as requests      # header browser + curl_cffi bila ada (hindari verifikasi bot gateway)
 
     prompt = str(prompt or "").strip()
     if not prompt:
@@ -136,9 +136,11 @@ def generate_video(prompt, mode="t2v", media=None, ratio=None, model=None, api_k
         if not media:
             raise VideoGenError(f"Mode {mode} butuh gambar (media)")
         body["media"] = list(media)[: (1 if mode == "sfv" else 3)]
-    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    headers = requests.headers(key)
 
     def _check(r):
+        if requests.challenge_message(r):
+            raise VideoGenError(requests.challenge_message(r))
         if r.status_code in (401, 403):
             raise VideoGenError(f"API key AI Studio ditolak (HTTP {r.status_code}): {_err(_json(r), r)}")
         if r.status_code == 402:
@@ -183,7 +185,7 @@ def generate_video(prompt, mode="t2v", media=None, ratio=None, model=None, api_k
             pr = requests.get(poll, headers=headers, timeout=HTTP_TIMEOUT)
         except requests.RequestException:
             continue
-        if pr.status_code in (401, 402, 403):
+        if pr.status_code in (401, 402, 403) or requests.is_challenge(pr):
             _check(pr)
         if pr.status_code == 404:
             raise VideoGenError(f"Endpoint status tugas tidak ditemukan ({poll}). Kirim dokumentasi cek status video AI Studio.")

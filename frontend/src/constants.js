@@ -399,3 +399,50 @@ export function canonAsset(value, options = [], prefix = "") {
   const hit = options.find((o) => _assetKey(o) === k) || (prefix && options.find((o) => _assetKey(o) === prefix.toLowerCase() + k));
   return hit || null;
 }
+
+// Stiker hidup (emoji, ikon vektor, maskot): nilai sama dengan storyvid/stickers.py (normalize_opts)
+export const STICKER_DEFAULT = {
+  mode: "off", kinds: ["emoji", "icon"], density: "mid", enter: "", motion: "", style: "sticker",
+  mascot: { on: false, variant: "man", pos: "right", size: "medium", skin: "light", talk: true },
+};
+export const STICKER_MODE_OPTIONS = [
+  ["off", "Mati"], ["auto", "Otomatis (dari isi narasi)"], ["manual", "Manual (hanya yang ditulis di JSON scene)"],
+];
+export const STICKER_DENSITY_OPTIONS = [["low", "Sedikit"], ["mid", "Sedang"], ["high", "Banyak"]];
+export const STICKER_STYLE_OPTIONS = [["sticker", "Stiker (tepi putih + bayangan)"], ["flat", "Datar (tanpa tepi)"]];
+export const STICKER_ENTER_OPTIONS = [
+  ["", "Otomatis (AI / bawaan)"], ["pop", "Membesar memantul"], ["bounce", "Memantul"], ["fade", "Memudar masuk"],
+  ["slide_left", "Geser dari kiri"], ["slide_right", "Geser dari kanan"], ["slide_up", "Geser dari bawah"],
+  ["slide_down", "Geser dari atas"], ["spin", "Berputar"], ["zoom", "Zoom"], ["draw", "Digambar (ikon)"],
+];
+export const STICKER_MOTION_OPTIONS = [
+  ["", "Otomatis (bergantian)"], ["still", "Diam"], ["float", "Melayang"], ["bounce", "Memantul"], ["wobble", "Goyang"],
+  ["pulse", "Denyut"], ["swing", "Berayun"], ["spin", "Berputar"], ["heartbeat", "Detak jantung"],
+];
+export const MASCOT_VARIANT_OPTIONS = [
+  ["man", "Pria"], ["woman", "Wanita"], ["child", "Anak"], ["elder", "Lansia"], ["worker", "Pekerja"],
+  ["farmer", "Petani"], ["merchant", "Pedagang"], ["doctor", "Dokter"], ["robot", "Robot"],
+];
+export const MASCOT_SKIN_OPTIONS = [["light", "Terang"], ["tan", "Sawo muda"], ["brown", "Cokelat"], ["dark", "Gelap"]];
+export const MASCOT_SIZE_OPTIONS = [["small", "Kecil"], ["medium", "Sedang"], ["large", "Besar"]];
+
+// Cerita 2D (bg2d_style = story): nilai sama dengan storyvid/story2d.py
+export const BG2D_STYLE_OPTIONS = [["board", "Papan presentasi (explainer)"], ["story", "Cerita (siluet)"]];
+export const STORY_DEFAULT = { genre: "horror", setting: "", time: "", intensity: "mid", camera: "on", look: "silhouette", planner: "ai" };
+export const STORY_GENRE_OPTIONS = [["horror", "Horor"], ["noir", "Detektif noir"], ["fairy", "Dongeng / fabel"], ["fantasy", "Petualangan / fantasi"]];
+export const STORY_SETTING_OPTIONS = [["", "Otomatis dari cerita"], ["forest", "Hutan"], ["house", "Rumah tua"], ["graveyard", "Kuburan"], ["corridor", "Lorong"], ["bedroom", "Kamar"], ["road", "Jalan sepi"], ["village", "Desa"], ["cave", "Gua"]];
+export const STORY_TIME_OPTIONS = [["", "Otomatis dari cerita"], ["night", "Malam"], ["dusk", "Senja"], ["blood_moon", "Bulan merah"], ["storm", "Badai / hujan"]];
+export const STORY_INTENSITY_OPTIONS = [["low", "Pelan"], ["mid", "Sedang"], ["high", "Mencekam"]];
+// daftar lokasi / waktu menurut genre (sama dengan story2d.GENRE_SETTINGS / GENRE_TIMES)
+export const STORY_SETTING_BY_GENRE = {
+  horror: STORY_SETTING_OPTIONS,
+  noir: [["", "Otomatis dari cerita"], ["street", "Jalan kota"], ["alley", "Gang sempit"], ["office", "Kantor detektif"], ["rooftop", "Atap gedung"]],
+  fairy: [["", "Otomatis dari cerita"], ["tale_forest", "Hutan dongeng"], ["castle", "Istana"], ["kampung", "Kampung"], ["meadow", "Padang rumput"]],
+  fantasy: [["", "Otomatis dari cerita"], ["mountain", "Pegunungan"], ["magic_forest", "Hutan ajaib"], ["glow_cave", "Gua bercahaya"], ["ruins", "Reruntuhan kuno"]],
+};
+export const STORY_TIME_BY_GENRE = {
+  horror: STORY_TIME_OPTIONS,
+  noir: [["", "Otomatis dari cerita"], ["night", "Malam"], ["dusk", "Senja"], ["storm", "Hujan"]],
+  fairy: [["", "Otomatis dari cerita"], ["day", "Siang"], ["dawn", "Pagi"], ["dusk", "Senja"], ["night", "Malam berbulan"]],
+  fantasy: [["", "Otomatis dari cerita"], ["day", "Siang"], ["dawn", "Fajar"], ["dusk", "Senja"], ["night", "Malam bercahaya"]],
+};

@@ -6,7 +6,7 @@ import Slider from "../common/Slider";
 import { inputStyle } from "../../styles/theme";
 import { api } from "../../api/client";
 import { INTRO_BG_OPTIONS } from "../../constants";
-import { TRANSITION_OPTIONS, BG_SOURCE_OPTIONS, BG_MIX_OPTIONS, BOARD_THEME_OPTIONS, BOARD_TEXT_ANIM_OPTIONS, BOARD_COUNTER_OPTIONS, BOARD_SLIDE_OPTIONS, BOARD_ENTER_OPTIONS, BOARD_POST_OPTIONS, COLLAGE_DEFAULT, COLLAGE_ENTER_OPTIONS, COLLAGE_MOTION_OPTIONS, COLLAGE_BG_OPTIONS, INTRO_ANIM_OPTIONS, HOOK_MODE_OPTIONS, OPEN_MODE_OPTIONS, RECAP_MODE_OPTIONS } from "../../constants";
+import { TRANSITION_OPTIONS, BG_SOURCE_OPTIONS, BG_MIX_OPTIONS, BOARD_THEME_OPTIONS, BOARD_TEXT_ANIM_OPTIONS, BOARD_COUNTER_OPTIONS, BOARD_SLIDE_OPTIONS, BOARD_ENTER_OPTIONS, BOARD_POST_OPTIONS, COLLAGE_DEFAULT, BG2D_STYLE_OPTIONS, STORY_DEFAULT, STORY_GENRE_OPTIONS, STORY_SETTING_OPTIONS, STORY_TIME_OPTIONS, STORY_SETTING_BY_GENRE, STORY_TIME_BY_GENRE, STORY_INTENSITY_OPTIONS, COLLAGE_ENTER_OPTIONS, COLLAGE_MOTION_OPTIONS, COLLAGE_BG_OPTIONS, INTRO_ANIM_OPTIONS, HOOK_MODE_OPTIONS, OPEN_MODE_OPTIONS, RECAP_MODE_OPTIONS } from "../../constants";
 
 export default function CeritaTab({
   assetsApi, fonts,
@@ -23,7 +23,7 @@ export default function CeritaTab({
   concept = "off", setConcept,
   openMode = "title", setOpenMode, openAnim = "fade", setOpenAnim,
   bgSource, setBgSource, bgMix = "off", setBgMix, bg2dPalette, setBg2dPalette,
-  bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme, bg2dTextAnim, setBg2dTextAnim, bg2dCounter, setBg2dCounter, bg2dSlide, setBg2dSlide, bg2dEnter = "", setBg2dEnter, bg2dPost = "", setBg2dPost, collage = COLLAGE_DEFAULT, setCollage,
+  bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme, bg2dTextAnim, setBg2dTextAnim, bg2dCounter, setBg2dCounter, bg2dSlide, setBg2dSlide, bg2dEnter = "", setBg2dEnter, bg2dPost = "", setBg2dPost, collage = COLLAGE_DEFAULT, setCollage, story = STORY_DEFAULT, setStory,
   onUploadStoryJson, onDraft, drafting, sceneCount,
   aiStyle, setAiStyle, stylePreset = "", setStylePreset, stylePresets = [], onApplyPreset,
   scriptFormat = "", setScriptFormat, scriptFormats = [], scriptFormatsErr = false,
@@ -33,6 +33,8 @@ export default function CeritaTab({
 }) {
   const [uploadingJson, setUploadingJson] = useState(false);
   const [storyJson, setStoryJson] = useState(null);
+  const patchStory = (p) => setStory && setStory((prev) => ({ ...STORY_DEFAULT, ...prev, ...p }));
+  const storyOn = bgSource === "2d" && bg2dStyle === "story";
   const patchCollage = (p) => setCollage && setCollage((prev) => ({ ...COLLAGE_DEFAULT, ...prev, ...p }));
   const A = assetsApi?.assets || {};
   const bgImageOptions = (A.backgrounds || [])
@@ -204,7 +206,12 @@ export default function CeritaTab({
             <Select value={bgMix} onChange={setBgMix} options={BG_MIX_OPTIONS} />
           </Field>
         )}
-        {(bgSource === "2d" || (bgSource === "file" && bgMix === "card")) && (
+        {bgSource === "2d" && (
+          <Field label="Gaya 2D" hint="Papan presentasi untuk explainer, Cerita untuk video bercerita">
+            <Select value={bg2dStyle} onChange={setBg2dStyle} options={BG2D_STYLE_OPTIONS} />
+          </Field>
+        )}
+        {((bgSource === "2d" && !storyOn) || (bgSource === "file" && bgMix === "card")) && (
           <>
             <Field label="Tema papan">
               <Select value={bg2dBoardTheme} onChange={setBg2dBoardTheme} options={BOARD_THEME_OPTIONS} />
@@ -224,6 +231,24 @@ export default function CeritaTab({
           </>
         )}
       </Card>
+
+      {storyOn && (
+        <Card title="Cerita 2D">
+          <div style={{ fontSize: 11, color: "#6B7280", marginBottom: 10 }}>
+            Karakter siluet, latar bersuasana, dan efek yang dipicu kalimat (horor: kabut dan kejutan; noir: hujan, lampu jalan, bayangan tajam; dongeng: palet hangat, istana, hewan, kunang-kunang dan sihir; fantasi: gunung, hutan ajaib, gua kristal, penyihir, ksatria, peri, naga). Adegan disusun AI dari narasi (cadangan: kata kunci).
+          </div>
+          <Field label="Genre"><Select value={story.genre} onChange={(v) => patchStory({ genre: v, setting: "", time: "" })} options={STORY_GENRE_OPTIONS} /></Field>
+          <Field label="Lokasi" hint="Kosong = ikut cerita; terisi = dipakai semua scene"><Select value={story.setting} onChange={(v) => patchStory({ setting: v })} options={STORY_SETTING_BY_GENRE[story.genre] || STORY_SETTING_OPTIONS} /></Field>
+          <Field label="Waktu / cuaca"><Select value={story.time} onChange={(v) => patchStory({ time: v })} options={STORY_TIME_BY_GENRE[story.genre] || STORY_TIME_OPTIONS} /></Field>
+          <Field label="Intensitas efek" hint="Kilat, guncangan, zoom kaget, detak jantung"><Select value={story.intensity} onChange={(v) => patchStory({ intensity: v })} options={STORY_INTENSITY_OPTIONS} /></Field>
+          <Field label="Kamera pelan mendekat"><Select value={story.camera} onChange={(v) => patchStory({ camera: v })} options={[["on", "Aktif"], ["off", "Mati"]]} /></Field>
+          {(story.genre === "fairy" || story.genre === "fantasy") && (
+            <Field label="Warna tokoh" hint="Hanya dongeng dan fantasi: baju, kulit, dan rambut berwarna (horor dan noir selalu siluet)"><Select value={story.look || "silhouette"} onChange={(v) => patchStory({ look: v })} options={[["silhouette", "Siluet"], ["color", "Berwarna"]]} /></Field>
+          )}
+          <Field label="Perencana adegan"><Select value={story.planner} onChange={(v) => patchStory({ planner: v })} options={[["ai", "AI (cadangan kata kunci)"], ["keyword", "Kata kunci saja (offline)"]]} /></Field>
+          <Field label="Tampilan film" hint="Vignette, grain, blend"><Select value={bg2dPost} onChange={setBg2dPost} options={BOARD_POST_OPTIONS} /></Field>
+        </Card>
+      )}
 
       {bgSource === "file" && bgMix === "collage" && (
         <Card title="Kolase objek">

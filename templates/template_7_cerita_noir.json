@@ -1,0 +1,198 @@
+{
+  "_template": "Template 7: Cerita 2D (siluet) - genre detektif noir",
+  "_catatan": "Impor lewat tab Cerita > Impor JSON Cerita. Scene tanpa 'scene2d' disusun otomatis oleh AI / kata kunci.",
+  "_petunjuk": {
+    "lokasi": [
+      "street",
+      "alley",
+      "office",
+      "rooftop"
+    ],
+    "waktu": [
+      "night",
+      "dusk",
+      "storm"
+    ],
+    "tokoh": [
+      "detective",
+      "femme",
+      "thug",
+      "man",
+      "woman"
+    ],
+    "pose": [
+      "stand",
+      "walk",
+      "run",
+      "point",
+      "smoke",
+      "lean",
+      "reach"
+    ],
+    "properti": [
+      "streetlamp",
+      "neon",
+      "blinds",
+      "smoke",
+      "car",
+      "window",
+      "door"
+    ],
+    "efek": [
+      "rain",
+      "flash",
+      "flicker",
+      "shake",
+      "blackout",
+      "zoom",
+      "fog",
+      "glitch",
+      "heartbeat"
+    ],
+    "catatan": "Tampilan otomatis hitam-putih kontras tinggi. smoke = merokok (pasang juga properti smoke). Efek kejut cukup 1-2 kali (mis. tembakan)."
+  },
+  "theme": "Detektif noir: kasus di kota hujan",
+  "intro_text": "",
+  "pengaturan_video": {
+    "size": "540x960",
+    "fps": 24,
+    "bg_source": "2d",
+    "bg2d_style": "story",
+    "bg2d_post": "cinema",
+    "story": {
+      "genre": "noir",
+      "setting": "",
+      "time": "",
+      "intensity": "mid",
+      "camera": "on",
+      "planner": "ai"
+    }
+  },
+  "scenes": [
+    {
+      "title": "Kota Basah",
+      "text": "Hujan tak pernah berhenti di kota ini. Aku menyalakan rokok di bawah lampu jalan, menunggu seseorang yang tak mau disebut namanya.",
+      "bg_source": "2d",
+      "bg2d_style": "story",
+      "anim": "karaoke",
+      "scene2d": {
+        "style": "story",
+        "genre": "noir",
+        "setting": "street",
+        "time": "storm",
+        "characters": [
+          {
+            "id": "detektif",
+            "kind": "detective",
+            "x": "left",
+            "enter": 0,
+            "acts": [
+              {
+                "sentence": 0,
+                "pose": "stand"
+              },
+              {
+                "sentence": 1,
+                "pose": "smoke"
+              }
+            ]
+          }
+        ],
+        "props": [
+          {
+            "kind": "streetlamp",
+            "sentence": 0,
+            "x": 0.72
+          },
+          {
+            "kind": "smoke",
+            "sentence": 1,
+            "x": 0.34
+          },
+          {
+            "kind": "neon",
+            "sentence": 0
+          }
+        ],
+        "fx": [
+          {
+            "kind": "rain",
+            "sentence": 0
+          },
+          {
+            "kind": "flicker",
+            "sentence": 1
+          }
+        ]
+      }
+    },
+    {
+      "title": "Wanita Itu",
+      "text": "Dia datang dari ujung gang, bertopi lebar dan tersenyum tipis. Lalu sebuah mobil sedan berhenti, dan tiba-tiba terdengar tembakan!",
+      "bg_source": "2d",
+      "bg2d_style": "story",
+      "anim": "karaoke",
+      "scene2d": {
+        "style": "story",
+        "genre": "noir",
+        "setting": "alley",
+        "time": "storm",
+        "characters": [
+          {
+            "id": "detektif",
+            "kind": "detective",
+            "x": "left",
+            "enter": 0,
+            "acts": [
+              {
+                "sentence": 0,
+                "pose": "lean"
+              },
+              {
+                "sentence": 1,
+                "pose": "reach"
+              }
+            ]
+          },
+          {
+            "id": "wanita",
+            "kind": "femme",
+            "x": "right",
+            "enter": 0
+          }
+        ],
+        "props": [
+          {
+            "kind": "car",
+            "sentence": 1,
+            "x": 0.72
+          },
+          {
+            "kind": "streetlamp",
+            "sentence": 0,
+            "x": 0.5
+          }
+        ],
+        "fx": [
+          {
+            "kind": "rain",
+            "sentence": 0
+          },
+          {
+            "kind": "flash",
+            "sentence": 1,
+            "word": "tembakan"
+          },
+          {
+            "kind": "shake",
+            "sentence": 1,
+            "word": "tembakan"
+          }
+        ]
+      }
+    }
+  ],
+  "hook": null,
+  "recap": null,
+  "recap_title": ""
+}

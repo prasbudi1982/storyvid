@@ -12,7 +12,7 @@ import time
 
 from PIL import Image, ImageOps
 
-from storyvid import assets, audio, board2d, collage, dialog, scene2d, script_formats, story_gen, tts, tts_presets, vidchain
+from storyvid import assets, audio, board2d, collage, dialog, objectgen, scene2d, script_formats, stickers, story2d, story_gen, tts, tts_presets, vidchain
 from storyvid.audio import mix_bgm, typing_click_track, mix_audio, mix_ambience
 from storyvid.anim import iter_video_frames, render_handwriting, INTRO_ANIMS, QuoteCard, RecapCard
 from storyvid.renderer import SceneRender, TitleFx
@@ -217,6 +217,126 @@ def _resolve_collage(sc, n, sentences, api_key=None):
     return True
 
 
+_STORY_PREV = {}      # lokasi / waktu scene sebelumnya: dipakai bila scene ini tidak menyebutnya (kelanjutan cerita)
+_STORY_CAST = []      # pemeran tetap cerita 2D: tokoh yang sama memakai id / kind / warna / ukuran yang sama di semua scene
+
+
+def _is_story_scene(sc):
+    sd = sc.get("scene2d") if isinstance(sc.get("scene2d"), dict) else {}
+    return str(sc.get("bg_source") or "file").lower() == "2d" and (str(sc.get("bg2d_style") or "board").lower() == "story" or sd.get("style") == "story")
+
+
+def _plan_story_cast(story, api_key=None):
+    """Pemeran tetap untuk seluruh cerita 2D, disusun SEKALI dari semua scene (sebelum --only-scene mempersempit scene), supaya
+    pratinjau satu scene pun memakai rupa tokoh yang sama dengan render penuh. Di-cache per naskah; AI gagal -> daftar dibangun
+    berurutan dari tokoh tiap scene (apply_cast)."""
+    del _STORY_CAST[:]
+    scs = [sc for sc in story.get("scenes") or [] if isinstance(sc, dict) and _is_story_scene(sc)]
+    if not scs:
+        return
+    first = scs[0]
+    opts = first.get("story_opts") if isinstance(first.get("story_opts"), dict) else {}
+    genre = str(opts.get("genre") or (first["scene2d"].get("genre") if isinstance(first.get("scene2d"), dict) else "") or "horror").lower()
+    genre = genre if genre in story2d.GENRES else "horror"
+    if str(opts.get("planner") or "ai").lower() == "keyword":
+        return
+    scenes = [[x for x in assets.split_into_sentences(str(sc.get("text", ""))) if x.strip()] for sc in scs]
+    title = str(story.get("title") or "").strip()
+    key = hashlib.sha1(json.dumps(["cast-v1", genre, scenes, title], ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
+    cache_file = os.path.join(PROJ, "cache", "scene2d", f"cast-{key}.json")
+    cast = []
+    if os.path.isfile(cache_file):
+        try:
+            cast = story2d.normalize_cast(json.load(open(cache_file, encoding="utf-8")), genre)
+            for e in cast:
+                e["fixed"] = True
+        except (OSError, ValueError):
+            cast = []
+    if not cast:
+        story_gen._load_env()
+        print(f"[cerita] AI menyusun pemeran tetap ({len(scenes)} scene) ...", flush=True)
+        cast = story2d.ai_cast(scenes, api_key or os.environ.get("GEMINI_API_KEY"), theme=title, genre=genre)
+        if cast:
+            try:
+                os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+                json.dump({"cast": cast}, open(cache_file, "w", encoding="utf-8"), ensure_ascii=False)
+            except OSError:
+                pass
+    _STORY_CAST.extend(cast)
+    if cast:
+        print("[cerita] pemeran tetap: " + ", ".join(f"{e['id']} ({e['kind']})" for e in cast), flush=True)
+
+
+def _resolve_story(sc, n, sentences, title, api_key=None):
+    """Latar 2D gaya cerita (bg2d_style=story, genre horor): spesifikasi dari JSON, cache, AI, atau kata kunci."""
+    n_sent = max(1, len(sentences))
+    opts = sc.get("story_opts") if isinstance(sc.get("story_opts"), dict) else {}
+    spec, manual = None, False
+    if isinstance(sc.get("scene2d"), dict) and sc["scene2d"].get("style") == "story":      # spesifikasi manual dari JSON
+        spec = story2d.normalize_spec(sc["scene2d"], n_sent)
+        manual = bool(spec["characters"] or spec["props"] or spec["fx"])
+        if manual:
+            print(f"[scene {n}] cerita: spesifikasi dari JSON", flush=True)
+        else:
+            spec = None
+    if spec is None:
+        use_ai = str(opts.get("planner") or "ai").lower() != "keyword"
+        genre = str(opts.get("genre") or (sc["scene2d"].get("genre") if isinstance(sc.get("scene2d"), dict) else "") or "horror").lower()
+        genre = genre if genre in story2d.GENRES else "horror"
+        key = hashlib.sha1(json.dumps(["story-v1" if genre == "horror" else f"story-v1-{genre}", sentences, title], ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
+        cache_file = os.path.join(PROJ, "cache", "scene2d", f"story-{key}.json")
+        if use_ai and os.path.isfile(cache_file):
+            try:
+                spec = story2d.normalize_spec(json.load(open(cache_file, encoding="utf-8")), n_sent)
+                print(f"[scene {n}] cerita: dari cache", flush=True)
+            except (OSError, ValueError):
+                spec = None
+        if spec is None and use_ai:
+            story_gen._load_env()
+            print(f"[scene {n}] cerita: AI menyusun adegan {genre} ...", flush=True)
+            spec = story2d.ai_spec(sentences, api_key or os.environ.get("GEMINI_API_KEY"), theme=title, tag=f"scene {n}", genre=genre,
+                                   cast=_STORY_CAST)
+            if spec is not None:
+                try:
+                    os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+                    json.dump(spec, open(cache_file, "w", encoding="utf-8"), ensure_ascii=False)
+                except OSError:
+                    pass
+        if spec is not None:        # tokoh disamakan dengan pemeran tetap SEBELUM objek AI dibuat (objek dipegang / dipakai merujuk id tokoh)
+            spec = story2d.apply_cast(spec, _STORY_CAST)
+        if spec is not None and use_ai:           # semua genre: benda di narasi digambar AI lengkap dengan relasinya (di atas benda, dipegang, dipakai, ...)
+            try:
+                story_gen._load_env()
+                spec = objectgen.generate(spec, sentences, api_key or os.environ.get("GEMINI_API_KEY"), tag=f"scene {n}",
+                                          cache_dir=os.path.join(PROJ, "cache", "scene2d"))
+            except Exception as e:  # noqa: BLE001
+                print(f"[scene {n}] cerita: objek AI gagal: {e}", flush=True)
+        if spec is None:
+            print(f"[scene {n}] cerita: {'AI tidak tersedia -> ' if use_ai else ''}adegan dari kata kunci", flush=True)
+            spec = story2d.heuristic_spec(sentences, theme=title, genre=genre)       # tidak di-cache
+    spec = story2d.apply_cast(spec, _STORY_CAST, lock=not manual)       # idempoten; tokoh dari JSON manual hanya didaftarkan, tidak ditimpa
+    if not spec.get("setting"):
+        spec["setting"] = _STORY_PREV.get("setting", "")
+    if not spec.get("time"):
+        spec["time"] = _STORY_PREV.get("time", "")
+    spec = story2d.apply_options(spec, opts, manual=manual)
+    _STORY_PREV.update(setting=spec["setting"], time=spec["time"])
+    sc["scene2d"] = spec
+    sc.pop("title_scene2d", None)
+    print(f"[scene {n}] cerita: {spec['setting']}/{spec['time']}; tokoh: "
+          + (", ".join(f"{c['id']}:{c['kind']}@{c['enter'] + 1}" for c in spec["characters"]) or "-")
+          + "; properti: " + (", ".join(f"{p['kind']}@{p['sentence'] + 1}" for p in spec["props"]) or "-")
+          + "; efek: " + (", ".join(f"{f['kind']}@{f['sentence'] + 1}" for f in spec["fx"]) or "-"), flush=True)
+    return True
+
+
+def _story_backdrop(sc, W, H, t=2.0):
+    """Gambar latar cerita tanpa tokoh / properti / efek (untuk intro dan hook): lokasi + waktu scene."""
+    sd = sc.get("scene2d") if isinstance(sc.get("scene2d"), dict) else {}
+    spec = {"style": "story", "genre": sd.get("genre"), "setting": sd.get("setting"), "time": sd.get("time"), "intensity": sd.get("intensity")}
+    return story2d.StoryBoard(spec, W, H, [0.0], base_t=0.0).frame(t).convert("RGB")
+
+
 def _resolve_scene2d(sc, n, api_key=None):
     """Latar 2D otomatis (bg_source=2d): satu gaya saja, yaitu papan presentasi untuk video explainer.
 
@@ -229,6 +349,9 @@ def _resolve_scene2d(sc, n, api_key=None):
     if sc.get("_collage_objs") is not None:       # kolase objek (diset _apply_collage)
         return _resolve_collage(sc, n, sentences, api_key)
     title = str(sc.get("title") or "").strip()
+    _spec2d = sc.get("scene2d") if isinstance(sc.get("scene2d"), dict) else {}
+    if str(sc.get("bg2d_style") or "board").lower() == "story" or _spec2d.get("style") == "story":
+        return _resolve_story(sc, n, sentences, title, api_key)
     return _resolve_board(sc, n, sentences, title, api_key)
 
 
@@ -554,6 +677,9 @@ def _hook_background(story, scenes, title_imgs, hook_text, W, H):
     if str(sc.get("bg_source") or "file").lower() == "2d":
         try:
             _sd = sc.get("scene2d") if isinstance(sc.get("scene2d"), dict) else {}
+            if _sd.get("style") == "story":
+                print(f"[hook] latar: adegan cerita 2D (scene {si + 1})", flush=True)
+                return _story_backdrop(sc, W, H)
             _theme = str(sc.get("bg2d_board_theme") or _sd.get("theme") or "")
             print(f"[hook] latar: papan presentasi 2D (scene {si + 1})", flush=True)
             return board2d.theme_image(W, H, _theme, text=hook_text).convert("RGB")
@@ -791,6 +917,74 @@ def _plan_sfx_events(scenes, pre_frames, a, extra_events=()):
     return events
 
 
+def _sticker_opts(a):
+    """Pengaturan "Stiker hidup" dari CLI: --stickers JSON (kartu UI) lalu pintasan --sticker-mode / --mascot menimpa."""
+    raw = {}
+    if getattr(a, "stickers", None):
+        try:
+            raw = json.loads(a.stickers)
+        except (TypeError, ValueError):
+            print("[stiker] --stickers bukan JSON valid, diabaikan", flush=True)
+            raw = {}
+    raw = dict(raw) if isinstance(raw, dict) else {}
+    m = dict(raw.get("mascot") or {}) if isinstance(raw.get("mascot"), dict) else {}
+    if getattr(a, "sticker_mode", None):
+        raw["mode"] = a.sticker_mode
+    if getattr(a, "mascot", False):
+        m["on"] = True
+        if raw.get("mode") in (None, "", "off"):
+            raw["mode"] = "auto"
+    if getattr(a, "mascot_variant", None):
+        m["variant"] = a.mascot_variant
+    raw["mascot"] = m
+    return stickers.normalize_opts(raw)
+
+
+def _plan_stickers(sc, n, sentences, opts, api_key=None):
+    """Rencana stiker + maskot satu scene (disimpan di sc["sticker_spec"]). Mode manual: hanya dari sc["stickers"];
+    mode auto: rencana AI (bila ada kunci) atau kata kunci, di-cache supaya render ulang tidak berubah."""
+    if opts["mode"] == "off" or not sentences:
+        return None
+    n_sent = len(sentences)
+    manual = sc.get("stickers") if isinstance(sc.get("stickers"), (dict, list)) else None
+    spec = stickers.normalize_spec(manual, n_sent, opts) if manual else None
+    if spec and not (spec["items"] or spec["mascot"]):
+        spec = None
+    if spec is not None:
+        spec = stickers.apply_options(spec, opts, manual=True)
+        src = "manual"
+    elif opts["mode"] == "manual":
+        spec, src = {"items": [], "mascot": []}, "manual (kosong)"
+    else:
+        cdir = os.path.join(CACHE, "stickers")
+        cpath = os.path.join(cdir, stickers.plan_key(sentences, opts) + ".json")
+        spec, src = None, ""
+        if os.path.exists(cpath):
+            try:
+                with open(cpath, encoding="utf-8") as f:
+                    spec, src = stickers.normalize_spec(json.load(f), n_sent, opts), "cache"
+            except (OSError, ValueError):
+                spec = None
+        if spec is None:
+            try:        # ai_plan sendiri mengembalikan None bila tidak ada kunci / AI gagal -> kata kunci
+                spec = stickers.ai_plan(sentences, opts, api_key, tag=f"scene {n}")
+                src = "AI"
+            except Exception as e:      # noqa: BLE001
+                print(f"[scene {n}] stiker: AI gagal ({type(e).__name__}), pakai kata kunci", flush=True)
+            if spec is None:
+                spec, src = stickers.heuristic_plan(sentences, opts), "kata kunci"
+            try:
+                os.makedirs(cdir, exist_ok=True)
+                with open(cpath, "w", encoding="utf-8") as f:
+                    json.dump(spec, f, ensure_ascii=False)
+            except OSError:
+                pass
+        spec = stickers.apply_options(spec, opts, manual=False)
+    print(f"[scene {n}] stiker ({src}): {len(spec['items'])} item"
+          + (f", maskot {opts['mascot']['variant']}" if opts["mascot"]["on"] else ""), flush=True)
+    return spec
+
+
 def main():
     global PROJ, INTRO_LEAD, INTRO_TAIL
     ap = argparse.ArgumentParser()
@@ -964,9 +1158,16 @@ def main():
     ap.add_argument("--tts-engine", metavar="ENGINE", default="gtts",
                     help="engine TTS: gtts (default), edge, espeak, aistudio, dummy")
     ap.add_argument("--bg-files", metavar="LIST", help="daftar file background, dipisah koma")
+    ap.add_argument("--stickers", metavar="JSON", default=None,
+                    help="pengaturan Stiker hidup (JSON: mode off|auto|manual, kinds, density, style, enter, motion, scope, "
+                         "mascot{on, variant, pos, size, skin, hair, color, talk}); kosong = mati")
+    ap.add_argument("--sticker-mode", choices=stickers.MODES, default=None, help="pintasan mode stiker (menimpa --stickers)")
+    ap.add_argument("--mascot", action="store_true", help="aktifkan maskot (karakter vektor di pojok layar)")
+    ap.add_argument("--mascot-variant", choices=stickers.art.MASCOT_VARIANTS, default=None, help="varian maskot")
 
     args = ap.parse_args()
     a = args
+    STK = _sticker_opts(a)
     assets.GLOBAL_FPS = a.fps   # background video memakai FPS global (tab Cerita), bukan bg_fps scene
     INTRO_LEAD = max(0.0, a.intro_pause_before)
     INTRO_TAIL = max(0.0, a.intro_pause_after)
@@ -1073,6 +1274,10 @@ def main():
             _sc["bg2d_style"] = a.bg2d_style
         if a.bg2d_board_theme:
             _sc["bg2d_board_theme"] = a.bg2d_board_theme if a.bg2d_board_theme in assets.BOARD_THEMES else ""
+    try:
+        _plan_story_cast(story, a.gemini_key)      # pemeran tetap cerita 2D: dari SEMUA scene, sebelum --only-scene mempersempit
+    except Exception as e:  # noqa: BLE001
+        print(f"[cerita] pemeran tetap gagal: {e}", flush=True)
     if a.only_scene:
         _all = story.get("scenes") or []
         if not 1 <= a.only_scene <= len(_all):
@@ -1312,6 +1517,12 @@ def main():
             _resolve_anim_areas(sc, n, a.gemini_key, force_end_hold=True)   # cadangan: tahan frame terakhir
         nframes = round((cum + dur) * a.fps) - round(cum * a.fps)
         cum += dur
+        sc.pop("sticker_spec", None)
+        if STK["mode"] != "off" and not narr_off and ranges and words:
+            _sents = [" ".join(w["text"] for w in words[i0:i1 + 1]) for i0, i1 in ranges if i0 < len(words)]
+            _spec = _plan_stickers(sc, n, _sents, STK, a.gemini_key)
+            if _spec is not None:
+                sc["sticker_spec"] = _spec
         scenes.append(SceneRender(PROJ, W, H, a.fps, sc, words,
                                   audio.envelope(wav, a.fps), nframes,
                                   highlight_style=getattr(a, "highlight_style", None),
@@ -1319,14 +1530,16 @@ def main():
                                   title_font=sc.get("title_font") or getattr(a, "title_font", None),
                                   quote_style=getattr(a, "quote_style", None),
                                   emphasis_style=getattr(a, "emphasis_style", None),
-                                  narasi_display=getattr(a, "narasi_display", None)))
+                                  narasi_display=getattr(a, "narasi_display", None),
+                                  stickers=STK if STK["mode"] != "off" else None))
         scenes[-1]._cache_styles = {
             "highlight_style": getattr(a, "highlight_style", None),
             "narasi_font": sc.get("narasi_font") or getattr(a, "narasi_font", None),
             "title_font": sc.get("title_font") or getattr(a, "title_font", None),
             "quote_style": getattr(a, "quote_style", None),
             "emphasis_style": getattr(a, "emphasis_style", None),
-            "narasi_display": getattr(a, "narasi_display", None)}
+            "narasi_display": getattr(a, "narasi_display", None),
+            "stickers": STK if STK["mode"] != "off" else None}
         wavs.append(wav)
         print(f"[scene {n}] {dur:.1f}s suara siap (judul {title_dur:.1f}s + narasi {dur_asli:.1f}s)")
 
@@ -1414,8 +1627,11 @@ def main():
         _first = (story.get("scenes") or [None])[0]
         if isinstance(_first, dict) and isinstance(_first.get("scene2d"), dict):
             try:
-                _intro_board_theme = str(_first.get("bg2d_board_theme") or _first["scene2d"].get("theme") or "")
-                _img = board2d.theme_image(W, H, _intro_board_theme, text=a.intro_text)
+                if _first["scene2d"].get("style") == "story":
+                    _img = _story_backdrop(_first, W, H)           # intro cerita: lokasi scene 1 tanpa tokoh
+                else:
+                    _intro_board_theme = str(_first.get("bg2d_board_theme") or _first["scene2d"].get("theme") or "")
+                    _img = board2d.theme_image(W, H, _intro_board_theme, text=a.intro_text)
                 _p = os.path.join(BUILD, "intro_bg2d.png")
                 _img.save(_p)
                 title_imgs.append(("intro_bg2d.png", _p, _img.tobytes()))

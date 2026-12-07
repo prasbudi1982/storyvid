@@ -1,3 +1,36 @@
+# Patch: Cerita 2D genre kedua, detektif noir
+
+Kartu Cerita 2D (tab Cerita) kini punya pilihan **Genre**: Horor | Detektif noir. Mengganti genre mengosongkan lokasi / waktu supaya daftarnya sesuai.
+
+- Lokasi noir: street (jalan kota + gedung + genangan), alley (gang bata, tangga darurat, tong sampah), office (kantor detektif: jendela berkerai, meja, lampu meja), rooftop (atap + tangki air + bulan).
+- Waktu noir: night | dusk | storm (blood_moon otomatis jadi night). Palet `PAL_NOIR`; tampilan otomatis hampir hitam-putih, kontras tinggi (lampu hangat tersisa sedikit).
+- Tokoh baru: detective (topi fedora + mantel panjang), femme (topi lebar + gaun), thug (bertubuh besar + topi pet). Pose baru: smoke (merokok), lean (bersandar).
+- Properti baru: streetlamp (kerucut cahaya + genangan, berkedip saat hujan), neon (papan neon berkedip), blinds (garis cahaya tirai di atas tokoh), smoke (asap rokok + bara), car (sedan siluet + lampu depan).
+- Efek memakai set yang sama (rain, flash, flicker, shake, blackout, zoom, fog, ...).
+- Perencana: AI (prompt per genre, `_GENRE_BRIEF`) -> kata kunci noir (`_heuristic_noir`: gang, kantor, atap, detektif, preman, wanita misterius, rokok, mobil, neon, tembakan, hujan, ...). Cache AI terpisah per genre.
+- Genre ikut dalam spesifikasi (`scene2d.genre`) dan `pengaturan_video.story.genre`; per scene tanpa UI: `"story_opts": {"genre": "noir"}`.
+- Berkas: storyvid/story2d.py, storyvid/assets.py (`STORY_GENRES`), main.py (genre ke AI / kata kunci / cache), app.py (`/api/story2d/options` memuat `by_genre`), frontend (constants.js, CeritaTab.jsx; sudah di-build), templates/template_7_cerita_noir.json, tests/test_cerita.py.
+- Teruji: `python tests/test_cerita.py` (termasuk noir: 4 lokasi x 3 waktu x semua tokoh/properti/efek), render offline template 7 dan cerita noir otomatis (kata kunci). Tampilan belum dilihat langsung.
+- Belum: AI noir belum diuji dengan key asli; tokoh noir belum punya pose duduk (mis. di meja kantor); tidak ada senjata sengaja (tembakan hanya lewat efek kilat / guncang).
+
+---
+
+# Patch: Cerita 2D (siluet), genre pertama horor
+
+Latar 2D kini punya dua gaya: **Papan presentasi** (explainer, tetap) dan **Cerita** (video bercerita). Pilih di tab Cerita > Background > Sumber = "2D otomatis" > Gaya 2D.
+
+- Mesin baru `storyvid/story2d.py` (Pillow, tanpa aset gambar): langit + bulan, siluet berlapis (hutan, rumah tua, kuburan, lorong, kamar, jalan, desa, gua), kabut bergeser, parallax, kamera pelan mendekat, vignette + grain.
+- Tokoh siluet (anak, pria, wanita, sosok tinggi, hantu) dengan pose: stand, walk, run, crouch, reach, point, cover, tremble; masuk fade / jalan / pop / rise; `approach` (makin dekat).
+- Properti: jendela menyala, lentera, pintu berderit, nisan, gagak, mata di kegelapan, tangan merayap, lilin, kelelawar.
+- Efek horor dipicu kalimat atau kata (`word`): flash (kilat), flicker, shake, glitch, blackout, blood, heartbeat, zoom kaget, rain, fog.
+- Rencana adegan: spesifikasi JSON manual (`scene2d.style = "story"`) > cache `cache/scene2d/story-*.json` > AI (`story2d.ai_spec`) > kata kunci Indonesia (`heuristic_spec`). Lokasi/waktu yang tak disebut mengikuti scene sebelumnya.
+- Kartu **Cerita 2D** (tab Cerita): genre, lokasi/waktu tetap, intensitas, kamera, perencana (AI / kata kunci saja), tampilan film. Disimpan di `pengaturan_video.story`.
+- Berkas: storyvid/story2d.py (baru), renderer.py (cabang `StoryBoard`), assets.py (`BG2D_STYLES`, `STORY_GENRES`), main.py (`_resolve_story`, latar intro/hook), app.py (`_clean_story_opts`, `story_opts`, `/api/story2d/options`), frontend (constants.js, CeritaTab.jsx, GenerateForm.jsx, storyExport.js; `npm run build` sudah dijalankan), templates/template_6_cerita_horor.json, tests/test_cerita.py.
+- Teruji: `python tests/test_cerita.py`; render offline (`--dummy-tts`) cerita dari kata kunci dan dari template 6; durasi video sama dengan suara; frontend build lulus. ~30 ms/frame pada 360x640.
+- Belum: tampilan hasil belum dilihat langsung (hanya diperiksa lewat bentuk piksel); AI penyusun adegan belum diuji dengan key asli; belum ada editor adegan per scene di tab Scene; genre lain (selain horor) belum ada.
+
+---
+
 # Patch: kolase objek (gaya Vox) - frontend, template, uji
 
 Sumber background = Gambar/video + **Gabung 2D = Kolase objek** (`bg_mix: collage`). Satu objek = satu PNG transparan `obj_scene_<n>_<k>`; objek muncul di atas kertas saat kata pemicunya diucapkan. Backend (`storyvid/collage.py`, `storyvid/cutout.py`, `main.py`, `app.py`, `prompt_gen.generate_collage`) sudah ada; patch ini menambah sisi pemakai.

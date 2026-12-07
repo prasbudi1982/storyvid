@@ -1,3 +1,0 @@
-file '/data/data/com.termux/files/home/storyvid/build/hook_lead.wav'
-file '/data/data/com.termux/files/home/storyvid/build/hook_speech.wav'
-file '/data/data/com.termux/files/home/storyvid/build/hook_tail.wav'

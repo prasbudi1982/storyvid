@@ -121,3 +121,9 @@ Kesalahan yang pernah muncul saat tes (hindari): tokoh dan style diparafrase; la
 
 Verifikasi wajib setelah menulis (hasil harus `[]`; item yang disebut melanggar resep; klip film yang sengaja hanya memuat tokoh yang tampil boleh muncul di daftar bila tokoh bukan satu-satunya):
 `python -c "import json; d=json.load(open('projects/<nama>/cerita.json'))['prompt_gambar_video']; c,s=d['character'],d['style']; print([i['file'] for x in d['scenes'] for i in x['items'] if (i['label'].startswith(('Gambar scene','Gambar awal','Frame','Prompt video')) and (c not in i['prompt'] or s not in i['prompt'])) or (i['file'].endswith('.mp4')==False and i['label'].startswith('Gerak'))])"`
+
+## Cerita 2D (siluet) per genre
+- Bila user minta latar siluet, set `bg_source` "2d", `bg2d_style` "story", dan `pengaturan_video.story.genre`: `horror` | `noir` | `fairy` | `fantasy`. Contoh format ada di `templates/template_6_cerita_horor.json`, `template_7_cerita_noir.json`, `template_8_cerita_dongeng.json`, `template_9_cerita_fantasi.json`.
+- `fairy` (dongeng / fabel): lokasi tale_forest | castle | kampung | meadow; waktu day | dawn | dusk | night; tokoh king, princess, farmer, child, man, woman, kancil, tiger, turtle; efek fireflies | sparkle | rain | fog. Nilai di luar daftar dibuang, tokoh asing diganti `man`.
+- `scene2d` per scene opsional; bila kosong AI / kata kunci aplikasi menyusunnya dari narasi.
+- `fantasy` (petualangan / fantasi): lokasi mountain | magic_forest | glow_cave | ruins; waktu day | dawn | dusk | night; tokoh wizard, knight, elf, dragon, man, woman, child; pose termasuk `cast` (pasang efek `sparkle` di kalimat yang sama); properti crystal, torch, sword, portal, mushroom, chest, bird; efek fireflies | sparkle | fog | rain | flash (flash maksimal 1-2 kali).
