@@ -25,6 +25,7 @@ FONTS = [
     "/system/fonts/NotoSans-Bold.ttf", "/system/fonts/DroidSans-Bold.ttf",
     "/system/fonts/DroidSans.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
 ]
 WHITE, GOLD, DIM, BLACK = (255, 255, 255), (255, 214, 64), (185, 185, 185), (0, 0, 0)
 # Scene tidak lagi fade-dari-hitam sendiri: transisi antar scene ditangani main.py (crossfade

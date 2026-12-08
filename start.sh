@@ -11,6 +11,7 @@ FRONTEND_PORT="${FRONTEND_PORT:-5173}"
 mkdir -p "$RUN_DIR"
 
 PY="$(command -v python3 || command -v python || true)"
+[ -x "$ROOT/.venv/bin/python" ] && PY="$ROOT/.venv/bin/python"
 if [ -z "$PY" ]; then
   echo "python tidak ditemukan." >&2
   exit 1

@@ -1,8 +1,11 @@
-gtts
-openai
-numpy
-opencv-python-headless
+# Wajib. Termux: numpy, Pillow, OpenCV dipasang lewat pkg (lihat setup.sh)
 flask
 flask-cors
-# Pillow di Termux: pkg install python-pillow (lihat setup.sh)
 python-dotenv
+requests
+openai
+numpy
+Pillow
+opencv-python-headless
+edge-tts
+gTTS

@@ -2,8 +2,11 @@
 
 Cerita JSON -> TTS (edge-tts) -> frame Pillow -> ffmpeg pipe -> MP4 9:16.
 
-## Termux
-    bash setup.sh
+## Instalasi
+    bash setup.sh && ./start.sh     # Linux / Termux
+    setup.bat  lalu  start.bat      # Windows CMD
+
+## Pemakaian lewat terminal
     python main.py stories/contoh.json --dummy-tts   # tes tanpa internet
     python main.py stories/contoh.json               # suara asli
     python main.py stories/contoh.json --size 540x960 --fps 20   # lebih cepat
