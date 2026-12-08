@@ -92,17 +92,16 @@ FORMATS = {
         )},
     "edukasi": {
         "label": "Edukasi (menjelaskan)",
-        "desc": "Narator menjelaskan atau mengajar bertahap: tujuan belajar, contoh, pertanyaan pemancing, rangkuman.",
+        "desc": "Menjelaskan topik secara jelas dan runtut dengan alur bebas sesuai topik: contoh nyata dan inti pelajaran.",
         "style": "plain",
         "prompt": (
-            "Tulis sebagai GURU yang sedang MENGAJAR murid dengan sabar dan jelas. Mulai dengan tujuan belajar ('Hari ini kita akan belajar...') "
-            "dan kaitkan dengan kehidupan sehari-hari. Jelaskan konsep bertahap dari yang mudah ke sulit, satu gagasan per kalimat, "
-            "definisi istilah baru langsung dengan contoh dan analogi sederhana. Ajak murid berpikir ('Coba perhatikan', 'Menurut kalian "
-            "kenapa begitu?', 'Ingat tadi...'). Pakai **kata kunci** untuk istilah penting. Tutup dengan rangkuman poin inti dan satu pertanyaan "
-            "latihan atau tantangan kecil. Bahasa baku yang ramah, bukan bahasa buku. "
-            "ATURAN VISUAL: guru hanyalah SUARA narator, JANGAN menulis adegan kelas, murid, atau papan tulis. Tiap scene membahas satu konsep yang punya wujud yang bisa digambar: "
-            "sebut benda, proses, atau contoh nyata secara spesifik ('daun yang terkena sinar matahari', bukan 'proses ini'); analogi harus berupa benda konkret yang bisa difoto; "
-            "field \"title\" tiap scene diisi nama konsep yang dibahas."
+            "Tulis konten EDUKATIF dengan alur yang mengikuti topik dan permintaan pengguna: boleh cerita, kejadian sehari-hari, tanya jawab, urutan sebab akibat, atau penjelasan langsung. "
+            "JANGAN memaksakan gaya guru mengajar di kelas (tanpa pembuka 'Hari ini kita akan belajar' atau sapaan ke murid). Yang wajib: penonton mendapat pengetahuan yang jelas dan benar. "
+            "Satu gagasan per kalimat, istilah baru langsung diberi contoh atau analogi sederhana. Pakai **kata kunci** untuk istilah penting. Tutup dengan inti yang bisa dibawa pulang. "
+            "Bahasa baku yang ramah. "
+            "ATURAN VISUAL: tulis adegan sesuai isi naskah; kelas, guru, murid, atau papan tulis HANYA bila topiknya memang tentang itu. Tiap scene membahas satu hal yang punya wujud yang bisa digambar: "
+            "sebut benda, proses, tempat, atau contoh nyata secara spesifik ('daun yang terkena sinar matahari', bukan 'proses ini'); "
+            "field \"title\" tiap scene diisi nama hal yang dibahas."
         )},
     "tutorial": {
         "label": "Tutorial / cara melakukan",
@@ -418,7 +417,7 @@ VISUAL = {
     "drama": ("character", "Dialogue-driven drama scenes: the speaking characters together in the location named in the scene title, medium shots with expressive faces and body language; the location and mood come from the title."),
     "podcast": ("character", "Podcast studio: the two speakers seated across a table with microphones and headphones in a cozy studio; only the camera angle, framing and small props change between scenes, never the studio or the people."),
     "wawancara": ("character", "Interview set: the host and the guest facing each other in two chairs, soft key lighting, simple backdrop; vary only the camera angle and framing between scenes."),
-    "edukasi": ("subject", "Educational visuals: clear, uncluttered illustrations of the very concept being taught in that scene (the object, process, experiment or real-world example named in the narration), as a teacher's visual aid. A teacher or student may appear only when the narration is about them. No story drama."),
+    "edukasi": ("subject", "Educational visuals: clear, uncluttered illustrations of the very concept being taught in that scene (the object, process, experiment or real-world example named in the narration), in whatever real setting the narration implies. Never default to a classroom; teachers or students appear only when the narration is about them."),
     "tutorial": ("subject", "Step-by-step how-to: every image shows the tools, ingredients or materials of that step and the exact action being performed (hands at work, top-down or close-up, clean workspace). The first scene shows the finished result, the last scene shows the result being checked. Prefer hands over faces."),
     "explainer": ("subject", "Concept visualisation: ONE clear visual metaphor or analogy object per scene that stands for the idea in the narration (and the real-world example it names), minimalist composition, bold shapes, no recurring character."),
     "vlog": ("character", "Vlog look: handheld smartphone footage, natural light, real places and things the vlogger mentions. The vlogger appears in some scenes (selfie angle); other scenes show what the vlogger is looking at (food, place, object) from their point of view."),

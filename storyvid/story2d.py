@@ -23,11 +23,12 @@ from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOp
 from . import fx_cv, scene2d
 from .collage import _canon, _clamp, _find_word
 
-GENRES = ("horror", "noir", "fairy", "fantasy")
+GENRES = ("horror", "noir", "fairy", "fantasy", "education")
 SETTINGS = ("forest", "house", "graveyard", "corridor", "bedroom", "road", "village", "cave",
             "alley", "office", "street", "rooftop",
             "tale_forest", "castle", "kampung", "meadow",
-            "mountain", "magic_forest", "glow_cave", "ruins", "cliff")
+            "mountain", "magic_forest", "glow_cave", "ruins", "cliff",
+            "classroom", "library", "lab", "campus")
 TIMES = ("night", "dusk", "blood_moon", "storm", "dawn", "day")
 KINDS = ("child", "man", "woman", "tall", "ghost", "detective", "femme", "thug",
          "king", "princess", "farmer", "kancil", "tiger", "turtle",
@@ -41,26 +42,32 @@ ANIMALS = ("kancil", "tiger", "turtle", "dragon", "wolf")          # tokoh berka
 GENRE_SETTINGS = {"horror": ("forest", "house", "graveyard", "corridor", "bedroom", "road", "village", "cave", "cliff"),
                   "noir": ("street", "alley", "office", "rooftop"),
                   "fairy": ("tale_forest", "castle", "kampung", "meadow"),
-                  "fantasy": ("mountain", "magic_forest", "glow_cave", "ruins", "cliff")}
+                  "fantasy": ("mountain", "magic_forest", "glow_cave", "ruins", "cliff"),
+                  "education": ("meadow", "house", "bedroom", "office", "corridor", "street", "alley", "road", "rooftop", "village", "kampung",
+                                "forest", "mountain", "cave", "cliff", "castle", "ruins", "graveyard", "classroom", "library", "lab", "campus")}
 GENRE_TIMES = {"horror": ("night", "dusk", "blood_moon", "storm"), "noir": ("night", "dusk", "storm"),
-               "fairy": ("day", "dawn", "dusk", "night"), "fantasy": ("day", "dawn", "dusk", "night")}
+               "fairy": ("day", "dawn", "dusk", "night"), "fantasy": ("day", "dawn", "dusk", "night"),
+               "education": ("day", "dawn", "dusk", "night")}
 GENRE_KINDS = {"horror": ("child", "man", "woman", "tall", "ghost", "wolf"), "noir": ("detective", "femme", "thug", "man", "woman"),
                "fairy": ("king", "princess", "farmer", "child", "man", "woman", "kancil", "tiger", "turtle", "wolf"),
-               "fantasy": ("wizard", "knight", "elf", "dragon", "man", "woman", "child", "wolf")}
+               "fantasy": ("wizard", "knight", "elf", "dragon", "man", "woman", "child", "wolf"),
+               "education": ("man", "woman", "child", "farmer", "kancil", "tiger", "turtle", "wolf")}
 GENRE_PROPS = {"horror": ("window", "lantern", "door", "tombstone", "crow", "eyes", "hand", "candle", "bat"),
                "noir": ("streetlamp", "neon", "blinds", "smoke", "car", "window", "door"),
                "fairy": ("lantern", "candle", "bird", "flower", "chest", "window"),
-               "fantasy": ("crystal", "torch", "sword", "portal", "mushroom", "chest", "bird")}
+               "fantasy": ("crystal", "torch", "sword", "portal", "mushroom", "chest", "bird"),
+               "education": ("window", "door", "flower", "bird", "car", "streetlamp", "lantern", "candle")}
 GENRE_POSES = {"horror": ("stand", "walk", "run", "crouch", "reach", "point", "cover", "tremble", "howl"),
                "noir": ("stand", "walk", "run", "point", "smoke", "lean", "reach"),
                "fairy": ("stand", "walk", "run", "point", "reach", "cheer", "bow", "howl"),
-               "fantasy": ("stand", "walk", "run", "point", "reach", "cast", "cheer", "howl")}
-DEFAULT_SETTING = {"horror": "forest", "noir": "street", "fairy": "tale_forest", "fantasy": "magic_forest"}
-DEFAULT_TIME = {"horror": "night", "noir": "night", "fairy": "dusk", "fantasy": "dusk"}
+               "fantasy": ("stand", "walk", "run", "point", "reach", "cast", "cheer", "howl"),
+               "education": ("stand", "walk", "run", "crouch", "point", "reach", "cheer", "bow")}
+DEFAULT_SETTING = {"horror": "forest", "noir": "street", "fairy": "tale_forest", "fantasy": "magic_forest", "education": "meadow"}
+DEFAULT_TIME = {"horror": "night", "noir": "night", "fairy": "dusk", "fantasy": "dusk", "education": "day"}
 FX = ("flash", "flicker", "shake", "glitch", "blackout", "blood", "heartbeat", "zoom", "rain", "fog", "fireflies", "sparkle")
 GENRE_FX = {"horror": FX[:10], "noir": FX[:10], "fairy": ("fireflies", "sparkle", "rain", "fog"),
-            "fantasy": ("fireflies", "sparkle", "fog", "rain", "flash")}
-_FILTERED_GENRES = ("fairy", "fantasy")     # genre baru: tokoh / properti / efek di luar daftar genre dibuang (horor & noir tetap longgar seperti semula)
+            "fantasy": ("fireflies", "sparkle", "fog", "rain", "flash"), "education": ("sparkle",)}
+_FILTERED_GENRES = ("fairy", "fantasy", "education")     # genre baru: tokoh / properti / efek di luar daftar genre dibuang (horor & noir tetap longgar seperti semula)
 ENTERS = ("fade", "walk", "pop", "rise")
 PLACES = ("held", "worn", "on", "beside", "ground", "high")   # relasi properti custom: dipegang / dipakai tokoh / di atas benda lain / di samping tokoh / di tanah / tinggi (melayang, tergantung)
 SLOTS = ("head", "eyes", "torso", "feet", "back")              # bagian tubuh tempat benda `worn` menempel
@@ -76,7 +83,8 @@ INTENSITIES = ("low", "mid", "high")
 FACINGS = ("left", "right")
 MAX_CHARS, MAX_PROPS, MAX_FX = 4, 10, 10
 LOOKS = ("silhouette", "color")
-COLOR_GENRES = ("fairy", "fantasy")         # pilihan "berwarna" hanya untuk genre ini; horor & noir selalu siluet
+COLOR_GENRES = ("fairy", "fantasy", "education")         # pilihan "berwarna" hanya untuk genre ini; horor & noir selalu siluet
+ALWAYS_COLOR = ("education",)                            # genre edukasi selalu berwarna (tokoh jelas, bukan siluet)
 _COLOR_NAMES = {"merah": (196, 54, 60), "red": (196, 54, 60), "biru": (58, 106, 196), "blue": (58, 106, 196),
                 "hijau": (60, 144, 88), "green": (60, 144, 88), "kuning": (232, 188, 54), "yellow": (232, 188, 54),
                 "oranye": (226, 130, 48), "orange": (226, 130, 48), "ungu": (126, 78, 186), "purple": (126, 78, 186),
@@ -114,7 +122,9 @@ _A_SETTING = {"gang": "alley", "kantor": "office", "kota": "street", "atap": "ro
               "gunung": "mountain", "pegunungan": "mountain", "puncak": "mountain", "tebing": "cliff", "tebing_berbatu": "cliff", "jurang": "cliff",
               "bukit_berbatu": "cliff", "hutan_sihir": "magic_forest",
               "gua_bercahaya": "glow_cave", "gua_kristal": "glow_cave", "gua_ajaib": "glow_cave", "reruntuhan": "ruins", "candi": "ruins",
-              "kuil": "ruins", "puing": "ruins"}
+              "kuil": "ruins", "puing": "ruins",
+              "kelas": "classroom", "ruang_kelas": "classroom", "sekolah": "classroom", "perpustakaan": "library",
+              "laboratorium": "lab", "lab": "lab", "kampus": "campus", "halaman_sekolah": "campus", "lapangan": "campus"}
 _A_TIME = {"malam": "night", "senja": "dusk", "bulan_merah": "blood_moon", "badai": "storm", "hujan": "storm",
            "pagi": "dawn", "fajar": "dawn", "siang": "day", "sore": "dusk"}
 _A_KIND = {"detektif": "detective", "penyelidik": "detective", "preman": "thug", "penjahat": "thug", "wanita_misterius": "femme", "anak": "child", "bocah": "child", "pria": "man", "laki": "man", "lelaki": "man", "wanita": "woman", "perempuan": "woman",
@@ -122,12 +132,14 @@ _A_KIND = {"detektif": "detective", "penyelidik": "detective", "preman": "thug",
            "raja": "king", "sultan": "king", "putri": "princess", "tuan_putri": "princess", "ratu": "princess", "petani": "farmer",
            "harimau": "tiger", "macan": "tiger", "kura": "turtle", "kura_kura": "turtle", "serigala": "wolf", "srigala": "wolf",
            "penyihir": "wizard", "tukang_sihir": "wizard", "ahli_sihir": "wizard", "ksatria": "knight", "kesatria": "knight",
-           "prajurit": "knight", "peri": "elf", "naga": "dragon"}
+           "prajurit": "knight", "peri": "elf", "naga": "dragon",
+           "guru": "man", "dosen": "man", "profesor": "man", "mahasiswa": "man", "murid": "child", "siswa": "child", "pelajar": "child"}
 _A_POSE = {"merokok": "smoke", "bersandar": "lean", "diam": "stand", "berdiri": "stand", "jalan": "walk", "berjalan": "walk", "lari": "run", "berlari": "run",
            "jongkok": "crouch", "meraih": "reach", "menunjuk": "point", "tutup_wajah": "cover", "gemetar": "tremble",
            "bersorak": "cheer", "gembira": "cheer", "menari": "cheer", "membungkuk": "bow", "hormat": "bow",
            "merapal": "cast", "bersihir": "cast", "mantra": "cast", "menyihir": "cast",
-           "melolong": "howl", "lolong": "howl", "meraung": "howl", "menyalak": "howl"}
+           "melolong": "howl", "lolong": "howl", "meraung": "howl", "menyalak": "howl",
+           "menjelaskan": "point", "mengajar": "point", "menerangkan": "point"}
 _A_PROP = {"lampu_jalan": "streetlamp", "tiang_lampu": "streetlamp", "neon": "neon", "tirai": "blinds", "kerai": "blinds",
           "rokok": "smoke", "asap": "smoke", "mobil": "car", "jendela": "window", "lentera": "lantern", "pintu": "door", "nisan": "tombstone", "gagak": "crow", "mata": "eyes",
            "tangan": "hand", "lilin": "candle", "kelelawar": "bat", "burung": "bird", "bunga": "flower", "peti": "chest", "peti_harta": "chest", "harta": "chest",
@@ -135,7 +147,8 @@ _A_PROP = {"lampu_jalan": "streetlamp", "tiang_lampu": "streetlamp", "neon": "ne
           "gerbang_sihir": "portal", "jamur": "mushroom"}
 _A_FX = {"kilat": "flash", "petir": "flash", "kedip": "flicker", "guncang": "shake", "gangguan": "glitch", "padam": "blackout",
          "gelap": "blackout", "darah": "blood", "jantung": "heartbeat", "kaget": "zoom", "hujan": "rain", "kabut": "fog",
-         "kunang": "fireflies", "kunang_kunang": "fireflies", "sihir": "sparkle", "ajaib": "sparkle", "bintang": "sparkle"}
+         "kunang": "fireflies", "kunang_kunang": "fireflies", "sihir": "sparkle", "ajaib": "sparkle", "bintang": "sparkle",
+         "ide": "sparkle", "paham": "sparkle", "aha": "sparkle"}
 _A_ENTER = {"muncul": "fade", "jalan": "walk", "langsung": "pop", "naik": "rise"}
 _A_SIZE = {"kecil": "small", "sedang": "medium", "besar": "large", "s": "small", "m": "medium", "l": "large"}
 _A_INT = {"rendah": "low", "sedang": "mid", "tinggi": "high"}
@@ -181,18 +194,31 @@ PAL_FANTASY = {     # palet jenuh: langit biru-ungu, siluet gunung kebiruan, cah
     "night": dict(sky=((6, 10, 42), (42, 58, 132)), far=(22, 38, 96), near=(6, 14, 46), ground=(10, 30, 64), moon=(222, 246, 255),
                   glow=(120, 232, 232), fog=(70, 132, 194), stars=True, sun=False, body=(4, 8, 26)),
 }
-PALS = {"horror": PAL, "noir": PAL_NOIR, "fairy": PAL_FAIRY, "fantasy": PAL_FANTASY}
-VIGNETTE = {"horror": 0.88, "noir": 0.88, "fairy": 0.42, "fantasy": 0.50}
+PAL_EDU = {         # edukasi: far = dinding / gedung, near = kayu / perabot, ground = lantai / halaman, sky = langit atau kaca jendela
+    "day": dict(sky=((126, 196, 238), (232, 246, 255)), far=(244, 236, 214), near=(150, 104, 66), ground=(204, 164, 118), moon=(255, 244, 190),
+                glow=(255, 240, 200), fog=(240, 244, 250), stars=False, sun=True, body=(40, 52, 86)),
+    "dawn": dict(sky=((150, 140, 206), (255, 214, 168)), far=(248, 226, 204), near=(144, 98, 66), ground=(204, 160, 120), moon=(255, 236, 190),
+                 glow=(255, 214, 160), fog=(252, 228, 214), stars=False, sun=True, body=(44, 46, 84)),
+    "dusk": dict(sky=((92, 66, 132), (255, 170, 108)), far=(236, 206, 184), near=(124, 84, 60), ground=(186, 140, 108), moon=(255, 226, 172),
+                 glow=(255, 190, 120), fog=(236, 176, 150), stars=False, sun=False, body=(36, 30, 62)),
+    "night": dict(sky=((16, 22, 62), (64, 76, 138)), far=(88, 98, 150), near=(78, 56, 62), ground=(104, 96, 124), moon=(252, 246, 214),
+                  glow=(255, 214, 140), fog=(120, 136, 190), stars=True, sun=False, body=(14, 16, 40)),
+}
+PALS = {"horror": PAL, "noir": PAL_NOIR, "fairy": PAL_FAIRY, "fantasy": PAL_FANTASY, "education": PAL_EDU}
+VIGNETTE = {"horror": 0.88, "noir": 0.88, "fairy": 0.42, "fantasy": 0.50, "education": 0.30}
 GROUND_Y = {"alley": 0.64, "office": 0.66, "street": 0.62, "rooftop": 0.64, "forest": 0.62, "house": 0.62, "graveyard": 0.62, "corridor": 0.66, "bedroom": 0.64, "road": 0.62, "village": 0.62, "cave": 0.64,
             "tale_forest": 0.64, "castle": 0.66, "kampung": 0.64, "meadow": 0.66,
-            "mountain": 0.66, "magic_forest": 0.64, "glow_cave": 0.66, "ruins": 0.64, "cliff": 0.66}
+            "mountain": 0.66, "magic_forest": 0.64, "glow_cave": 0.66, "ruins": 0.64, "cliff": 0.66,
+            "classroom": 0.68, "library": 0.68, "lab": 0.68, "campus": 0.66}
 FOG_AMOUNT = {"alley": 0.35, "office": 0.0, "street": 0.25, "rooftop": 0.30, "forest": 0.55, "house": 0.45, "graveyard": 0.70, "corridor": 0.14, "bedroom": 0.0, "road": 0.50, "village": 0.40, "cave": 0.32,
               "tale_forest": 0.24, "castle": 0.12, "kampung": 0.20, "meadow": 0.12,
-              "mountain": 0.26, "magic_forest": 0.30, "glow_cave": 0.20, "ruins": 0.22, "cliff": 0.42}
-INDOOR = ("corridor", "bedroom", "cave", "office", "glow_cave")
+              "mountain": 0.26, "magic_forest": 0.30, "glow_cave": 0.20, "ruins": 0.22, "cliff": 0.42,
+              "classroom": 0.0, "library": 0.0, "lab": 0.0, "campus": 0.04}
+INDOOR = ("corridor", "bedroom", "cave", "office", "glow_cave", "classroom", "library", "lab")
 HAZE = {"alley": 0.45, "office": 0.0, "street": 0.50, "rooftop": 0.45, "forest": 0.60, "house": 0.55, "graveyard": 0.65, "road": 0.55, "village": 0.55, "cave": 0.28, "corridor": 0.0, "bedroom": 0.0,
         "tale_forest": 0.20, "castle": 0.14, "kampung": 0.18, "meadow": 0.10,
-        "mountain": 0.22, "magic_forest": 0.22, "glow_cave": 0.15, "ruins": 0.18, "cliff": 0.30}
+        "mountain": 0.22, "magic_forest": 0.22, "glow_cave": 0.15, "ruins": 0.18, "cliff": 0.30,
+        "classroom": 0.0, "library": 0.0, "lab": 0.0, "campus": 0.06}
 CHAR_H = {"small": 0.26, "medium": 0.33, "large": 0.42}      # tinggi dewasa (pecahan tinggi layar)
 FX_DUR = {"flash": 1.2, "flicker": 2.6, "shake": 0.8, "glitch": 0.55, "blackout": 1.3, "blood": None, "heartbeat": 4.0, "zoom": 1.8,
           "rain": None, "fog": None, "fireflies": None, "sparkle": 2.8}
@@ -1350,6 +1376,114 @@ def _build_layers(setting, tm, W, H, gy, pal, seed, colorful=False):
             near.poly([(bx_ - bw_, by_), (bx_ - bw_ * 0.4, by_ - bw_ * 0.8), (bx_ + bw_, by_ - bw_ * 0.5), (bx_ + bw_ * 1.2, by_)], nearc)
         _ground_band(near, Wp, H, g + 0.06 * H, nearc, rnd, 0.015)
         _grass(near, Wp, g + 0.06 * H, nearc, rnd, 0.012 * H, 0.03 * H)
+    elif setting in ("classroom", "library", "lab"):
+        wall, floor, wood = pal["far"] + (255,), pal["ground"] + (255,), pal["near"] + (255,)
+        trim = _mix(pal["far"], (0, 0, 0), 0.22) + (255,)
+        sky = Image.new("RGB", (W, H), pal["far"])
+        far.rect(0, 0, Wp, g, wall)
+        far.rect(0, g, Wp, H, floor)
+        far.rect(0, g - 0.012 * H, Wp, g + 0.006 * H, trim)
+        for k_ in range(7):                                                       # garis papan lantai
+            yy_ = g + (0.03 + 0.05 * k_) * H
+            far.line([(0, yy_), (Wp, yy_)], _mix(pal["ground"], (0, 0, 0), 0.10) + (255,), 2)
+
+        def pane(x0, y0, x1, y1):
+            far.rect(x0 - 7, y0 - 7, x1 + 7, y1 + 7, wood)
+            for k2 in range(8):
+                far.rect(x0, y0 + (y1 - y0) * k2 / 8.0, x1, y0 + (y1 - y0) * (k2 + 1) / 8.0 + 1, _mix(pal["sky"][0], pal["sky"][1], k2 / 7.0) + (255,))
+            far.line([((x0 + x1) / 2, y0), ((x0 + x1) / 2, y1)], wood, 5)
+            far.line([(x0, (y0 + y1) / 2), (x1, (y0 + y1) / 2)], wood, 5)
+
+        if setting == "classroom":
+            bx0, by0, bx1, by1 = 0.07 * W, 0.12 * H, 0.60 * W, 0.44 * H
+            far.rect(bx0 - 9, by0 - 9, bx1 + 9, by1 + 9, wood)
+            far.rect(bx0, by0, bx1, by1, (44, 92, 76, 255))
+            far.rect(bx0 - 9, by1 + 9, bx1 + 9, by1 + 16, wood)
+            chalk = (240, 240, 228, 255)
+            for k2 in range(3):                                                   # tulisan kapur
+                yy_ = by0 + (0.06 + 0.05 * k2) * H
+                far.line([(bx0 + 0.04 * W, yy_), (bx0 + (0.20 + 0.08 * (k2 % 2)) * W, yy_)], chalk, 3)
+            cx_, cy_, r_ = bx0 + 0.40 * W, by0 + 0.16 * H, 0.055 * W
+            far.line([(cx_ + r_ * math.cos(math.radians(a)), cy_ + r_ * math.sin(math.radians(a))) for a in range(0, 375, 15)], chalk, 3)
+            far.line([(cx_ + r_, cy_), (cx_ + r_ + 0.07 * W, cy_)], chalk, 3)
+            far.line([(cx_ + r_ + 0.055 * W, cy_ - 0.012 * H), (cx_ + r_ + 0.07 * W, cy_), (cx_ + r_ + 0.055 * W, cy_ + 0.012 * H)], chalk, 3)
+            pane(0.70 * W, 0.11 * H, 0.94 * W, 0.42 * H)
+            far.dot(0.655 * W, 0.075 * H, 0.025 * W, trim)                          # jam dinding
+            far.dot(0.655 * W, 0.075 * H, 0.021 * W, (250, 250, 240, 255))
+            far.line([(0.655 * W, 0.075 * H), (0.655 * W, 0.075 * H - 0.016 * W)], (40, 40, 48, 255), 2)
+            far.line([(0.655 * W, 0.075 * H), (0.655 * W + 0.011 * W, 0.075 * H)], (40, 40, 48, 255), 2)
+            far.poly([(0.70 * W, g), (0.94 * W, g), (1.02 * W, H), (0.58 * W, H)], _mix(pal["ground"], pal["glow"], 0.25) + (255,))       # cahaya jendela di lantai
+            for x0_ in (0.0, 0.84 * Wp):                                          # meja siswa di tepi layar
+                near.rect(x0_, 0.86 * H, x0_ + 0.16 * Wp, 0.89 * H, wood)
+                near.rect(x0_ + 0.02 * Wp, 0.89 * H, x0_ + 0.03 * Wp, H, wood)
+                near.rect(x0_ + 0.13 * Wp, 0.89 * H, x0_ + 0.14 * Wp, H, wood)
+                near.rect(x0_ + 0.03 * Wp, 0.835 * H, x0_ + 0.08 * Wp, 0.86 * H, (196, 70, 70, 255))
+        elif setting == "library":
+            bcols = ((200, 70, 70), (70, 120, 200), (80, 160, 100), (230, 180, 70), (150, 90, 170), (60, 150, 160))
+            inner = _mix(pal["near"], (0, 0, 0), 0.35) + (255,)
+            rh = (g - 0.10 * H) / 5.0
+            for sx in (0.03, 0.35, 0.67):
+                x0_, x1_ = sx * Wp, (sx + 0.29) * Wp
+                far.rect(x0_ - 5, 0.05 * H, x1_ + 5, g, wood)
+                far.rect(x0_, 0.07 * H, x1_, g - 0.012 * H, inner)
+                for r2 in range(5):
+                    yb_ = 0.07 * H + (r2 + 1) * (g - 0.012 * H - 0.07 * H) / 5.0
+                    ya_ = yb_ - (g - 0.012 * H - 0.07 * H) / 5.0
+                    x_ = x0_ + 4
+                    while x_ < x1_ - 14:
+                        bw_ = rnd.uniform(0.007, 0.015) * Wp
+                        bh_ = (yb_ - ya_ - 6) * rnd.uniform(0.62, 0.96)
+                        far.rect(x_, yb_ - bh_, x_ + bw_, yb_, rnd.choice(bcols) + (255,))
+                        x_ += bw_ + 1.5
+                    far.rect(x0_, yb_, x1_, yb_ + 5, wood)
+            for k2, c_ in enumerate(bcols[:3]):                                   # tumpukan buku di depan
+                near.rect(0.02 * Wp, H - 0.045 * H * (k2 + 1), 0.11 * Wp, H - 0.045 * H * k2 - 2, c_ + (255,))
+            near.rect(0.90 * Wp, 0.88 * H, 0.95 * Wp, H, (176, 104, 72, 255))     # pot tanaman
+            for a in range(-3, 4):
+                near.line([(0.925 * Wp, 0.88 * H), (0.925 * Wp + a * 0.025 * Wp, 0.72 * H - abs(a) * 0.01 * H)], (60, 140, 84, 255), 8)
+        else:                                                                     # lab
+            far.rect(0, 0.30 * H, Wp, g - 0.012 * H, _mix(pal["far"], (150, 200, 220), 0.35) + (255,))
+            for x_ in range(0, int(Wp), 64):
+                far.line([(x_, 0.30 * H), (x_, g - 0.012 * H)], _mix(pal["far"], (120, 170, 190), 0.4) + (255,), 1.5)
+            pcols = ((230, 110, 110), (110, 170, 230), (120, 200, 140), (240, 200, 90), (170, 130, 210))
+            for r2 in range(4):                                                   # poster tabel berwarna
+                for c2 in range(6):
+                    far.rect(0.08 * W + c2 * 0.052 * W, 0.08 * H + r2 * 0.05 * H, 0.08 * W + (c2 + 1) * 0.052 * W - 3, 0.08 * H + (r2 + 1) * 0.05 * H - 3, pcols[(r2 + c2) % 5] + (255,))
+            pane(0.64 * W, 0.10 * H, 0.90 * W, 0.34 * H)
+            far.rect(0.05 * W, g - 0.09 * H, 0.95 * W, g - 0.075 * H, wood)       # meja lab
+            for lx in (0.07, 0.90):
+                far.rect(lx * W, g - 0.075 * H, lx * W + 0.03 * W, g + 0.03 * H, wood)
+            for i_, x_ in enumerate((0.16, 0.30, 0.46, 0.74)):                    # labu erlenmeyer
+                col = ((90, 200, 120), (230, 110, 150), (90, 160, 230), (240, 200, 80))[i_]
+                bx_, by_ = x_ * W, g - 0.09 * H
+                far.poly([(bx_ - 0.012 * W, by_ - 0.10 * H), (bx_ + 0.012 * W, by_ - 0.10 * H), (bx_ + 0.012 * W, by_ - 0.06 * H),
+                          (bx_ + 0.04 * W, by_), (bx_ - 0.04 * W, by_), (bx_ - 0.012 * W, by_ - 0.06 * H)], (225, 240, 248, 255))
+                far.poly([(bx_ - 0.026 * W, by_ - 0.035 * H), (bx_ + 0.026 * W, by_ - 0.035 * H), (bx_ + 0.04 * W, by_), (bx_ - 0.04 * W, by_)], col + (255,))
+            near.rect(0.86 * Wp, 0.90 * H, Wp, 0.93 * H, wood)
+        nimg = near.out()
+        lamp = _glow(int(0.40 * W), pal["glow"], 0.16 if tm in ("day", "dawn") else 0.36)
+        nimg.paste(lamp, (int(0.5 * W - 0.40 * W), int(0.22 * H - 0.40 * W)), lamp)
+        return sky, far.out(), nimg, None
+    elif setting == "campus":
+        _hills(far, Wp, H, g - 0.03 * H, 0.08 * H, _mix(pal["far"], pal["sky"][1], 0.5) + (255,), rnd)
+        tg = _mix((70, 150, 92), pal["sky"][0], 0.30 if tm in ("night", "dusk") else 0.0) + (255,)
+        bx0, bx1, top = 0.16 * Wp, 0.78 * Wp, g - 0.30 * H
+        far.rect(bx0, top, bx1, g, _mix(pal["far"], pal["near"], 0.18) + (255,))
+        far.rect(bx0 - 0.01 * Wp, top - 0.025 * H, bx1 + 0.01 * Wp, top, pal["near"] + (255,))
+        wcol = _mix(pal["sky"][0], pal["sky"][1], 0.5) + (255,)
+        for r2 in range(2):
+            for c2 in range(9):
+                wx_ = bx0 + (0.05 + c2 * 0.065) * Wp
+                far.rect(wx_, top + (0.04 + r2 * 0.12) * H, wx_ + 0.04 * Wp, top + (0.10 + r2 * 0.12) * H, wcol)
+        far.rect(0.45 * Wp, g - 0.09 * H, 0.51 * Wp, g, pal["near"] + (255,))     # pintu utama
+        far.line([(0.84 * Wp, g), (0.84 * Wp, g - 0.42 * H)], (120, 120, 128, 255), 4)      # tiang bendera
+        far.rect(0.84 * Wp, g - 0.42 * H, 0.84 * Wp + 0.05 * W, g - 0.40 * H, (210, 50, 60, 255))
+        far.rect(0.84 * Wp, g - 0.40 * H, 0.84 * Wp + 0.05 * W, g - 0.38 * H, (250, 250, 250, 255))
+        for x in (0.06, 0.11, 0.90, 0.96):
+            _leaf_tree(far, x * Wp, g + 0.008 * H, rnd.uniform(0.20, 0.30) * H, tg, rnd, False, **kf)
+        _ground_band(far, Wp, H, g, grc, rnd, 0.004)
+        _ground_band(near, Wp, H, g + 0.06 * H, tg, rnd, 0.010)
+        _grass(near, Wp, g + 0.06 * H, tg, rnd, 0.012 * H, 0.03 * H)
     elif setting == "cave":
         sky = Image.new("RGB", (W, H), _mix(pal["ground"], (0, 0, 0), 0.3))
         for i in range(26):
@@ -1656,7 +1790,7 @@ def normalize_spec(raw, n_sent):
             c["approach"] = False
         props = [p for p in props if p["kind"] in GENRE_PROPS[genre] or p["kind"] == "custom"]
         fx = [f for f in fx if f["kind"] in GENRE_FX[genre]]
-    look = "color" if (str(raw.get("look") or "").strip().lower() in ("color", "colour", "warna", "berwarna") and genre in COLOR_GENRES) else "silhouette"
+    look = "color" if ((str(raw.get("look") or "").strip().lower() in ("color", "colour", "warna", "berwarna") and genre in COLOR_GENRES) or genre in ALWAYS_COLOR) else "silhouette"
     return {"style": "story", "genre": genre,
             "setting": setting,
             "time": tm,
@@ -1675,8 +1809,9 @@ _FANTASY_SETTING = {"forest": "magic_forest", "hutan": "magic_forest", "tale_for
                     "hutan_dongeng": "magic_forest", "cave": "glow_cave", "gua": "glow_cave", "goa": "glow_cave", "graveyard": "ruins",
                     "castle": "ruins", "istana": "ruins", "kastil": "ruins", "village": "mountain", "kampung": "mountain", "meadow": "mountain",
                     "road": "mountain", "jalan": "mountain", "padang": "mountain", "bukit": "mountain"}
-_SETTING_FIT = {"fairy": _FAIRY_SETTING, "fantasy": _FANTASY_SETTING}
-_TIME_FIT = {"fairy": _FAIRY_TIME, "fantasy": _FAIRY_TIME}
+_EDU_SETTING = {"tale_forest": "forest", "magic_forest": "forest", "glow_cave": "cave"}     # lokasi lain dipakai apa adanya
+_SETTING_FIT = {"fairy": _FAIRY_SETTING, "fantasy": _FANTASY_SETTING, "education": _EDU_SETTING}
+_TIME_FIT = {"fairy": _FAIRY_TIME, "fantasy": _FAIRY_TIME, "education": _FAIRY_TIME}
 
 
 def _fit_setting(genre, raw_value, canon_value):
@@ -1716,6 +1851,8 @@ def apply_options(spec, opts, manual=False):
     if g not in COLOR_GENRES:
         out["look"] = "silhouette"                  # berwarna hanya fairy / fantasy
     out["look"] = out.get("look") or "silhouette"
+    if g in ALWAYS_COLOR:
+        out["look"] = "color"
     # lokasi / waktu harus milik genre-nya (mis. terbawa dari scene sebelumnya yang genre lain): dipetakan, atau default genre
     if out.get("setting") and out["setting"] not in GENRE_SETTINGS[g]:
         if g in _FILTERED_GENRES:
@@ -1920,6 +2057,73 @@ _FANTASY_KW_FX = (("sparkle", ("sihir", "mantra", "ajaib", "bercahaya", "keajaib
 _FANTASY_PROT = ("knight", "wizard", "elf", "child", "man", "woman")
 
 
+_EDU_KW_SETTING = (("lab", ("laboratorium", "eksperimen", "percobaan", "reaksi kimia", "mikroskop", "tabung reaksi")),
+                   ("library", ("perpustakaan", "rak buku", "library")),
+                   ("classroom", ("kelas", "papan tulis", "classroom")),
+                   ("campus", ("kampus", "sekolah", "wisuda", "universitas", "campus")),
+                   ("office", ("kantor", "rapat", "perusahaan")),
+                   ("bedroom", ("kamar", "tidur")),
+                   ("house", ("rumah", "dapur", "ruang tamu", "keluarga")),
+                   ("street", ("kota", "pasar", "toko", "trotoar")),
+                   ("road", ("jalan raya", "perjalanan", "jalan")),
+                   ("village", ("desa", "sawah", "petani", "ladang")),
+                   ("forest", ("hutan", "pepohonan")),
+                   ("cave", ("gua", "goa")),
+                   ("mountain", ("gunung", "gunung berapi", "pegunungan")),
+                   ("ruins", ("candi", "situs", "purbakala", "reruntuhan")),
+                   ("meadow", ("taman", "kebun", "padang", "alam", "tanaman")))
+_EDU_KW_KIND = (("child", ("murid", "siswa", "anak", "pelajar", "bocah", "adik", "student", "child")),
+                ("farmer", ("petani", "farmer")),
+                ("woman", ("bu guru", "ibu guru", "ibu", "wanita", "perempuan", "gadis", "mahasiswi", "woman")),
+                ("man", ("pak guru", "guru", "dosen", "profesor", "bapak", "ayah", "pria", "lelaki", "pemuda", "mahasiswa", "ilmuwan", "man")))
+_EDU_KW_POSE = (("point", ("menunjuk", "menjelaskan", "menerangkan", "mengajar", "point")),
+                ("cheer", ("bersorak", "senang", "gembira", "berhasil", "paham", "cheer")),
+                ("reach", ("mengambil", "meraih", "membuka", "reach")),
+                ("bow", ("membungkuk", "memberi hormat", "bow")),
+                ("walk", ("berjalan", "melangkah", "masuk", "mendekat", "menghampiri", "walk")))
+_EDU_KW_PROP = (("window", ("jendela", "window")), ("flower", ("bunga", "flower")), ("bird", ("burung", "bird")), ("door", ("pintu", "door")))
+_EDU_KW_FX = (("sparkle", ("ide", "paham", "aha", "penemuan", "cemerlang", "inspirasi", "ajaib", "bintang", "berhasil")),)
+_EDU_PROT = ("man", "woman", "child")
+
+
+def _heuristic_edu(sentences, theme=""):
+    sents = [str(s or "").lower() for s in sentences] or [""]
+    n = len(sents)
+    whole = " ".join(sents + [str(theme or "").lower()])
+    setting = next((k for k, w in _EDU_KW_SETTING if _has(whole, w)), "")
+    tm = ("night" if _has(whole, ("malam", "night")) else
+          "dawn" if _has(whole, ("pagi", "dawn")) else
+          "dusk" if _has(whole, ("senja", "sore", "dusk")) else
+          "day" if _has(whole, ("siang", "day")) else "")
+    chars, seen = [], set()
+    for i, s in enumerate(sents):
+        for kind, words in _EDU_KW_KIND:
+            if kind not in seen and _has(s, words) and len(chars) < MAX_CHARS:
+                seen.add(kind)
+                chars.append({"id": kind, "kind": kind, "enter": i, "exit": None})
+    prot = next((c for c in chars if c["kind"] in _EDU_PROT), chars[0] if chars else {})     # tanpa tokoh di naskah: latar + benda saja
+    for k, c in enumerate(chars):
+        c["x"] = 0.30 if c is prot else (0.62, 0.5, 0.86)[k % 3]
+    acts = []
+    for i, s in enumerate(sents):
+        pose = next((p for p, words in _EDU_KW_POSE if _has(s, words)), "")
+        if pose and (not acts or acts[-1]["pose"] != pose):
+            acts.append({"sentence": i, "pose": pose})
+    prot["acts"] = acts
+    props, fx = [], []
+    for i, s in enumerate(sents):
+        for kind, words in _EDU_KW_PROP:
+            if _has(s, words) and len(props) < MAX_PROPS and not any(p["kind"] == kind for p in props):
+                props.append({"kind": kind, "sentence": i})
+        for kind, words in _EDU_KW_FX:
+            if _has(s, words) and len(fx) < MAX_FX and not any(f["kind"] == kind and f["sentence"] == i for f in fx):
+                fx.append({"kind": kind, "sentence": i})
+    spec = {"style": "story", "genre": "education", "setting": setting, "time": tm, "characters": chars, "props": props, "fx": fx}
+    out = normalize_spec(spec, n)
+    out["setting"], out["time"] = setting, tm
+    return out
+
+
 _SCENERY_WORDS = ("pohon", "hutan", "langit", "bulan", "matahari", "awan", "tanah", "rumput", "bukit", "gunung", "bintang", "cahaya",
                   "sinar", "kabut", "jalan", "sungai", "lautan", "laut", "angin", "hujan", "malam", "senja", "pagi")
 
@@ -1927,7 +2131,8 @@ _SCENERY_WORDS = ("pohon", "hutan", "langit", "bulan", "matahari", "awan", "tana
 def covered_words(genre):
     """Kata yang sudah ditangani latar / tokoh / properti bawaan genre. Benda lain di narasi digambar AI sebagai properti `custom`."""
     tabs = {"fairy": (_FAIRY_KW_SETTING, _FAIRY_KW_KIND, _FAIRY_KW_PROP),
-            "fantasy": (_FANTASY_KW_SETTING, _FANTASY_KW_KIND, _FANTASY_KW_PROP)}.get(genre, ())
+            "fantasy": (_FANTASY_KW_SETTING, _FANTASY_KW_KIND, _FANTASY_KW_PROP),
+            "education": (_EDU_KW_SETTING, _EDU_KW_KIND, _EDU_KW_PROP)}.get(genre, ())
     words = set(_SCENERY_WORDS)
     for tab in tabs:
         for _kind, kws in tab:
@@ -1994,6 +2199,8 @@ def heuristic_spec(sentences, theme="", genre="horror"):
         return _heuristic_fairy(sentences, theme)
     if genre == "fantasy":
         return _heuristic_fantasy(sentences, theme)
+    if genre == "education":
+        return _heuristic_edu(sentences, theme)
     if genre == "noir":
         return _heuristic_noir(sentences, theme)
     return _heuristic_horror(sentences, theme)
@@ -2146,10 +2353,17 @@ _GENRE_BRIEF = {
                 "sparkle (percikan sihir) tiap kali tokoh merapal mantra atau benda ajaib muncul; flash (kilatan) hanya 1-2 kali untuk ledakan sihir. "
                 "Properti: crystal = kristal bercahaya, torch = obor, sword = pedang tertancap di batu, portal = gerbang sihir berputar, mushroom = jamur bercahaya, chest = peti harta, bird = burung terbang.",
                 "day = siang cerah; dawn = fajar; dusk = senja ungu-jingga; night = malam berbintang bercahaya toska."),
+    "education": ("edukasi 2D bergaya kartun datar berwarna yang bersih; latar, tokoh, dan alur mengikuti isi naskah (rumah, kota, desa, alam, tempat kerja, sekolah, dll.)",
+                  "man / woman / child = orang sesuai perannya di naskah; farmer = petani; kancil / tiger / turtle / wolf = hewan bila dibahas. Jangan menambah guru atau murid bila narasi tidak menyebutnya. "
+                  "point = menunjuk / menjelaskan, reach = mengambil, cheer = bersorak saat berhasil, bow = memberi hormat.",
+                  "Suasana jelas, informatif, dan ramah; tanpa efek kejut. Pilih setting dari tempat atau topik yang dibahas; classroom / library / lab / campus HANYA bila narasi memang berlangsung di sana. "
+                  "sparkle (percikan bintang) HANYA untuk 1-2 momen 'aha' / ide muncul. Benda yang tidak ada di properti bawaan cukup sebut di narasi, nanti digambar sebagai objek.",
+                  "day = siang terang; dawn = pagi; dusk = senja hangat; night = malam."),
 }
 _GENRE_FX_HELP = ("flash = kilat, shake = guncang, zoom = kaget, glitch, blackout = gelap sesaat, flicker = lampu berkedip, heartbeat = detak jantung.",
                   "fireflies = kunang-kunang melayang, sparkle = percikan sihir bintang, rain = hujan, fog = kabut tipis.",
-                  "fireflies = kunang-kunang melayang, sparkle = percikan sihir bintang, fog = kabut tipis, rain = hujan, flash = kilatan cahaya sihir (jarang).")
+                  "fireflies = kunang-kunang melayang, sparkle = percikan sihir bintang, fog = kabut tipis, rain = hujan, flash = kilatan cahaya sihir (jarang).",
+                  "sparkle = percikan bintang untuk momen 'aha' / ide muncul (jarang).")
 
 
 def _cast_hint(cast):
@@ -2168,8 +2382,9 @@ def _plan_prompt(sentences, theme="", genre="horror", cast=None):
     narasi = "\n".join(f"{i}. {s}" for i, s in enumerate(sentences))
     ex_set, ex_kind, ex_prop = GENRE_SETTINGS[genre][0], GENRE_KINDS[genre][0], GENRE_PROPS[genre][0]
     ex_time = "dusk" if genre in _FILTERED_GENRES else "night"
-    ex_fx = '{"kind":"flash","sentence":1,"word":"petir"}' if genre not in _FILTERED_GENRES else '{"kind":"fireflies","sentence":0}'
-    fx_help = _GENRE_FX_HELP[{"fairy": 1, "fantasy": 2}.get(genre, 0)]
+    ex_fx = ('{"kind":"sparkle","sentence":1}' if genre == "education" else
+             '{"kind":"flash","sentence":1,"word":"petir"}' if genre not in _FILTERED_GENRES else '{"kind":"fireflies","sentence":0}')
+    fx_help = _GENRE_FX_HELP[{"fairy": 1, "fantasy": 2, "education": 3}.get(genre, 0)]
     return (
         f"Kamu sutradara video cerita {brief}. Narasi satu scene, kalimat bernomor mulai dari 0:\n"
         f"{narasi}\n\n" + (f"Tema video: {theme}\n" if theme else "") + _cast_hint(cast) +
@@ -2340,7 +2555,7 @@ class StoryBoard:
             self.tm = "night" if self.tm == "blood_moon" else self.tm
         self.pal = PALS[self.genre][self.tm]
         self.colorful = spec.get("look") == "color" and self.genre in COLOR_GENRES
-        if self.colorful:
+        if self.colorful and self.genre not in ALWAYS_COLOR:
             self.pal = _color_pal(self.pal, self.tm)
         self.gy = GROUND_Y[self.setting]
         sd = int(seed) + sum(ord(c) for c in (self.setting + self.tm)) * 31

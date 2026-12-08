@@ -6,7 +6,7 @@ import random
 
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFont, ImageOps, ImageFilter
 
-from . import assets, board2d, collage, font_styles, narasi_summary, scene2d, story2d, stickers as stickers_mod
+from . import assets, board2d, collage, font_styles, hybrid2d, keypop, narasi_summary, scene2d, story2d, stickers as stickers_mod
 from .anim import _make_gradient, QuoteCard
 from .easing import bump, out_cubic, clamp
 from .lipsync import lip_index, smooth_env
@@ -33,6 +33,9 @@ FADE = 0.0
 
 # Variasi kutipan: tiap kutipan ke-n dalam satu scene memakai warna berbeda (berputar).
 QUOTE_COLORS = [(140, 215, 255), (255, 170, 205), (160, 245, 175), (255, 190, 120)]
+# warna kata penegasan (**bold**): "gold" = semua emas (bawaan); "rainbow" = berputar per kata kunci, gaya Musafir Waktu
+EMPHASIS_COLORS = ("gold", "rainbow")
+RAINBOW_COLORS = [(255, 214, 64), (90, 222, 255), (255, 120, 190), (140, 240, 120), (255, 150, 70)]
 # Gaya tampilan kutipan & penegasan (dipilih dari UI -> main.py --quote-style / --emphasis-style).
 # "" = perilaku bawaan (kutipan berwarna, penegasan emas + tebal).
 QUOTE_STYLES = ("", "left-border", "bg-shade", "italic-quote")
@@ -41,7 +44,12 @@ EMPHASIS_STYLES = ("", "bold", "underline", "bg-highlight")
 #   "" / "full"  = semua kata narasi tampil
 #   "highlight"  = hanya kata di dalam "kutipan" dan **penegasan** yang tampil (kata biasa disembunyikan)
 #   "summary"    = ringkasan: tiap kalimat hanya menampilkan kata kunci (angka, nama, penegasan, kata isi terpanjang)
-NARASI_DISPLAYS = ("", "full", "highlight", "summary")
+#   "keypop"     = kata kunci BESAR di tengah layar, muncul (pop) tepat saat diucapkan lalu hilang (gaya kinetic typography)
+NARASI_DISPLAYS = ("", "full", "highlight", "summary", "keypop")
+# Kata kunci besar (keypop): maks kata per kemunculan, ukuran font (x lebar video), posisi vertikal tengah (x tinggi),
+# lama animasi masuk / fade keluar, dan lama tahan setelah kata selesai diucapkan (detik).
+KEYPOP_MAX_WORDS, KEYPOP_FS, KEYPOP_Y = 3, 0.15, 0.48
+KEYPOP_IN, KEYPOP_OUT, KEYPOP_HOLD, KEYPOP_MIN = 0.20, 0.10, 0.35, 0.45
 ITALIC_SHEAR = 0.22
 TITLE_BAND = 0.17        # tinggi area judul scene (x tinggi video)
 TITLE_BANNER = 0.15      # tinggi banner gelap di belakang judul
@@ -1319,7 +1327,8 @@ class TitleFx:
 
 class SceneRender:
     def __init__(self, root, W, H, fps, scene, words, env, nframes, highlight_style=None, narasi_font=None,
-                 quote_style=None, emphasis_style=None, title_font=None, narasi_display=None, stickers=None):
+                 quote_style=None, emphasis_style=None, title_font=None, narasi_display=None, stickers=None,
+                 emphasis_color=None):
         self.root = root
         self.W, self.H, self.fps, self.n = W, H, fps, nframes
         self.env = env
@@ -1331,10 +1340,13 @@ class SceneRender:
         _es = str(scene.get("emphasis_style") or emphasis_style or "").strip().lower()
         self.quote_style = _qs if _qs in QUOTE_STYLES else ""
         self.emphasis_style = _es if _es in EMPHASIS_STYLES else ""
+        _ec = str(scene.get("emphasis_color") or emphasis_color or "").strip().lower()
+        self.emphasis_color = _ec if _ec in EMPHASIS_COLORS else "gold"
         # tampilan teks: per-scene (JSON cerita) menimpa global; hanya memengaruhi gambar, bukan audio/timing TTS
         _nd = str(scene.get("narasi_display") or narasi_display or "").strip().lower()
         self.highlight_only = _nd == "highlight"
         self.summary_only = _nd == "summary"
+        self.keypop = _nd == "keypop"
         self.env_lip = smooth_env(env)  # envelope halus untuk memilih frame lipsync
         # Mode animasi bg: fps (berdasarkan waktu) | sentence (ganti frame tiap kalimat) | lipsync (suara)
         _mode = str(scene.get("bg_frame_mode") or "").strip().lower()
@@ -1400,6 +1412,12 @@ class SceneRender:
             for k in range(s, e + 1):
                 self._word_sent[k] = si
         self._starts = [w["start"] for w in self.words]
+        # Mode keypop: frasa kata kunci besar + waktu tampilnya (dihitung sekali; cache render per frasa)
+        self._kp_groups = self._build_keypop() if self.keypop else []
+        self._kp_starts = [g[2] for g in self._kp_groups]
+        self._kp_cache = {}
+        self._kp_slot = {}
+        self._kp_plan = keypop.heuristic_plan(self.keypop_phrases(), scene.get("keypop_style")) if self.keypop else []
         # Waktu mulai tiap kalimat (detik, absolut di scene): dasar pergantian frame per kalimat
         self.sent_starts = [self.words[a]["start"] for (a, _b) in self.sentence_ranges if a < len(self.words)]
         self.trans_dir = str(scene.get("transition_dir") or "left")
@@ -1470,6 +1488,17 @@ class SceneRender:
                 self.scene2d = story2d.StoryBoard(_spec, W, H, self.sent_starts or [self.title_dur], base_t=self.title_dur,
                                                   fx={"post": scene.get("bg2d_post") or None},
                                                   words=self.words, ranges=self.sentence_ranges)
+            elif _spec.get("style") == "hybrid":
+                # hybrid: adegan cerita (diredupkan) + papan presentasi transparan di atasnya
+                self.scene2d = hybrid2d.HybridBoard(_spec, W, H, self.sent_starts or [self.title_dur], base_t=self.title_dur,
+                                                    palette=str(scene.get("bg2d_board_theme") or "").strip().lower(),
+                                                    fx={"post": scene.get("bg2d_post") or None},
+                                                    words=self.words, ranges=self.sentence_ranges,
+                                                    title_sentences=[self.title] if self.title else None,
+                                                    board_fx={"text_anim": scene.get("bg2d_text_anim") or None,
+                                                              "counter": {"on": True, "off": False}.get(str(scene.get("bg2d_counter") or "").lower()),
+                                                              "slide": str(scene.get("bg2d_slide") or "").strip().lower() == "on",
+                                                              "enter": scene.get("bg2d_enter") or None})
             else:
                 # papan presentasi: kotak, tabel, panah, sorotan
                 self.scene2d = board2d.Board2D(_spec, W, H, self.sent_starts or [self.title_dur], base_t=self.title_dur,
@@ -1557,12 +1586,16 @@ class SceneRender:
     # ------------------------------------------------------------ data kata
     @staticmethod
     def _prepare_words(words):
-        out, prev = [], 0.0
+        out, prev, nb, prev_bold = [], 0.0, 0, False
         for w in words or []:
             w = dict(w)
             txt = str(w.get("text", "")).replace("**", "")
             w["text"] = txt
             w["bold"] = bool(w.get("bold", False))
+            if w["bold"] and not prev_bold:
+                nb += 1                         # frasa penegasan baru: kata berurutan satu frasa memakai warna yang sama
+            w["bidx"] = max(0, nb - 1)
+            prev_bold = w["bold"]
             w["quote"] = bool(w.get("quote", False))
             w["qidx"] = int(w.get("qidx", 0) or 0)
             w["start"] = max(prev, float(w.get("start", 0.0)))  # urutan waktu tak boleh mundur
@@ -1610,7 +1643,9 @@ class SceneRender:
 
         # indeks kata yang tampil: semua kata, atau hanya kata kutipan/penegasan (mode "highlight").
         # Kata tersembunyi tetap ada di self.words (waktu TTS tidak berubah), hanya tidak digambar/ditata.
-        if self.summary_only:                  # mode ringkasan: hanya kata kunci tiap kalimat
+        if self.keypop:                        # mode kata kunci besar: tidak ada blok kalimat biasa
+            idxs = []
+        elif self.summary_only:                # mode ringkasan: hanya kata kunci tiap kalimat
             idxs = [s + r for r in narasi_summary.pick_keywords(self.words[s:e + 1])]
         else:
             idxs = [k for k in range(s, e + 1) if self._is_shown(self.words[k])]
@@ -1701,13 +1736,147 @@ class SceneRender:
     # ------------------------------------------------------------ teks narasi
     def _word_color(self, w):
         if w["bold"]:
+            if self.emphasis_color == "rainbow":
+                return RAINBOW_COLORS[w.get("bidx", 0) % len(RAINBOW_COLORS)]
             return GOLD
         if w["quote"]:
             return QUOTE_COLORS[w["qidx"] % len(QUOTE_COLORS)]
         return WHITE
 
+    # ------------------------------------------------------------ kata kunci besar (keypop)
+    def _build_keypop(self):
+        """Frasa kata kunci (1-3 kata berurutan) dari tiap kalimat -> [(idx_awal, idx_akhir, tampil_mulai, tampil_selesai)].
+        Muncul tepat saat kata pertama diucapkan; hilang setelah kata terakhir selesai (+tahan singkat) atau saat frasa
+        berikutnya muncul. Waktu diambil dari kata asli, jadi tetap sinkron dengan suara TTS."""
+        groups = []
+        for (s, e) in self.sentence_ranges:
+            if s >= len(self.words):
+                continue
+            e = min(e, len(self.words) - 1)
+            cur = []
+            for k in (s + r for r in narasi_summary.pick_keywords(self.words[s:e + 1])):
+                if cur and k == cur[-1] + 1 and len(cur) < KEYPOP_MAX_WORDS:
+                    cur.append(k)
+                    continue
+                if cur:
+                    groups.append((cur[0], cur[-1]))
+                cur = [k]
+            if cur:
+                groups.append((cur[0], cur[-1]))
+        out = []
+        for i, (a, b) in enumerate(groups):
+            t0 = self.words[a]["start"]
+            t1 = max(self.words[b]["end"] + KEYPOP_HOLD, t0 + KEYPOP_MIN)
+            if i + 1 < len(groups):
+                t1 = min(t1, self.words[groups[i + 1][0]]["start"])    # frasa berikutnya menggantikan
+            if t1 > t0:
+                out.append((a, b, t0, t1))
+        return out
+
+    def keypop_phrases(self):
+        """Daftar frasa kata kunci scene ini (untuk perencana gaya AI): teks asli + penanda jenis kata."""
+        out = []
+        for a, b, _t0, _t1 in self._kp_groups:
+            ws = [self.words[k] for k in range(a, b + 1)]
+            clean = [narasi_summary._clean(w["text"]) for w in ws]
+            si = self._word_sent[a] if a < len(self._word_sent) else 0
+            out.append({"text": " ".join(c for c in clean if c), "sent": si,
+                        "neg": any(c.lower() in narasi_summary.NEG for c in clean),
+                        "number": any(any(ch.isdigit() for ch in c) for c in clean),
+                        "bold": any(w["bold"] for w in ws), "quote": any(w["quote"] for w in ws)})
+        return out
+
+    def set_keypop_plan(self, plan):
+        """Gaya per frasa (urut sama dengan keypop_phrases); entri tak valid -> gaya polos."""
+        self._kp_plan = [keypop.normalize_item(p) for p in (plan or [])]
+        self._kp_cache = {}
+        self._kp_slot = {}
+
+    def _keypop_layer(self, gi):
+        """Layer RGBA kata kunci besar untuk frasa ke-gi sesuai gayanya (di-cache; per frame hanya diskalakan)."""
+        hit = self._kp_cache.get(gi)
+        if hit is not None:
+            return hit
+        a, b, _t0, _t1 = self._kp_groups[gi]
+        ws = [self.words[k] for k in range(a, b + 1)]
+        text = " ".join(narasi_summary._clean(w["text"]) for w in ws).strip().upper()
+        if not text:
+            self._kp_cache[gi] = False
+            return False
+        item = self._kp_plan[gi] if gi < len(self._kp_plan) else keypop.normalize_item(None)
+        W = self.W
+        max_w = W * (0.86 if item["style"] in ("plain", "sticker", "neon") else 0.74)   # gaya berbingkai butuh ruang pad
+        first = ws[0]
+        accent = self._word_color(first) if (item["style"] == "plain" and (first["bold"] or first["quote"])) else None
+        fs = int(min(W, self.H) * KEYPOP_FS)       # sisi terpendek: tidak kebesaran di video landscape
+        while True:
+            font = load_font(self.root, fs, self.narasi_font)
+            lines = self._wrap_title(text, font, max_w)
+            widest = max((font.getlength(ln) for ln in lines), default=0)
+            whole = all(font.getlength(w) <= max_w for w in text.split())     # kata tidak boleh terpotong di tengah
+            if fs <= 20 or (whole and len(lines) <= 2 and widest <= max_w):
+                layer = keypop.render(lines, font, fs, item, accent=accent, seed=gi * 7919 + len(text))
+                # ukur hasil jadi (bingkai, garis tepi, miring ikut dihitung); sisakan ruang untuk overshoot pop
+                box = layer.getchannel("A").point(lambda v: 255 if v > 60 else 0).getbbox()
+                if fs <= 20 or not box or (box[2] - box[0] <= 0.88 * W and box[3] - box[1] <= 0.40 * self.H):
+                    break
+            fs -= 4
+        self._kp_cache[gi] = (layer, int(fs * 0.7))
+        return self._kp_cache[gi]
+
+    def _keypop_center(self, gi, img, layer, inner, t0, t1):
+        """Titik tengah frasa: area paling sepi (cache per frasa). Memeriksa frame sekarang dan, untuk papan 2D,
+        frame beberapa saat lagi supaya objek yang baru muncul ikut dihitung."""
+        hit = self._kp_slot.get(gi)
+        if hit is not None:
+            return hit
+        probes = [img.convert("RGB")]
+        if self.scene2d is not None:
+            for tp in (t0 + 0.35 * (t1 - t0), t1 - 0.05):
+                try:
+                    probes.append(self.scene2d.frame(max(tp, t0)).convert("RGB"))
+                except Exception:      # noqa: BLE001  probe gagal -> pakai frame sekarang saja
+                    break
+        hit = keypop.choose_slot(probes, self.W, self.H, layer.size, inner=inner)
+        self._kp_slot[gi] = hit
+        return hit
+
+    def _keypop(self, img, t):
+        """Gambar kata kunci besar yang sedang aktif: pop (skala + overshoot) saat diucapkan, fade keluar di akhir."""
+        i = bisect.bisect_right(self._kp_starts, t) - 1
+        if i < 0:
+            return
+        _a, _b, t0, t1 = self._kp_groups[i]
+        if t >= t1:
+            return
+        got = self._keypop_layer(i)
+        if not got:
+            return
+        layer, inner = got
+        cxf, cyf = self._keypop_center(i, img, layer, inner, t0, t1)
+        x = clamp((t - t0) / KEYPOP_IN) - 1.0
+        back = 1.0 + 2.70158 * x ** 3 + 1.70158 * x ** 2           # easeOutBack: melewati 1.0 lalu mengendap
+        scale = 0.55 + 0.45 * back
+        alpha = min(1.0, (t - t0) / 0.08) * min(1.0, (t1 - t) / KEYPOP_OUT)
+        lw, lh = layer.size
+        nw, nh = max(1, int(lw * scale)), max(1, int(lh * scale))
+        sc = layer.resize((nw, nh), Image.BILINEAR)
+        if alpha < 1.0:
+            sc.putalpha(sc.getchannel("A").point(lambda v: int(v * max(0.0, alpha))))
+        px, py = int(cxf - nw / 2), int(cyf - nh / 2)
+        cx0, cy0 = max(0, px), max(0, py)
+        cx1, cy1 = min(self.W, px + nw), min(self.H, py + nh)
+        if cx1 <= cx0 or cy1 <= cy0:
+            return
+        region = img.crop((cx0, cy0, cx1, cy1)).convert("RGBA")
+        _alpha_paste(region, sc, px - cx0, py - cy0)
+        img.paste(region.convert("RGB"), (cx0, cy0))
+
     def _text(self, img, t):
         if not self._layouts or not self.words:
+            return
+        if self.keypop:
+            self._keypop(img, t)
             return
         cur = bisect.bisect_right(self._starts, t) - 1   # kata yang sedang diucapkan (-1 = belum mulai)
         si = self._word_sent[cur] if cur >= 0 else 0
@@ -1765,14 +1934,15 @@ class SceneRender:
                                      fill=(*qc, alpha))
                 prev_quote_y, prev_quote_idx = base_y, idx
             if w["bold"]:
+                ec = self._word_color(w)
                 if es == "bg-highlight":
                     _rounded_rect(td, (int(lx - fs * 0.12), int(ly - fs * 0.02),
                                        int(lx + wl + fs * 0.12), int(ly + fs * 1.12)),
-                                  int(fs * 0.16), (*GOLD, int(235 * alpha / 255)))
+                                  int(fs * 0.16), (*ec, int(235 * alpha / 255)))
                 elif es == "underline":
                     th_ = max(2, int(fs * 0.07))
                     uy = int(ly + fs * 1.04)
-                    td.rectangle([int(lx), uy, int(lx + wl), uy + th_], fill=(*GOLD, alpha))
+                    td.rectangle([int(lx), uy, int(lx + wl), uy + th_], fill=(*ec, alpha))
 
         # --- Pass 2: teks ---
         def _draw_word(cv, ctd, w, is_active, alpha, xy, color, dark_text):
@@ -1782,6 +1952,9 @@ class SceneRender:
                 if w["quote"] and not w["bold"]:
                     qc = QUOTE_COLORS[w["qidx"] % len(QUOTE_COLORS)]
                     grad = (tuple(min(255, c + 70) for c in qc), qc)
+                elif w["bold"] and self.emphasis_color == "rainbow":
+                    ec = self._word_color(w)
+                    grad = (tuple(min(255, c + 60) for c in ec), ec)
                 _draw_highlight_word(cv, w["text"], font, xy, w["start"], t, w["end"],
                                      style=self.hl_style, gradient=grad, scale=scale)
                 return True

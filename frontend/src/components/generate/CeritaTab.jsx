@@ -34,7 +34,9 @@ export default function CeritaTab({
   const [uploadingJson, setUploadingJson] = useState(false);
   const [storyJson, setStoryJson] = useState(null);
   const patchStory = (p) => setStory && setStory((prev) => ({ ...STORY_DEFAULT, ...prev, ...p }));
-  const storyOn = bgSource === "2d" && bg2dStyle === "story";
+  const hybridOn = bgSource === "2d" && bg2dStyle === "hybrid";         // hybrid: kartu papan dan kartu cerita tampil bersamaan
+  const storyOn = bgSource === "2d" && (bg2dStyle === "story" || hybridOn);
+  const boardOn = bgSource === "2d" && bg2dStyle !== "story";           // papan presentasi (board atau hybrid)
   const patchCollage = (p) => setCollage && setCollage((prev) => ({ ...COLLAGE_DEFAULT, ...prev, ...p }));
   const A = assetsApi?.assets || {};
   const bgImageOptions = (A.backgrounds || [])
@@ -207,11 +209,11 @@ export default function CeritaTab({
           </Field>
         )}
         {bgSource === "2d" && (
-          <Field label="Gaya 2D" hint="Papan presentasi untuk explainer, Cerita untuk video bercerita">
+          <Field label="Gaya 2D" hint="Papan presentasi untuk explainer, Cerita untuk video bercerita, Hybrid = papan tampil di atas adegan cerita">
             <Select value={bg2dStyle} onChange={setBg2dStyle} options={BG2D_STYLE_OPTIONS} />
           </Field>
         )}
-        {((bgSource === "2d" && !storyOn) || (bgSource === "file" && bgMix === "card")) && (
+        {(boardOn || (bgSource === "file" && bgMix === "card")) && (
           <>
             <Field label="Tema papan">
               <Select value={bg2dBoardTheme} onChange={setBg2dBoardTheme} options={BOARD_THEME_OPTIONS} />
@@ -233,20 +235,29 @@ export default function CeritaTab({
       </Card>
 
       {storyOn && (
-        <Card title="Cerita 2D">
+        <Card title={hybridOn ? "Cerita 2D (latar hybrid)" : "Cerita 2D"}>
           <div style={{ fontSize: 11, color: "#6B7280", marginBottom: 10 }}>
-            Karakter siluet, latar bersuasana, dan efek yang dipicu kalimat (horor: kabut dan kejutan; noir: hujan, lampu jalan, bayangan tajam; dongeng: palet hangat, istana, hewan, kunang-kunang dan sihir; fantasi: gunung, hutan ajaib, gua kristal, penyihir, ksatria, peri, naga). Adegan disusun AI dari narasi (cadangan: kata kunci).
+            Karakter siluet, latar bersuasana, dan efek yang dipicu kalimat (horor: kabut dan kejutan; noir: hujan, lampu jalan, bayangan tajam; dongeng: palet hangat, istana, hewan, kunang-kunang dan sihir; fantasi: gunung, hutan ajaib, gua kristal, penyihir, ksatria, peri, naga; edukasi: ruang kelas, perpustakaan, laboratorium, kampus dengan guru dan murid berwarna). Adegan disusun AI dari narasi (cadangan: kata kunci).
           </div>
           <Field label="Genre"><Select value={story.genre} onChange={(v) => patchStory({ genre: v, setting: "", time: "" })} options={STORY_GENRE_OPTIONS} /></Field>
           <Field label="Lokasi" hint="Kosong = ikut cerita; terisi = dipakai semua scene"><Select value={story.setting} onChange={(v) => patchStory({ setting: v })} options={STORY_SETTING_BY_GENRE[story.genre] || STORY_SETTING_OPTIONS} /></Field>
           <Field label="Waktu / cuaca"><Select value={story.time} onChange={(v) => patchStory({ time: v })} options={STORY_TIME_BY_GENRE[story.genre] || STORY_TIME_OPTIONS} /></Field>
           <Field label="Intensitas efek" hint="Kilat, guncangan, zoom kaget, detak jantung"><Select value={story.intensity} onChange={(v) => patchStory({ intensity: v })} options={STORY_INTENSITY_OPTIONS} /></Field>
           <Field label="Kamera pelan mendekat"><Select value={story.camera} onChange={(v) => patchStory({ camera: v })} options={[["on", "Aktif"], ["off", "Mati"]]} /></Field>
+          {hybridOn && (
+            <Slider
+              label="Redup latar cerita" value={Number.isFinite(Number(story.dim)) ? Number(story.dim) : 0.4}
+              onChange={(v) => patchStory({ dim: Number(v) })} min={0} max={0.85} step={0.05}
+              format={(v) => (Number(v) <= 0 ? "mati" : `${Math.round(Number(v) * 100)}%`)}
+            />
+          )}
           {(story.genre === "fairy" || story.genre === "fantasy") && (
             <Field label="Warna tokoh" hint="Hanya dongeng dan fantasi: baju, kulit, dan rambut berwarna (horor dan noir selalu siluet)"><Select value={story.look || "silhouette"} onChange={(v) => patchStory({ look: v })} options={[["silhouette", "Siluet"], ["color", "Berwarna"]]} /></Field>
           )}
           <Field label="Perencana adegan"><Select value={story.planner} onChange={(v) => patchStory({ planner: v })} options={[["ai", "AI (cadangan kata kunci)"], ["keyword", "Kata kunci saja (offline)"]]} /></Field>
-          <Field label="Tampilan film" hint="Vignette, grain, blend"><Select value={bg2dPost} onChange={setBg2dPost} options={BOARD_POST_OPTIONS} /></Field>
+          {!hybridOn && (
+            <Field label="Tampilan film" hint="Vignette, grain, blend"><Select value={bg2dPost} onChange={setBg2dPost} options={BOARD_POST_OPTIONS} /></Field>
+          )}
         </Card>
       )}
 

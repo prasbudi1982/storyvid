@@ -93,6 +93,8 @@ NARASI_DISPLAY_HELP = {
     "full": "semua kata narasi tampil (bawaan)",
     "highlight": "hanya kutipan dan kata tebal yang tampil, suara tetap penuh (minimalis, kuat untuk quote)",
     "summary": "ringkasan: tiap kalimat hanya menampilkan kata kunci (angka, nama, penegasan, kata isi), suara tetap penuh (cocok explainer cepat)",
+    "keypop": "kata kunci BESAR muncul di tengah layar tepat saat diucapkan (gaya kinetic typography; gaya tiap kata dipilih sistem AI terpisah). "
+              "Cocok video pendek yang cepat, bertenaga, penuh poin: motivasi, tips, fakta, explainer, promosi",
 }
 TEXT_POS_HELP = "salah satu dari: " + ", ".join(assets.TEXT_POSITIONS)
 
@@ -238,7 +240,7 @@ PANDUAN MEMILIH:
 - Hook & recap: hook_mode "text" hanya bila Anda menulis hook_text yang kuat (pertanyaan/fakta mengejutkan); jika ragu pakai "auto". recap_mode "text" untuk cerita edukasi/motivasi dengan 3-5 poin pendek (maks 90 karakter per poin); untuk cerita fiksi/horor biasanya "off". cold_open true hanya bila scene pertama sangat kuat.
 - Jeda: sentence_pause "dynamic" hampir selalu tepat. pause_scale 1.0 normal; 1.2-1.5 untuk horor/sedih/refleksi/dongeng (lebih lega); 0.7-0.9 untuk aksi/berita/ceria (lebih rapat).
 - tts_preset mengikuti suasana: horor/misteri -> horror/misterius, sedih -> sedih, anak/dongeng -> dongeng, edukasi/sains -> formal atau berita, motivasi -> ceria, selain itu netral.
-- open_mode "quote" cocok untuk cerita reflektif/motivasi; "chip" untuk explainer yang cepat; selain itu "title". narasi_display "full" kecuali gaya minimalis yang jelas diminta suasana cerita.
+- open_mode "quote" cocok untuk cerita reflektif/motivasi; "chip" untuk explainer yang cepat; selain itu "title". narasi_display "full" untuk cerita bernarasi panjang; "keypop" untuk video pendek yang cepat dan bertenaga (motivasi, tips, fakta, explainer, promosi) agar kata kunci tampil besar tepat saat diucapkan; "highlight" / "summary" hanya bila gaya minimalis jelas cocok.
 - Suasana -> gaya: horor/misteri: grade cold, vignette 0.4-0.5, grain 0.2, title_style horor_blood, title_effect blur_in; sejarah/nostalgia: sepia atau vintage, gold_luxury, fade; sains/teknologi: cold atau teal_orange, neon_cyan, glow_pulse; motivasi/keluarga: warm, sunset_gradient atau gold_luxury, slide_up; sedih: cold/bw, soft_pastel, zoom_out; petualangan/aksi: teal_orange, zoom_in, cover/wipe.
 - Maksimal 2 font berbeda di seluruh video. title_font dan intro_font boleh sama; narasi_font pilih yang paling mudah dibaca.
 - Nilai cinematic jangan berlebihan: letterbox 0 kecuali nuansa film; glow true hanya untuk fantasi/sains/neon.
@@ -438,7 +440,7 @@ def _settings_extra(raw, cat, out):
             out[k] = v
     for k, allowed in (("open_mode", assets.OPEN_MODES), ("hook_mode", assets.HOOK_MODES),
                        ("recap_mode", assets.RECAP_MODES), ("intro_area_effect", assets.AREA_EFFECTS),
-                       ("narasi_display", ("full", "highlight", "summary"))):
+                       ("narasi_display", ("full", "highlight", "summary", "keypop"))):
         v = _canon(raw.get(k), allowed)
         if v:
             out[k] = v

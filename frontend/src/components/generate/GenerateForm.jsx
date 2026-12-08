@@ -6,7 +6,7 @@ import useSfx from "../../hooks/useSfx";
 import useFonts from "../../hooks/useFonts";
 import useScenes from "../../hooks/useScenes";
 import { api } from "../../api/client";
-import { GEN_SUBTABS, CINE_DEFAULT, SCRIPT_FORMAT_FALLBACK, COLLAGE_DEFAULT, STORY_DEFAULT, STICKER_DEFAULT } from "../../constants";
+import { GEN_SUBTABS, CINE_DEFAULT, SCRIPT_FORMAT_FALLBACK, COLLAGE_DEFAULT, STORY_DEFAULT, STICKER_DEFAULT, KEYPOP_STYLE_IDS } from "../../constants";
 import { buildStoryJson, downloadJson } from "../../storyExport";
 import SubTabBar from "../layout/SubTabBar";
 import CeritaTab from "./CeritaTab";
@@ -84,7 +84,9 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
   const [highlightStyle, setHighlightStyle] = useState("");
   const [quoteStyle, setQuoteStyle] = useState("");
   const [emphasisStyle, setEmphasisStyle] = useState("");
+  const [emphasisColor, setEmphasisColor] = useState("");
   const [narasiDisplay, setNarasiDisplay] = useState("full");
+  const [keypopStyle, setKeypopStyle] = useState("auto");
   const [introQuote, setIntroQuote] = useState(null);
   const [introFontMode, setIntroFontMode] = useState("auto");
   const [introFontPct, setIntroFontPct] = useState(7.5);
@@ -133,8 +135,9 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
     set("sentence_pause", setSentencePause); set("pause_scale", setPauseScale);
     set("tts_unit", (v) => setTtsUnit(v === "sentence" ? "sentence" : "scene"));
     set("narasi_font", fonts.setNarasiFont); set("intro_font", fonts.setIntroFont);
-    set("highlight_style", setHighlightStyle); set("quote_style", setQuoteStyle); set("emphasis_style", setEmphasisStyle);
-    set("narasi_display", (v) => setNarasiDisplay(v === "highlight" || v === "summary" ? v : "full"));
+    set("highlight_style", setHighlightStyle); set("quote_style", setQuoteStyle); set("emphasis_style", setEmphasisStyle); set("emphasis_color", setEmphasisColor);
+    set("narasi_display", (v) => setNarasiDisplay(["highlight", "summary", "keypop"].includes(v) ? v : "full"));
+    set("keypop_style", (v) => setKeypopStyle(KEYPOP_STYLE_IDS.includes(v) ? v : "auto"));
     set("script_format", setScriptFormat);
     set("bg_source", setBgSource); set("bg_mix", setBgMix); set("bg2d_palette", setBg2dPalette);
     set("bg2d_style", setBg2dStyle);
@@ -199,7 +202,7 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
       theme, introText, titleImages, bgFiles: assetsApi.useBg, bgVideos: assetsApi.useBgVideo,
       size, fps, outName, narasiFont: fonts.narasiFont, introFont: fonts.introFont,
       hookMode, hookText, hookAnim, introBg, concept, openMode, openAnim, coldOpen, recapMode, recapTitle, recapPoints,
-      introStyle, introAnim, introQuote, introFontMode, introFontPct, highlightStyle, quoteStyle, emphasisStyle, narasiDisplay,
+      introStyle, introAnim, introQuote, introFontMode, introFontPct, highlightStyle, quoteStyle, emphasisStyle, emphasisColor, narasiDisplay, keypopStyle,
       introPauseBefore, introPauseAfter, endPause, introTransition,
       openTransition, openTransitionDuration, openSfx, sfxVolume, sentencePause, pauseScale, ttsUnit, typingSound, typingSoundVolume,
       ttsEngine: tts.engine, ttsVoice: tts.voice, ttsCast: tts.cast, ttsPreset: tts.preset,
@@ -433,7 +436,7 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
     bg2d_enter: bg2dEnter,
     bg2d_post: bg2dPost,
     collage: bgSource === "file" && bgMix === "collage" ? collage : undefined,
-    story: bgSource === "2d" && bg2dStyle === "story" ? story : undefined,
+    story: bgSource === "2d" && (bg2dStyle === "story" || bg2dStyle === "hybrid") ? story : undefined,
     stickers: stickers.mode !== "off" ? stickers : undefined,
     script_format: scriptFormat,
     tts_engine: tts.engine,
@@ -444,7 +447,9 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
     intro_font: fonts.introFont || undefined,
     quote_style: quoteStyle || undefined,
     emphasis_style: emphasisStyle || undefined,
-    narasi_display: narasiDisplay === "highlight" || narasiDisplay === "summary" ? narasiDisplay : undefined,
+    emphasis_color: emphasisColor || undefined,
+    narasi_display: ["highlight", "summary", "keypop"].includes(narasiDisplay) ? narasiDisplay : undefined,
+    keypop_style: narasiDisplay === "keypop" && KEYPOP_STYLE_IDS.includes(keypopStyle) ? keypopStyle : undefined,
     entities: entitiesApi.entities,
   });
 
@@ -479,7 +484,7 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
     introStyle, setIntroStyle, introAnim, setIntroAnim, typingSound, setTypingSound,
     typingSoundVolume, setTypingSoundVolume,
     highlightStyle, setHighlightStyle, quoteStyle, setQuoteStyle,
-    emphasisStyle, setEmphasisStyle, narasiDisplay, setNarasiDisplay, introQuote, setIntroQuote,
+    emphasisStyle, setEmphasisStyle, emphasisColor, setEmphasisColor, narasiDisplay, setNarasiDisplay, keypopStyle, setKeypopStyle, introQuote, setIntroQuote,
     introFontMode, setIntroFontMode, introFontPct, setIntroFontPct,
     bgSource, setBgSource, bgMix, setBgMix, bg2dPalette, setBg2dPalette,
     bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme,

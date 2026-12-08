@@ -29,7 +29,7 @@ DEFAULT_VOICE = "id-ID-ArdiNeural"
 TRANSITIONS = ("fade", "slide_left", "slide_right", "zoom_in", "wipe_left", "none")
 
 sys.path.insert(0, str(ROOT))
-from storyvid import aistudio_tts, videogen, imagegen, assets, story_gen, font_styles, tts, tts_presets, scene2d, style_ai, prompt_gen, style_presets, publish_kit, dialog, script_formats, film_check, fx_cv, collage, cutout, stickers, story2d  # noqa: E402
+from storyvid import aistudio_tts, videogen, imagegen, assets, story_gen, font_styles, tts, tts_presets, scene2d, style_ai, prompt_gen, style_presets, publish_kit, dialog, script_formats, film_check, fx_cv, collage, cutout, stickers, story2d, keypop, hybrid2d  # noqa: E402
 from storyvid.anim import INTRO_ANIMS  # noqa: E402
 
 app = Flask(__name__)
@@ -557,8 +557,12 @@ def _build_cmd(p, story_path, out_path, titles):
         cmd += ["--quote-style", str(p["quote_style"])]
     if p.get("emphasis_style"):
         cmd += ["--emphasis-style", str(p["emphasis_style"])]
+    if p.get("emphasis_color"):
+        cmd += ["--emphasis-color", str(p["emphasis_color"])]
     if p.get("narasi_display"):
         cmd += ["--narasi-display", str(p["narasi_display"])]
+    if p.get("keypop_style"):
+        cmd += ["--keypop-style", str(p["keypop_style"])]
     return cmd
 
 
@@ -1621,7 +1625,9 @@ def _clean_video_settings(raw):
     text("highlight_style")
     text("quote_style", ("", "left-border", "bg-shade", "italic-quote"))
     text("emphasis_style", ("", "bold", "underline", "bg-highlight"))
-    text("narasi_display", ("", "full", "highlight", "summary"))
+    text("emphasis_color", ("", "gold", "rainbow"))
+    text("narasi_display", ("", "full", "highlight", "summary", "keypop"))
+    text("keypop_style", ("",) + keypop.STYLES)
     num("title_duration", 0.5, 60.0)
     text("title_media", base=True)
     text("intro_area_effect", assets.AREA_EFFECTS)
@@ -1637,7 +1643,10 @@ def _clean_video_settings(raw):
     text("bg2d_counter", ("", "on", "off"))
     text("bg2d_slide", ("", "on"))
     text("bg2d_enter", ("",) + tuple(fx_cv.ENTER_MODES))
-    text("bg2d_post", ("",) + tuple(fx_cv.PRESETS))
+    if "bg2d_post" in raw and isinstance(raw["bg2d_post"], str):
+        _bp = raw["bg2d_post"].strip()
+        if not _bp or fx_cv.canon_preset(_bp):
+            out["bg2d_post"] = fx_cv.canon_preset(_bp)
     if isinstance(raw.get("stickers"), dict):
         out["stickers"] = stickers.normalize_opts(raw["stickers"])
     if isinstance(raw.get("story"), dict):
@@ -2118,7 +2127,9 @@ def _params_from(data, pd, theme, scenes, size):
         "intro_font": _font_file(data.get("intro_font")),
         "quote_style": _choice(data.get("quote_style"), ("left-border", "bg-shade", "italic-quote")),
         "emphasis_style": _choice(data.get("emphasis_style"), ("bold", "underline", "bg-highlight")),
-        "narasi_display": _choice(data.get("narasi_display"), ("full", "highlight", "summary")),
+        "emphasis_color": _choice(data.get("emphasis_color"), ("gold", "rainbow")),
+        "narasi_display": _choice(data.get("narasi_display"), ("full", "highlight", "summary", "keypop")),
+        "keypop_style": _choice(data.get("keypop_style"), keypop.STYLES),
         "intro_style": str(data.get("intro_style") or "").strip() or None,
         "intro_anim": _choice(data.get("intro_anim"), INTRO_ANIMS) or "typewriter",
         # Hook pembuka (kalimat menarik diputar sebelum intro) dan gaya pembuka scene (banner judul | kartu quote)
@@ -2172,7 +2183,7 @@ def _params_from(data, pd, theme, scenes, size):
         "bg2d_counter": _choice(data.get("bg2d_counter"), ("on", "off")) or "",
         "bg2d_slide": _choice(data.get("bg2d_slide"), ("on",)) or "",
         "bg2d_enter": _choice(data.get("bg2d_enter"), fx_cv.ENTER_MODES) or "",
-        "bg2d_post": _choice(data.get("bg2d_post"), tuple(fx_cv.PRESETS)) or "",
+        "bg2d_post": fx_cv.canon_preset(data.get("bg2d_post")),
         "collage": _clean_collage_opts(data.get("collage")),
         "story": _clean_story_opts(data.get("story")),
         "stickers": stickers.normalize_opts(data.get("stickers")),      # kartu "Stiker hidup": emoji, ikon vektor, maskot
@@ -2734,12 +2745,14 @@ def _clean_story_opts(raw):
             "intensity": _choice(raw.get("intensity"), story2d.INTENSITIES) or "mid",
             "camera": "off" if str(raw.get("camera") or "").lower() == "off" else "on",
             "look": "color" if str(raw.get("look") or "").lower() == "color" else "silhouette",      # berwarna hanya berlaku utk fairy / fantasy
+            "dim": hybrid2d.clean_dim(raw.get("dim")),          # hybrid: redup adegan cerita di belakang papan (0..0.85)
             "planner": "keyword" if str(raw.get("planner") or "").lower() == "keyword" else "ai"}
 
 
 @app.route("/api/story2d/options")
 def api_story2d_options():
     return jsonify({"genres": list(assets.STORY_GENRES), "settings": list(story2d.SETTINGS), "times": list(story2d.TIMES),
+                    "dim": {"default": hybrid2d.DIM_DEFAULT, "max": hybrid2d.DIM_MAX},
                     "kinds": list(story2d.KINDS), "poses": list(story2d.POSES), "props": list(story2d.PROPS),
                     "fx": list(story2d.FX), "intensities": list(story2d.INTENSITIES),
                     "by_genre": {g: {"settings": list(story2d.GENRE_SETTINGS[g]), "times": list(story2d.GENRE_TIMES[g]),

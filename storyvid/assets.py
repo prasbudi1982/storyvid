@@ -729,7 +729,7 @@ def sanitize_story(story, bg_names=()):
         bpal = str(sc.get("bg2d_palette") or "auto").strip().lower()
         sc["bg2d_palette"] = bpal if bpal in BG2D_PALETTES else "auto"
         _bst = str(sc.get("bg2d_style") or "board").strip().lower()
-        sc["bg2d_style"] = _bst if _bst in BG2D_STYLES else "board"     # board (papan presentasi) | story (cerita siluet)
+        sc["bg2d_style"] = _bst if _bst in BG2D_STYLES else "board"     # board (papan presentasi) | story (cerita) | hybrid (papan + cerita)
         bth = str(sc.get("bg2d_board_theme") or "").strip().lower()
         sc["bg2d_board_theme"] = bth if bth in BOARD_THEMES else ""
         bta = str(sc.get("bg2d_text_anim") or "").strip().lower()
@@ -739,8 +739,7 @@ def sanitize_story(story, bg_names=()):
         bsl = str(sc.get("bg2d_slide") or "").strip().lower()
         sc["bg2d_slide"] = "on" if bsl == "on" else ""                      # slide papan: kosong = mati (semua elemen di satu papan)
         sc["bg2d_enter"] = fx_cv.norm_enter(sc.get("bg2d_enter")) or ""     # cara kartu masuk: kosong = ikut spesifikasi
-        _bpo = str(sc.get("bg2d_post") or "").strip().lower()
-        sc["bg2d_post"] = _bpo if _bpo in fx_cv.PRESETS else ""             # tampilan film papan: film | cinema | vintage | warm | soft
+        sc["bg2d_post"] = fx_cv.canon_preset(sc.get("bg2d_post"))           # tampilan film papan: film | cinema | vintage | warm | soft | musafir
         # Efek suara (nama file di assets/sfx); kosong = tanpa suara
         for _k in ("transition_sfx", "title_transition_sfx", "frame_sfx"):
             sc[_k] = os.path.basename(str(sc.get(_k) or "").strip())
@@ -910,8 +909,8 @@ AREA_EFFECTS = ("auto", "zoom", "none")
 BG_SOURCES = ("file", "2d")
 BG_MIX = ("off", "card", "collage")   # gabung bg gambar + 2D: off | card (foto jadi kartu di papan) | collage (kolase objek obj_scene_<n>_<k>)
 BG2D_PALETTES = ("auto",) + tuple(_scene2d.PALETTES)
-BG2D_STYLES = ("board", "story")         # gaya latar 2D: board = papan presentasi | story = cerita siluet
-STORY_GENRES = ("horror", "noir", "fairy", "fantasy")
+BG2D_STYLES = ("board", "story", "hybrid")         # gaya latar 2D: board = papan presentasi | story = cerita | hybrid = papan transparan di atas cerita
+STORY_GENRES = ("horror", "noir", "fairy", "fantasy", "education")
 BOARD_TEXT_ANIMS = tuple(_board2d.board_fx.TEXT_ANIMS)      # animasi teks papan: type | word | fade | slide | pop | none
 BOARD_THEMES = tuple(_board2d.THEMES)     # tema papan: chalk | paper | slide | dark
 # Jenis efek yang bisa dipilih AI per kalimat (dan digambar renderer). Efek baru: tambahkan di sini,

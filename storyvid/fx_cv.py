@@ -34,7 +34,19 @@ PRESETS = {
     "vintage": {"vignette": 0.34, "grain": 0.07, "blend": [{"mode": "multiply", "color": "#e3c49a", "opacity": 0.30}]},
     "warm": {"vignette": 0.12, "blend": [{"mode": "soft_light", "color": "#ff9a3c", "opacity": 0.25, "shape": "radial"}]},
     "soft": {"vignette": 0.18},
+    # gaya channel Musafir Waktu: flat vector berlapis, pinggir gelap kebiruan-ungu yang tebal, butiran lembut (bukan pasir kasar)
+    "musafir": {"vignette": 0.46, "vignette_color": "#120f1c", "grain": 0.04, "grain_size": 1.5,
+                "blend": [{"mode": "soft_light", "color": "#ffc98a", "opacity": 0.16, "shape": "radial"},
+                          {"mode": "multiply", "color": "#2b3350", "opacity": 0.14, "shape": "bottom"}]},
 }
+PRESET_ALIAS = {"musafir_waktu": "musafir", "musafirwaktu": "musafir", "mw": "musafir"}
+
+
+def canon_preset(v):
+    """Nama preset tampilan film yang dikenali (alias dipetakan ke nama aslinya), atau "" bila tidak dikenal."""
+    k = str(v or "").strip().lower().replace(" ", "_").replace("-", "_")
+    k = PRESET_ALIAS.get(k, k)
+    return k if k in PRESETS else ""
 
 
 def _clamp(v, lo=0.0, hi=1.0):
@@ -230,18 +242,34 @@ def vignette(img, strength, color=(0, 0, 0)):
     return out
 
 
-def grain(img, amount, seed=0):
-    """Butiran film (derau terang-gelap yang berganti tiap frame). amount ~ 0.02 halus, 0.1 kasar."""
+def grain(img, amount, seed=0, size=1.0):
+    """Butiran film (derau terang-gelap yang berganti tiap frame). amount ~ 0.02 halus, 0.1 kasar.
+    size > 1 membuat butiran menggumpal lembut (mis. 1.5); butiran lebih tipis di hitam/putih murni."""
     amt = _clamp(amount, 0.0, 0.4)
     if amt <= 0.001:
         return img
     W, H = img.size
+    size = _clamp(_num(size, 1.0), 1.0, 4.0)
     if HAS_NP:
         rng = np.random.default_rng(int(seed) & 0x7FFFFFFF)
-        n = rng.standard_normal((H, W)).astype(np.float32) * (amt * 140.0)
-        out = np.asarray(img, dtype=np.float32) + n[..., None]
+        if size > 1.01:
+            sw, sh = max(2, int(W / size)), max(2, int(H / size))
+            n = rng.standard_normal((sh, sw)).astype(np.float32)
+            if HAS_CV:
+                n = cv2.resize(n, (W, H), interpolation=cv2.INTER_LINEAR)
+            else:
+                n = np.asarray(Image.fromarray(n, "F").resize((W, H), Image.BILINEAR), dtype=np.float32)
+            n *= size ** 0.5                       # menjaga kekuatan setelah diperhalus
+        else:
+            n = rng.standard_normal((H, W)).astype(np.float32)
+        a = np.asarray(img, dtype=np.float32)
+        lum = (a[..., 0] * 0.299 + a[..., 1] * 0.587 + a[..., 2] * 0.114) / 255.0
+        w = 0.55 + 0.45 * (1.0 - np.abs(2.0 * lum - 1.0))
+        out = a + (n * (amt * 140.0) * w)[..., None]
         return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGB")
     n = Image.effect_noise((W, H), 48).convert("RGB")
+    if size > 1.01:
+        n = n.filter(ImageFilter.GaussianBlur(size * 0.5))
     return Image.blend(img, ImageChops.add(img, n, 1.0, -128), min(0.5, amt * 1.4))
 
 
@@ -323,13 +351,16 @@ def norm_post(raw):
     if raw in (None, "", False, "off", "none", 0):
         return None
     if isinstance(raw, str):
-        raw = PRESETS.get(raw.strip().lower())
+        k = raw.strip().lower().replace(" ", "_").replace("-", "_")
+        raw = PRESETS.get(PRESET_ALIAS.get(k, k))
         if raw is None:
             return None
     if not isinstance(raw, dict):
         return None
     out = {"vignette": _clamp(_num(raw.get("vignette"), 0.0)), "grain": _clamp(_num(raw.get("grain"), 0.0), 0.0, 0.3),
-           "blur": _clamp(_num(raw.get("blur"), 0.0), 0.0, 12.0), "blend": []}
+           "blur": _clamp(_num(raw.get("blur"), 0.0), 0.0, 12.0), "blend": [],
+           "vignette_color": _color(raw.get("vignette_color", raw.get("warna_vignette")), (0, 0, 0)),
+           "grain_size": _clamp(_num(raw.get("grain_size"), 1.0), 1.0, 4.0)}
     lst = raw.get("blend")
     for b in (lst if isinstance(lst, (list, tuple)) else [lst] if isinstance(lst, dict) else [])[:3]:
         if not isinstance(b, dict):
@@ -352,7 +383,7 @@ def post(img, cfg, t=0.0, fps=24):
     for b in cfg.get("blend") or []:
         img = blend(img, b["color"], b["mode"], b["opacity"], b["shape"])
     if cfg.get("vignette"):
-        img = vignette(img, cfg["vignette"])
+        img = vignette(img, cfg["vignette"], cfg.get("vignette_color") or (0, 0, 0))
     if cfg.get("grain"):
-        img = grain(img, cfg["grain"], int(max(0.0, t) * fps))
+        img = grain(img, cfg["grain"], int(max(0.0, t) * fps), cfg.get("grain_size", 1.0))
     return img

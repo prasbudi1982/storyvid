@@ -12,7 +12,7 @@ import time
 
 from PIL import Image, ImageOps
 
-from storyvid import assets, audio, board2d, collage, dialog, objectgen, scene2d, script_formats, stickers, story2d, story_gen, tts, tts_presets, vidchain
+from storyvid import assets, audio, board2d, collage, dialog, hybrid2d, keypop, objectgen, scene2d, script_formats, stickers, story2d, story_gen, tts, tts_presets, vidchain
 from storyvid.audio import mix_bgm, typing_click_track, mix_audio, mix_ambience
 from storyvid.anim import iter_video_frames, render_handwriting, INTRO_ANIMS, QuoteCard, RecapCard
 from storyvid.renderer import SceneRender, TitleFx
@@ -223,7 +223,7 @@ _STORY_CAST = []      # pemeran tetap cerita 2D: tokoh yang sama memakai id / ki
 
 def _is_story_scene(sc):
     sd = sc.get("scene2d") if isinstance(sc.get("scene2d"), dict) else {}
-    return str(sc.get("bg_source") or "file").lower() == "2d" and (str(sc.get("bg2d_style") or "board").lower() == "story" or sd.get("style") == "story")
+    return str(sc.get("bg_source") or "file").lower() == "2d" and (str(sc.get("bg2d_style") or "board").lower() in ("story", "hybrid") or sd.get("style") in ("story", "hybrid"))
 
 
 def _plan_story_cast(story, api_key=None):
@@ -236,7 +236,9 @@ def _plan_story_cast(story, api_key=None):
         return
     first = scs[0]
     opts = first.get("story_opts") if isinstance(first.get("story_opts"), dict) else {}
-    genre = str(opts.get("genre") or (first["scene2d"].get("genre") if isinstance(first.get("scene2d"), dict) else "") or "horror").lower()
+    _fs = first["scene2d"] if isinstance(first.get("scene2d"), dict) else {}
+    _fs = _fs.get("story") if _fs.get("style") == "hybrid" and isinstance(_fs.get("story"), dict) else _fs
+    genre = str(opts.get("genre") or _fs.get("genre") or "horror").lower()
     genre = genre if genre in story2d.GENRES else "horror"
     if str(opts.get("planner") or "ai").lower() == "keyword":
         return
@@ -283,7 +285,7 @@ def _resolve_story(sc, n, sentences, title, api_key=None):
         use_ai = str(opts.get("planner") or "ai").lower() != "keyword"
         genre = str(opts.get("genre") or (sc["scene2d"].get("genre") if isinstance(sc.get("scene2d"), dict) else "") or "horror").lower()
         genre = genre if genre in story2d.GENRES else "horror"
-        key = hashlib.sha1(json.dumps(["story-v1" if genre == "horror" else f"story-v1-{genre}", sentences, title], ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
+        key = hashlib.sha1(json.dumps(["story-v1" if genre == "horror" else f"story-v{2 if genre == 'education' else 1}-{genre}", sentences, title], ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
         cache_file = os.path.join(PROJ, "cache", "scene2d", f"story-{key}.json")
         if use_ai and os.path.isfile(cache_file):
             try:
@@ -330,10 +332,37 @@ def _resolve_story(sc, n, sentences, title, api_key=None):
     return True
 
 
+def _resolve_hybrid(sc, n, sentences, title, api_key=None):
+    """Latar 2D hybrid (bg2d_style=hybrid): adegan cerita (story2d) + papan presentasi (board2d) dalam satu scene.
+    Tiap bagian disusun oleh resolver-nya sendiri (JSON manual, cache, AI, atau cadangan); hasilnya digabung jadi
+    scene["scene2d"] = {style: hybrid, dim, story, board}. Spesifikasi manual: {"style": "hybrid", "dim": 0.4, "story": {...}, "board": {...}}."""
+    opts = sc.get("story_opts") if isinstance(sc.get("story_opts"), dict) else {}
+    raw = sc.get("scene2d") if hybrid2d.is_hybrid(sc.get("scene2d")) else {}
+    dim = raw.get("dim") if raw.get("dim") is not None else opts.get("dim")
+    sc["scene2d"] = dict(raw["story"], style="story") if isinstance(raw.get("story"), dict) else None
+    if sc["scene2d"] is None:
+        sc.pop("scene2d")
+    _resolve_story(sc, n, sentences, title, api_key)
+    story_spec = sc["scene2d"]
+    sc["scene2d"] = dict(raw["board"], style="board") if isinstance(raw.get("board"), dict) else None
+    if sc["scene2d"] is None:
+        sc.pop("scene2d")
+    _resolve_board(sc, n, sentences, title, api_key)
+    board_spec = sc["scene2d"]
+    sc["scene2d"] = hybrid2d.make_spec(story_spec, board_spec, dim)
+    sc.pop("title_scene2d", None)
+    print(f"[scene {n}] hybrid: cerita {story_spec['genre']}/{story_spec['setting']} + papan {len(board_spec['elements'])} elemen, "
+          f"redup {sc['scene2d']['dim']:.2f}", flush=True)
+    return True
+
+
 def _story_backdrop(sc, W, H, t=2.0):
     """Gambar latar cerita tanpa tokoh / properti / efek (untuk intro dan hook): lokasi + waktu scene."""
     sd = sc.get("scene2d") if isinstance(sc.get("scene2d"), dict) else {}
-    spec = {"style": "story", "genre": sd.get("genre"), "setting": sd.get("setting"), "time": sd.get("time"), "intensity": sd.get("intensity")}
+    if hybrid2d.is_hybrid(sd):          # hybrid: adegan cerita diredupkan dengan warna tema papan (teks intro / hook tetap terbaca)
+        return hybrid2d.backdrop(sd, W, H, t, theme=sc.get("bg2d_board_theme"))
+    spec = {"style": "story", "genre": sd.get("genre"), "setting": sd.get("setting"), "time": sd.get("time"), "intensity": sd.get("intensity"),
+            "look": sd.get("look")}
     return story2d.StoryBoard(spec, W, H, [0.0], base_t=0.0).frame(t).convert("RGB")
 
 
@@ -350,6 +379,8 @@ def _resolve_scene2d(sc, n, api_key=None):
         return _resolve_collage(sc, n, sentences, api_key)
     title = str(sc.get("title") or "").strip()
     _spec2d = sc.get("scene2d") if isinstance(sc.get("scene2d"), dict) else {}
+    if str(sc.get("bg2d_style") or "board").lower() == "hybrid" or _spec2d.get("style") == "hybrid":
+        return _resolve_hybrid(sc, n, sentences, title, api_key)
     if str(sc.get("bg2d_style") or "board").lower() == "story" or _spec2d.get("style") == "story":
         return _resolve_story(sc, n, sentences, title, api_key)
     return _resolve_board(sc, n, sentences, title, api_key)
@@ -677,7 +708,7 @@ def _hook_background(story, scenes, title_imgs, hook_text, W, H):
     if str(sc.get("bg_source") or "file").lower() == "2d":
         try:
             _sd = sc.get("scene2d") if isinstance(sc.get("scene2d"), dict) else {}
-            if _sd.get("style") == "story":
+            if _sd.get("style") in ("story", "hybrid"):
                 print(f"[hook] latar: adegan cerita 2D (scene {si + 1})", flush=True)
                 return _story_backdrop(sc, W, H)
             _theme = str(sc.get("bg2d_board_theme") or _sd.get("theme") or "")
@@ -940,6 +971,47 @@ def _sticker_opts(a):
     return stickers.normalize_opts(raw)
 
 
+def _plan_keypop(sc, n, sr, api_key=None):
+    """Gaya kata kunci besar satu scene (mode narasi_display=keypop): AI memilih gaya/warna/kemiringan per kata kunci
+    (papan miring, stempel, stiker, ...); tanpa kunci / AI gagal -> aturan kata kunci. Di-cache supaya render ulang konsisten.
+    Field scene "keypop_style" (salah satu gaya) memaksa satu gaya untuk seluruh scene."""
+    phrases = sr.keypop_phrases()
+    if not phrases:
+        return
+    force = str(sc.get("keypop_style") or "").strip().lower()
+    force = force if force in keypop.STYLES else None
+    theme = " ".join(x for x in (str(sc.get("title") or ""), str(sc.get("mood") or "")) if x).strip()
+    cdir = os.path.join(CACHE, "keypop")
+    cpath = os.path.join(cdir, keypop.plan_key(phrases, theme, force) + ".json")
+    plan, src = None, ""
+    if os.path.exists(cpath):
+        try:
+            with open(cpath, encoding="utf-8") as f:
+                plan, src = [keypop.normalize_item(x) for x in json.load(f)], "cache"
+            if len(plan) != len(phrases):
+                plan = None
+        except (OSError, ValueError, TypeError):
+            plan = None
+    if plan is None:
+        if force is None:
+            try:
+                plan = keypop.ai_plan(phrases, theme, str(sc.get("text") or ""), api_key, tag=f"scene {n}")
+                src = "AI"
+            except Exception as e:      # noqa: BLE001
+                print(f"[scene {n}] kata kunci besar: AI gagal ({type(e).__name__}), pakai aturan kata kunci", flush=True)
+        if plan is None:
+            plan, src = keypop.heuristic_plan(phrases, force), ("manual" if force else "aturan kata kunci")
+        try:
+            os.makedirs(cdir, exist_ok=True)
+            with open(cpath, "w", encoding="utf-8") as f:
+                json.dump(plan, f, ensure_ascii=False)
+        except OSError:
+            pass
+    sr.set_keypop_plan(plan)
+    print(f"[scene {n}] kata kunci besar ({src}): " + ", ".join(f"{p['text']}={q['style']}" for p, q in zip(phrases, plan)),
+          flush=True)
+
+
 def _plan_stickers(sc, n, sentences, opts, api_key=None):
     """Rencana stiker + maskot satu scene (disimpan di sc["sticker_spec"]). Mode manual: hanya dari sc["stickers"];
     mode auto: rencana AI (bila ada kunci) atau kata kunci, di-cache supaya render ulang tidak berubah."""
@@ -1145,14 +1217,20 @@ def main():
     ap.add_argument("--emphasis-style", metavar="GAYA", default=None,
                     choices=["bold", "underline", "bg-highlight"],
                     help="gaya penegasan kata **bold**: bold | underline | bg-highlight (default: emas + tebal)")
+    ap.add_argument("--emphasis-color", metavar="WARNA", default=None, choices=["gold", "rainbow"],
+                    help="warna kata penegasan **bold**: gold (semua emas, bawaan) | rainbow (berputar per kata kunci, gaya Musafir Waktu)")
     ap.add_argument("--script-format", metavar="FORMAT", default=None,
                     help="format naskah untuk --generate: cerita | storyteller | drama | podcast | wawancara | edukasi | tutorial | explainer | vlog | "
                          "berita | dokumenter | motivasi | horor | review | komedi | promosi | fakta | dongeng | sejarah (kosong = otomatis dari tema)")
     ap.add_argument("--narasi-display", metavar="MODE", default=None,
-                    choices=["full", "highlight", "summary"],
+                    choices=["full", "highlight", "summary", "keypop"],
                     help="tampilan teks narasi di layar: full (semua kata, default) | highlight (hanya kutipan & penegasan) | "
-                         "summary (ringkasan: hanya kata kunci tiap kalimat). "
+                         "summary (ringkasan: hanya kata kunci tiap kalimat) | "
+                         "keypop (kata kunci BESAR muncul di tengah layar tepat saat diucapkan). "
                          "Suara TTS tetap membaca narasi penuh")
+    ap.add_argument("--keypop-style", metavar="GAYA", default=None, choices=list(keypop.STYLES),
+                    help="gaya kata kunci besar (hanya untuk --narasi-display keypop): " + " | ".join(keypop.STYLES)
+                         + ". Kosong = AI memilih gaya, warna & kemiringan tiap kata kunci")
     ap.add_argument("--tts-preset", metavar="PRESET", default=None,
                     help="intonasi suara TTS: " + ", ".join(tts_presets.names()) + " (scene bisa menimpa lewat field 'tone')")
     ap.add_argument("--tts-engine", metavar="ENGINE", default="gtts",
@@ -1523,6 +1601,8 @@ def main():
             _spec = _plan_stickers(sc, n, _sents, STK, a.gemini_key)
             if _spec is not None:
                 sc["sticker_spec"] = _spec
+        if getattr(a, "keypop_style", None) and not sc.get("keypop_style"):
+            sc["keypop_style"] = a.keypop_style           # gaya global dari UI; field per-scene (JSON) menang
         scenes.append(SceneRender(PROJ, W, H, a.fps, sc, words,
                                   audio.envelope(wav, a.fps), nframes,
                                   highlight_style=getattr(a, "highlight_style", None),
@@ -1530,6 +1610,7 @@ def main():
                                   title_font=sc.get("title_font") or getattr(a, "title_font", None),
                                   quote_style=getattr(a, "quote_style", None),
                                   emphasis_style=getattr(a, "emphasis_style", None),
+                                  emphasis_color=getattr(a, "emphasis_color", None),
                                   narasi_display=getattr(a, "narasi_display", None),
                                   stickers=STK if STK["mode"] != "off" else None))
         scenes[-1]._cache_styles = {
@@ -1538,8 +1619,11 @@ def main():
             "title_font": sc.get("title_font") or getattr(a, "title_font", None),
             "quote_style": getattr(a, "quote_style", None),
             "emphasis_style": getattr(a, "emphasis_style", None),
+            "emphasis_color": getattr(a, "emphasis_color", None),
             "narasi_display": getattr(a, "narasi_display", None),
             "stickers": STK if STK["mode"] != "off" else None}
+        if scenes[-1].keypop:
+            _plan_keypop(sc, n, scenes[-1], a.gemini_key)
         wavs.append(wav)
         print(f"[scene {n}] {dur:.1f}s suara siap (judul {title_dur:.1f}s + narasi {dur_asli:.1f}s)")
 
@@ -1627,8 +1711,8 @@ def main():
         _first = (story.get("scenes") or [None])[0]
         if isinstance(_first, dict) and isinstance(_first.get("scene2d"), dict):
             try:
-                if _first["scene2d"].get("style") == "story":
-                    _img = _story_backdrop(_first, W, H)           # intro cerita: lokasi scene 1 tanpa tokoh
+                if _first["scene2d"].get("style") in ("story", "hybrid"):
+                    _img = _story_backdrop(_first, W, H)           # intro cerita / hybrid: lokasi scene 1 tanpa tokoh
                 else:
                     _intro_board_theme = str(_first.get("bg2d_board_theme") or _first["scene2d"].get("theme") or "")
                     _img = board2d.theme_image(W, H, _intro_board_theme, text=a.intro_text)

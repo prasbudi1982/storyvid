@@ -56,6 +56,19 @@ export const TRANSITION_OPTIONS = [
   ["flash", "Flash putih"], ["dip", "Dip ke hitam"], ["circle", "Circle"], ["none", "Tanpa transisi"],
 ];
 
+// Kata kunci besar (narasi_display = keypop): "auto" = AI memilih gaya, warna & kemiringan tiap kata kunci
+export const KEYPOP_STYLE_OPTIONS = [
+  ["auto", "Otomatis (AI memilih)"],
+  ["plain", "Polos tebal"],
+  ["board", "Papan teks miring"],
+  ["stamp", "Stempel"],
+  ["sticker", "Stiker"],
+  ["ribbon", "Pita"],
+  ["marker", "Stabilo"],
+  ["neon", "Neon"],
+];
+export const KEYPOP_STYLE_IDS = KEYPOP_STYLE_OPTIONS.map(([id]) => id);
+
 export const BG_MIX_OPTIONS = [
   ["off", "Tidak (gambar/video penuh)"],
   ["card", "Kartu foto di papan 2D"],
@@ -123,8 +136,8 @@ export const SCRIPT_FORMAT_FALLBACK = [
   },
   {
     "id": "edukasi",
-    "label": "Edukasi (seperti guru mengajar)",
-    "desc": "Gaya guru di kelas: tujuan belajar, penjelasan bertahap, contoh, pertanyaan pemancing, rangkuman.",
+    "label": "Edukasi (menjelaskan)",
+    "desc": "Menjelaskan topik dengan alur bebas sesuai naskah: contoh nyata dan inti pelajaran.",
     "style": "plain",
     "film": "poor",
     "film_note": "Kurang cocok untuk mode film: isinya penjelasan atau narasi yang tidak akan dibacakan. Pakai voice over aktif."
@@ -285,6 +298,7 @@ export const COLLAGE_POS_OPTIONS = [
 export const BOARD_POST_OPTIONS = [
   ["", "Mati: papan bersih"], ["film", "Film (vignette + grain hangat)"], ["cinema", "Sinema (biru-teal)"],
   ["vintage", "Vintage (sepia + grain)"], ["warm", "Hangat lembut"], ["soft", "Vignette halus"],
+  ["musafir", "Musafir Waktu (vignette gelap + grain lembut)"],
 ];
 
 export const BOARD_SLIDE_OPTIONS = [
@@ -426,10 +440,11 @@ export const MASCOT_VARIANT_OPTIONS = [
 export const MASCOT_SKIN_OPTIONS = [["light", "Terang"], ["tan", "Sawo muda"], ["brown", "Cokelat"], ["dark", "Gelap"]];
 export const MASCOT_SIZE_OPTIONS = [["small", "Kecil"], ["medium", "Sedang"], ["large", "Besar"]];
 
-// Cerita 2D (bg2d_style = story): nilai sama dengan storyvid/story2d.py
-export const BG2D_STYLE_OPTIONS = [["board", "Papan presentasi (explainer)"], ["story", "Cerita (siluet)"]];
-export const STORY_DEFAULT = { genre: "horror", setting: "", time: "", intensity: "mid", camera: "on", look: "silhouette", planner: "ai" };
-export const STORY_GENRE_OPTIONS = [["horror", "Horor"], ["noir", "Detektif noir"], ["fairy", "Dongeng / fabel"], ["fantasy", "Petualangan / fantasi"]];
+// Cerita 2D (bg2d_style = story | hybrid): nilai sama dengan storyvid/story2d.py dan storyvid/hybrid2d.py
+export const BG2D_STYLE_OPTIONS = [["board", "Papan presentasi (explainer)"], ["story", "Cerita (siluet)"], ["hybrid", "Hybrid (presentasi + cerita)"]];
+// dim = seberapa redup adegan cerita di belakang papan (hanya mode hybrid; 0 - 0,85)
+export const STORY_DEFAULT = { genre: "horror", setting: "", time: "", intensity: "mid", camera: "on", look: "silhouette", planner: "ai", dim: 0.4 };
+export const STORY_GENRE_OPTIONS = [["horror", "Horor"], ["noir", "Detektif noir"], ["fairy", "Dongeng / fabel"], ["fantasy", "Petualangan / fantasi"], ["education", "Edukasi"]];
 export const STORY_SETTING_OPTIONS = [["", "Otomatis dari cerita"], ["forest", "Hutan"], ["house", "Rumah tua"], ["graveyard", "Kuburan"], ["corridor", "Lorong"], ["bedroom", "Kamar"], ["road", "Jalan sepi"], ["village", "Desa"], ["cave", "Gua"]];
 export const STORY_TIME_OPTIONS = [["", "Otomatis dari cerita"], ["night", "Malam"], ["dusk", "Senja"], ["blood_moon", "Bulan merah"], ["storm", "Badai / hujan"]];
 export const STORY_INTENSITY_OPTIONS = [["low", "Pelan"], ["mid", "Sedang"], ["high", "Mencekam"]];
@@ -439,10 +454,12 @@ export const STORY_SETTING_BY_GENRE = {
   noir: [["", "Otomatis dari cerita"], ["street", "Jalan kota"], ["alley", "Gang sempit"], ["office", "Kantor detektif"], ["rooftop", "Atap gedung"]],
   fairy: [["", "Otomatis dari cerita"], ["tale_forest", "Hutan dongeng"], ["castle", "Istana"], ["kampung", "Kampung"], ["meadow", "Padang rumput"]],
   fantasy: [["", "Otomatis dari cerita"], ["mountain", "Pegunungan"], ["magic_forest", "Hutan ajaib"], ["glow_cave", "Gua bercahaya"], ["ruins", "Reruntuhan kuno"]],
+  education: [["", "Otomatis dari cerita"], ["classroom", "Ruang kelas (papan tulis, jendela)"], ["library", "Perpustakaan (rak buku)"], ["lab", "Laboratorium (meja, tabung)"], ["campus", "Kampus (gedung, pohon)"], ["house", "Rumah"], ["office", "Kantor"], ["street", "Kota / jalan"], ["village", "Desa"], ["forest", "Hutan"], ["meadow", "Padang / taman"], ["mountain", "Gunung"]],
 };
 export const STORY_TIME_BY_GENRE = {
   horror: STORY_TIME_OPTIONS,
   noir: [["", "Otomatis dari cerita"], ["night", "Malam"], ["dusk", "Senja"], ["storm", "Hujan"]],
   fairy: [["", "Otomatis dari cerita"], ["day", "Siang"], ["dawn", "Pagi"], ["dusk", "Senja"], ["night", "Malam berbulan"]],
   fantasy: [["", "Otomatis dari cerita"], ["day", "Siang"], ["dawn", "Fajar"], ["dusk", "Senja"], ["night", "Malam bercahaya"]],
+  education: [["", "Otomatis dari cerita"], ["day", "Siang"], ["dawn", "Pagi"], ["dusk", "Sore"], ["night", "Malam"]],
 };

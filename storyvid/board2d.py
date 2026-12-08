@@ -36,6 +36,7 @@ from .scene2d import partial_path, _down
 SS = 2                          # supersampling
 ENTER_TYPES = ("box", "photo", "table", "list", "chart", "diagram")     # kartu yang boleh masuk dengan flip / fold / blur
 STAGE_RATIO = 0.64              # bagian atas layar untuk papan (sisanya zona teks narasi)
+STAGE_RATIO_OVERLAY = 0.42      # mode overlay (hybrid): papan hanya di atas kepala tokoh cerita
 MAX_ELEMENTS = 24
 MAX_CARDS = 4                     # kartu foto maksimal per layar papan (gabung 2D)
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "assets", "fonts")
@@ -907,7 +908,7 @@ def layout_board(spec, W, H):
     (lurus bila bebas, siku-siku bila terhalang), (3) label panah diletakkan di tempat kosong."""
     th = THEMES.get(spec.get("theme"), THEMES[DEFAULT_THEME])
     sx0, sx1 = int(0.05 * W), int(0.95 * W)
-    sy0, sy1 = int(0.035 * H), int(STAGE_RATIO * H) - int(0.01 * H) - (int(STRIP_H * H) if spec.get("_strip") else 0)
+    sy0, sy1 = int(0.035 * H), int(float(spec.get("_stage_ratio") or STAGE_RATIO) * H) - int(0.01 * H) - (int(STRIP_H * H) if spec.get("_strip") else 0)
     SW, SH = sx1 - sx0, sy1 - sy0
     bounds = (sx0, sy0, sx1, sy1)
     items = []
@@ -2377,15 +2378,33 @@ def _theme_name(theme):
 
 
 # ---------------------------------------------------------------- kelas utama
+def _put(img, spr, x, y):
+    """Tempel sprite RGBA di (x, y). Kanvas RGB: paste biasa; kanvas RGBA (mode overlay): komposit alfa yang benar."""
+    if img.mode != "RGBA":
+        img.paste(spr, (x, y), spr)
+        return
+    if spr.mode != "RGBA":
+        spr = spr.convert("RGBA")
+    x0, y0 = max(0, x), max(0, y)
+    x1, y1 = min(img.width, x + spr.width), min(img.height, y + spr.height)
+    if x1 <= x0 or y1 <= y0:
+        return
+    part = spr.crop((x0 - x, y0 - y, x1 - x, y1 - y))
+    img.paste(Image.alpha_composite(img.crop((x0, y0, x1, y1)), part), (x0, y0))
+
+
 class Board2D:
     """Papan presentasi untuk satu scene. frame(t) -> gambar RGB baru; t = waktu absolut (detik) seperti kata di renderer."""
 
     FADE_OUT = 0.35
 
-    def __init__(self, spec, W, H, sent_starts=None, base_t=0.0, palette=None, title_sentences=None, title_spec=None, fx=None):
+    def __init__(self, spec, W, H, sent_starts=None, base_t=0.0, palette=None, title_sentences=None, title_spec=None, fx=None, overlay=False):
         self.W, self.H = int(W), int(H)
+        self.overlay = bool(overlay)       # hybrid: gambar hanya elemen papan di kanvas transparan (latar cerita dari luar)
         nsent = max(1, len(sent_starts or []))
         spec = normalize_board_spec(spec, nsent)
+        if self.overlay:
+            spec = dict(spec, camera="off", _stage_ratio=STAGE_RATIO_OVERLAY)      # latar cerita diam: tanpa zoom kamera; papan di atas kepala tokoh
         if palette and str(palette).lower() in THEMES:
             spec = dict(spec, theme=str(palette).lower())
         self.spec = spec
@@ -2401,7 +2420,7 @@ class Board2D:
         _po = fx_cv.norm_post((fx or {}).get("post"))         # tampilan film papan: vignette, grain, blur, blend
         if _po:
             spec["post"] = _po
-        self.post_cfg = spec.get("post") or None
+        self.post_cfg = None if self.overlay else (spec.get("post") or None)      # overlay: efek film dipasang pada hasil gabungan (hybrid2d)
         self.slide_arrows = []
         if self.slide_mode:
             _sp, self.slide_arrows = slideify_spec(spec)
@@ -2619,7 +2638,7 @@ class Board2D:
         return it["_final"]
 
     def frame(self, t):
-        img = self.base.copy()
+        img = Image.new("RGBA", (self.W, self.H), (0, 0, 0, 0)) if self.overlay else self.base.copy()
         body = [i for i in self.items if i["type"] != "highlight"]
         marks = [i for i in self.items if i["type"] == "highlight"]
         for it in body + marks:
@@ -2656,7 +2675,7 @@ class Board2D:
                 sw, sh = max(2, int(spr.width * sc_)), max(2, int(spr.height * sc_))
                 spr = spr.resize((sw, sh), Image.BILINEAR)
                 ox, oy = ox + (it["rect"][2] - it["rect"][0] + 2 * it["pad"] - sw) // 2, oy + (it["rect"][3] - it["rect"][1] + 2 * it["pad"] - sh) // 2
-            img.paste(spr, (ox + dx, oy), spr)
+            _put(img, spr, ox + dx, oy)
             if it["type"] == "arrow" and p >= 1.0 and it.get("path"):
                 self._packets(img, it, t - (it["t0"] + it["dur"]), fade, dx)
         if self.slide_mode:
@@ -2734,7 +2753,7 @@ class Board2D:
         R = r * 1.75
         d.ellipse(((px - R) * S, (cy - R) * S, (px + R) * S, (cy + R) * S), outline=acc + (255,), width=lw)
         strip = im.resize((W, hs), Image.LANCZOS)
-        img.paste(strip, (0, self.stage[3]), strip)
+        _put(img, strip, 0, self.stage[3])
 
     # ---- paket data yang meluncur di sepanjang panah (setelah panah selesai digambar)
     PKT_PERIOD = 1.7          # detik per lintasan
@@ -2781,7 +2800,7 @@ class Board2D:
             dt.ellipse((c0 - rs, c0 - rs, c0 + rs, c0 + rs), fill=col + (int(255 * fa),),
                        outline=self.theme["bg"] + (int(255 * fa),), width=max(1, S))
             tile = tile.resize((box * 2, box * 2), Image.LANCZOS)
-            img.paste(tile, (int(x) + dx - box, int(y) - box), tile)
+            _put(img, tile, int(x) + dx - box, int(y) - box)
 
     # ---- kartu judul: papan kosong (teks judul scene digambar renderer di atasnya)
     def fit_title_timeline(self, total):

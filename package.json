@@ -1,0 +1,5 @@
+{
+  "name": "storyvid",
+  "private": true,
+  "workspaces": ["frontend", "mcp-server"]
+}

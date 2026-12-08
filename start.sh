@@ -62,9 +62,9 @@ start_bg() {              # $1 = nama, $2 = port, $3 = direktori, sisanya = peri
 }
 
 # Frontend: pasang dependensi bila belum ada
-if [ ! -d "$ROOT/frontend/node_modules" ]; then
+if [ ! -x "$ROOT/node_modules/.bin/vite" ]; then
   echo "Memasang dependensi frontend (npm install)..."
-  (cd "$ROOT/frontend" && npm install) || exit 1
+  (cd "$ROOT" && npm install) || exit 1
 fi
 
 ok=0

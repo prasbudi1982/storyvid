@@ -8,12 +8,12 @@ import AssetPickerModal from "../modals/AssetPickerModal";
 import { api, mediaUrl } from "../../api/client";
 import CineControls from "./CineControls";
 import StickerCard from "./StickerCard";
-import { baseName, INTRO_QUOTE_OPTIONS, TRANSITION_OPTIONS, AREA_EFFECT_OPTIONS, CINE_DEFAULT, CINE_PRESET } from "../../constants";
+import { baseName, INTRO_QUOTE_OPTIONS, TRANSITION_OPTIONS, AREA_EFFECT_OPTIONS, CINE_DEFAULT, CINE_PRESET, KEYPOP_STYLE_OPTIONS } from "../../constants";
 
 export default function TampilanTab({
   fonts, highlightStyle, setHighlightStyle,
-  quoteStyle, setQuoteStyle, emphasisStyle, setEmphasisStyle,
-  narasiDisplay = "full", setNarasiDisplay,
+  quoteStyle, setQuoteStyle, emphasisStyle, setEmphasisStyle, emphasisColor = "", setEmphasisColor,
+  narasiDisplay = "full", setNarasiDisplay, keypopStyle = "auto", setKeypopStyle,
   introStyle, setIntroStyle, introQuote, setIntroQuote,
   introFontMode, setIntroFontMode, introFontPct, setIntroFontPct,
   assetsApi, introText, endPause, setEndPause,
@@ -276,9 +276,19 @@ export default function TampilanTab({
               ["full", "Narasi penuh"],
               ["highlight", "Hanya quote & emphasis"],
               ["summary", "Ringkasan narasi (kata kunci)"],
+              ["keypop", "Kata kunci besar (pop)"],
             ]}
           />
         </Field>
+        {narasiDisplay === "keypop" && (
+          <Field label="Gaya kata kunci" hint="AI pilih per kata; posisi otomatis">
+            <Select
+              value={keypopStyle}
+              onChange={setKeypopStyle}
+              options={KEYPOP_STYLE_OPTIONS}
+            />
+          </Field>
+        )}
         <Field label="Quote style">
           <Select
             value={quoteStyle}
@@ -300,6 +310,17 @@ export default function TampilanTab({
               ["bold", "Bold"],
               ["underline", "Underline"],
               ["bg-highlight", "BG highlight"],
+            ]}
+          />
+        </Field>
+        <Field label="Warna emphasis" hint="Warna kata **bold**: emas semua, atau berganti warna per kata kunci (gaya Musafir Waktu)">
+          <Select
+            value={emphasisColor}
+            onChange={setEmphasisColor}
+            placeholder="(bawaan: emas)"
+            options={[
+              ["gold", "Emas"],
+              ["rainbow", "Warna-warni (berputar)"],
             ]}
           />
         </Field>
