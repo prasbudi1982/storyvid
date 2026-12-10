@@ -303,7 +303,7 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
                    gemini_api_key=None, gemini_model=GEMINI_DEFAULT_MODEL,
                    progress_cb=None, warn_cb=None, style_catalog=None, style_preset=None,
                    nawaku_api_key=None, nawaku_model=None, sentences_per_scene=None, continuation=None, script_format=None,
-                   aistudio_api_key=None, aistudio_model=None):
+                   aistudio_api_key=None, aistudio_model=None, web_search=False, web_sources_out=None):
     """Generate cerita dalam bentuk dict (format JSON storyvid) dari prompt teks.
 
     bg_names: nama background yang boleh dipakai AI. Hasil akhir selalu disinkronkan
@@ -352,6 +352,26 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
     if continuation:
         scene_hints = None
         user_content += _continuation_block(continuation, _lo_s, _hi_s)
+    if web_search and not continuation:
+        # Referensi web (Tavily): fakta terbaru dipasok ke prompt, berlaku untuk semua penyedia AI di rantai.
+        try:
+            from storyvid import websearch
+            _prog("Mencari referensi web...", 8)
+            _found = websearch.tavily_search(prompt)
+            _blk = websearch.context_block(_found)
+            if _blk:
+                user_content += _blk
+                if web_sources_out is not None:
+                    web_sources_out.extend(websearch.sources_of(_found))
+                print(f"[web] {len(_found['results'])} referensi Tavily dipakai", flush=True)
+            else:
+                print("[web] Tavily tidak mengembalikan hasil", flush=True)
+                if warn_cb:
+                    warn_cb("Pencarian web tidak menemukan referensi, draft dibuat tanpa data web.")
+        except Exception as _we:  # noqa: BLE001
+            print(f"[web] pencarian gagal: {_we}", flush=True)
+            if warn_cb:
+                warn_cb(f"Pencarian web gagal ({str(_we)[:120]}), draft dibuat tanpa data web.")
     if scene_hints:
         hints = "\n\nPETUNJUK SCENE DARI PENGGUNA (hanya ide/judul per scene, AI harus menulis narasi lengkap sendiri):\n"
         for i, sc in enumerate(scene_hints, 1):

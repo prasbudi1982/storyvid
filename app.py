@@ -386,7 +386,9 @@ def _draft_story(p, pd, progress_cb=None):
             style_catalog=style_catalog,
             style_preset=p.get("style_preset") or None,
             sentences_per_scene=p.get("sentences_per_scene") or None,
-            script_format=p.get("script_format") or None)
+            script_format=p.get("script_format") or None,
+            web_search=bool(p.get("web_search")),
+            web_sources_out=p.setdefault("web_sources", []))
     except Exception as e:  # noqa: BLE001
         raise RuntimeError(f"Gagal generate cerita AI: {e}") from e
     return _merge_scene_hints(story, p["scenes"], pd, ai_style=ai_style), warnings
@@ -2505,6 +2507,7 @@ def api_story_draft():
     }
     params["ai_style"] = params["ai_style"] or bool(params["style_preset"])
     params["script_format"] = script_formats.clean_id(data.get("script_format"))      # format naskah (cerita/edukasi/drama/vlog/...); "" = otomatis
+    params["web_search"] = data.get("web_search") is True       # referensi web (Tavily); hanya bila diminta eksplisit
     # Batas kalimat per scene untuk narasi AI (story_gen.SENT_LIMIT_RANGE); kosong = bawaan story_gen.
     params["sentences_per_scene"] = _num(data, "sentences_per_scene", story_gen.SENT_LIMIT_DEFAULT, int,
                                          story_gen.SENT_LIMIT_RANGE[0], story_gen.SENT_LIMIT_RANGE[1])
@@ -2519,6 +2522,7 @@ def api_story_draft():
                     "intro_text": story.get("intro_text") or "",
                     "description": story.get("description") or "",
                     "scenes": scenes, "warnings": warnings, "script_format": params.get("script_format") or "",
+                    "web_sources": params.get("web_sources") or [],
                     # Aset cerita (tokoh, lokasi, properti) hasil AI; scene merujuk lewat id di scene["entities"].
                     "entities": story.get("entities") if isinstance(story.get("entities"), list) else [],
                     # Pengaturan tingkat video pilihan AI (font narasi/intro, highlight, transisi pembuka, cinematic intro, ...),

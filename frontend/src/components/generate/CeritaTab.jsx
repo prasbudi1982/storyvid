@@ -25,7 +25,7 @@ export default function CeritaTab({
   bgSource, setBgSource, bgMix = "off", setBgMix, bg2dPalette, setBg2dPalette,
   bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme, bg2dTextAnim, setBg2dTextAnim, bg2dCounter, setBg2dCounter, bg2dSlide, setBg2dSlide, bg2dFrame = "", setBg2dFrame, bg2dSteps = "", setBg2dSteps, bg2dEnter = "", setBg2dEnter, bg2dPost = "", setBg2dPost, bg2dDim = 0.4, setBg2dDim, collage = COLLAGE_DEFAULT, setCollage, story = STORY_DEFAULT, setStory,
   onUploadStoryJson, onDraft, drafting, sceneCount,
-  aiStyle, setAiStyle, stylePreset = "", setStylePreset, stylePresets = [], onApplyPreset,
+  aiStyle, setAiStyle, webSearch = false, setWebSearch, stylePreset = "", setStylePreset, stylePresets = [], onApplyPreset,
   scriptFormat = "", setScriptFormat, scriptFormats = [], scriptFormatsErr = false,
   sentencesPerScene = 6, setSentencesPerScene,
   onSaveStory, promptResult,
@@ -80,6 +80,15 @@ export default function CeritaTab({
           />
           <span>
             <b>AI atur gaya video</b> (transisi, font, cinematic). Matikan agar gaya scene yang sudah Anda isi tidak ditimpa saat draft ulang
+          </span>
+        </label>
+        <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 12, color: "#374151", marginBottom: 8, cursor: "pointer" }}>
+          <input
+            type="checkbox" checked={!!webSearch} onChange={(e) => setWebSearch && setWebSearch(e.target.checked)}
+            style={{ marginTop: 2 }}
+          />
+          <span>
+            <b>Cari referensi web</b> (Tavily) untuk fakta terbaru. Cocok untuk topik berita, sejarah, sains; tidak perlu untuk fiksi
           </span>
         </label>
         <Field label="Format naskah" hint="Gaya draft AI; mengisi Konsep Video">
