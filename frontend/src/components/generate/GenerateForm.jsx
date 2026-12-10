@@ -98,8 +98,11 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
   const [bg2dTextAnim, setBg2dTextAnim] = useState("");
   const [bg2dCounter, setBg2dCounter] = useState("");
   const [bg2dSlide, setBg2dSlide] = useState("");
+  const [bg2dFrame, setBg2dFrame] = useState("");
+  const [bg2dSteps, setBg2dSteps] = useState("");
   const [bg2dEnter, setBg2dEnter] = useState("");
   const [bg2dPost, setBg2dPost] = useState("");
+  const [bg2dDim, setBg2dDim] = useState(0.4);
   const [collage, setCollage] = useState({ ...COLLAGE_DEFAULT });
   const [story, setStory] = useState({ ...STORY_DEFAULT });
   const [stickers, setStickers] = useState({ ...STICKER_DEFAULT, mascot: { ...STICKER_DEFAULT.mascot } });
@@ -145,8 +148,11 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
     set("bg2d_text_anim", setBg2dTextAnim);
     set("bg2d_counter", setBg2dCounter);
     set("bg2d_slide", setBg2dSlide);
+    set("bg2d_frame", setBg2dFrame);
+    set("bg2d_steps", setBg2dSteps);
     set("bg2d_enter", setBg2dEnter);
     set("bg2d_post", setBg2dPost);
+    set("bg2d_dim", setBg2dDim);
     if (st.collage && typeof st.collage === "object") setCollage({ ...COLLAGE_DEFAULT, ...st.collage });
     if (st.story && typeof st.story === "object") setStory({ ...STORY_DEFAULT, ...st.story });
     if (st.stickers && typeof st.stickers === "object") setStickers({ ...STICKER_DEFAULT, ...st.stickers, mascot: { ...STICKER_DEFAULT.mascot, ...(st.stickers.mascot || {}) } });
@@ -207,7 +213,7 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
       openTransition, openTransitionDuration, openSfx, sfxVolume, sentencePause, pauseScale, ttsUnit, typingSound, typingSoundVolume,
       ttsEngine: tts.engine, ttsVoice: tts.voice, ttsCast: tts.cast, ttsPreset: tts.preset,
       bgm: bgm.selected, bgmVolume: bgm.volume, bgmFadeIn: bgm.fadeIn, bgmFadeOut: bgm.fadeOut, bgmDucking: bgm.ducking, bgmDuckDepth: bgm.duckDepth, bgmDuckHold: bgm.duckHold,
-      titleDuration, titleMedia: selectedTitleMedia, scriptFormat, bgSource, bgMix, bg2dPalette, bg2dStyle, bg2dBoardTheme, bg2dTextAnim, bg2dCounter, bg2dSlide, bg2dEnter, bg2dPost, collage, story, stickers,
+      titleDuration, titleMedia: selectedTitleMedia, scriptFormat, bgSource, bgMix, bg2dPalette, bg2dStyle, bg2dBoardTheme, bg2dTextAnim, bg2dCounter, bg2dSlide, bg2dFrame, bg2dSteps, bg2dEnter, bg2dPost, bg2dDim, collage, story, stickers,
       introAreaEffect, introEffects,
       scenes: scenesApi.scenes, promptResult, series,
       entities: entitiesApi.entities,
@@ -433,8 +439,11 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
     bg2d_text_anim: bg2dTextAnim,
     bg2d_counter: bg2dCounter,
     bg2d_slide: bg2dSlide,
+    bg2d_frame: bg2dFrame,
+    bg2d_steps: bg2dSteps,
     bg2d_enter: bg2dEnter,
     bg2d_post: bg2dPost,
+    bg2d_dim: bg2dDim,
     collage: bgSource === "file" && bgMix === "collage" ? collage : undefined,
     story: bgSource === "2d" && (bg2dStyle === "story" || bg2dStyle === "hybrid") ? story : undefined,
     stickers: stickers.mode !== "off" ? stickers : undefined,
@@ -488,11 +497,11 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
     introFontMode, setIntroFontMode, introFontPct, setIntroFontPct,
     bgSource, setBgSource, bgMix, setBgMix, bg2dPalette, setBg2dPalette,
     bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme,
-    bg2dTextAnim, setBg2dTextAnim, bg2dCounter, setBg2dCounter, bg2dSlide, setBg2dSlide,
-    bg2dEnter, setBg2dEnter, bg2dPost, setBg2dPost, collage, setCollage, story, setStory, stickers, setStickers,
+    bg2dTextAnim, setBg2dTextAnim, bg2dCounter, setBg2dCounter, bg2dSlide, setBg2dSlide, bg2dFrame, setBg2dFrame, bg2dSteps, setBg2dSteps,
+    bg2dEnter, setBg2dEnter, bg2dPost, setBg2dPost, bg2dDim, setBg2dDim, collage, setCollage, story, setStory, stickers, setStickers,
     titleDuration, setTitleDuration, selectedTitleMedia, setSelectedTitleMedia,
     introEffects, setIntroEffects, introAreaEffect, setIntroAreaEffect,
-    introTransition, setIntroTransition,
+    introTransition, setIntroTransition, scene1Transition: (scenesApi.scenes[0] && scenesApi.scenes[0].transition_in) || "",
     onUploadStoryJson, onDraft, drafting, sceneCount: scenesApi.scenes.length,
     onExtend, extending, series, extendDirection, setExtendDirection, onResetSeries: () => setSeries(DEFAULT_SERIES),
     aiStyle, setAiStyle, stylePreset, setStylePreset, stylePresets, onApplyPreset,

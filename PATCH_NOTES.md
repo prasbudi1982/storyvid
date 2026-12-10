@@ -1,3 +1,11 @@
+# Patch: Gambar/video jadi latar papan 2D (bg_mix=backdrop)
+
+- Tab Cerita -> Background: Sumber = Gambar/video, Gabung 2D = **Gambar/video jadi latar papan**; slider **Redup latar** (0-85%, bawaan 40%).
+- Ken Burns, zoom tahan-frame, dan letterbox hanya pada lapisan latar (teks papan tidak ikut bergerak); grade, bloom, grain, vignette, dan efek film papan pada hasil gabungan.
+- Hanya gaya papan presentasi; tidak untuk mode film. Tahan frame pintar (smart) belum berlaku: video yang lebih pendek ditahan di frame terakhir.
+- Perbaikan bug: mengganti video dengan nama yang sama kini menghapus cache frame lama (`_purge_video_cache`). Bila pernah mengganti video sebelum perbaikan ini, hapus `assets/cache_bg_video` dan `cache/scenes` di folder projek.
+- Berkas: `storyvid/backdrop2d.py` (baru), `main.py`, `storyvid/renderer.py`, `storyvid/board2d.py`, `storyvid/assets.py`, `app.py`, `frontend/src`; uji: `python tests/test_backdrop.py`.
+
 # Patch: Cerita 2D genre kedua, detektif noir
 
 Kartu Cerita 2D (tab Cerita) kini punya pilihan **Genre**: Horor | Detektif noir. Mengganti genre mengosongkan lokasi / waktu supaya daftarnya sesuai.

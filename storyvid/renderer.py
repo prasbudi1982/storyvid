@@ -6,7 +6,7 @@ import random
 
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFont, ImageOps, ImageFilter
 
-from . import assets, board2d, collage, font_styles, hybrid2d, keypop, narasi_summary, scene2d, story2d, stickers as stickers_mod
+from . import assets, backdrop2d, board2d, collage, font_styles, hybrid2d, keypop, narasi_summary, scene2d, story2d, stickers as stickers_mod
 from .anim import _make_gradient, QuoteCard
 from .easing import bump, out_cubic, clamp
 from .lipsync import lip_index, smooth_env
@@ -1374,7 +1374,7 @@ class SceneRender:
             self.bg_frames = assets.list_bg_video_frames(root, bg_name, fps=self.bg_fps)
         # jenis sumber: 2d | image | frames | video | none. Video: semua efek animasi (area + Ken Burns) dimatikan.
         _is2d_src = str(scene.get("bg_source") or "").strip().lower() == "2d"
-        self.bg_kind = "2d" if _is2d_src else assets.bg_kind(root, bg_name)
+        self.bg_kind = "2d" if (_is2d_src and not scene.get("_backdrop")) else assets.bg_kind(root, bg_name)     # backdrop: jenis asli file (image | frames | video)
         # Kartu judul scene: HANYA gambar diam (video / frame animasi tidak didukung). Prioritas dasar kartu:
         # gambar judul pilihan (title_image) > latar 2D (digambar bertahap) > gambar background scene
         # (untuk background frame animasi / video dipakai frame pertamanya sebagai gambar diam).
@@ -1475,6 +1475,7 @@ class SceneRender:
         self.duration = nframes / fps
         # Latar 2D otomatis (bg_source=2d): digambar dari spesifikasi scene; elemen muncul per kalimat.
         self.scene2d = None
+        self._bk = False              # backdrop: gambar/video aset sebagai latar di bawah papan (bg_mix=backdrop)
         _spec = scene.get("scene2d") if str(scene.get("bg_source") or "") == "2d" else None
         if isinstance(_spec, dict):
             if _spec.get("style") == "collage":
@@ -1489,6 +1490,26 @@ class SceneRender:
                 self.scene2d = story2d.StoryBoard(_spec, W, H, self.sent_starts or [self.title_dur], base_t=self.title_dur,
                                                   fx={"post": scene.get("bg2d_post") or None},
                                                   words=self.words, ranges=self.sentence_ranges)
+            elif scene.get("_backdrop"):
+                # backdrop: gambar / frame / video aset di bawah papan presentasi transparan. Ken Burns, tahan-frame, dan
+                # letterbox dikenakan pada lapisan dasar SAJA (teks papan tidak ikut bergeser atau terpotong); grade, bloom,
+                # grain, vignette, dan efek film tetap pada hasil gabungan.
+                self._bk = True
+                self.vid_hold, self.mid_hold = None, None      # diisi di bawah; title_frame() di bawah sudah memanggil _backdrop_base
+                self._bk_still = self.bg.copy()
+                self._bk_cine = _cine_from(self.effects, "image")      # bukan "video": Ken Burns boleh juga di atas video
+                self.scene2d = backdrop2d.BackdropBoard(_spec, W, H, self.sent_starts or [self.title_dur], base_t=self.title_dur,
+                                                        palette=str(scene.get("bg2d_board_theme") or "").strip().lower(),
+                                                        fx={"post": scene.get("bg2d_post") or None},
+                                                        title_sentences=[self.title] if self.title else None,
+                                                        dim=scene.get("bg2d_dim"),
+                                                        base_fn=self._backdrop_base, base_post=self._backdrop_post,
+                                                        board_fx={"text_anim": scene.get("bg2d_text_anim") or None,
+                                                                  "counter": {"on": True, "off": False}.get(str(scene.get("bg2d_counter") or "").lower()),
+                                                                  "slide": str(scene.get("bg2d_slide") or "").strip().lower() == "on",
+                                                                  "frame": scene.get("bg2d_frame") or None,
+                                                                  "steps": scene.get("bg2d_steps") or None,
+                                                                  "enter": scene.get("bg2d_enter") or None})
             elif _spec.get("style") == "hybrid":
                 # hybrid: adegan cerita (diredupkan) + papan presentasi transparan di atasnya
                 self.scene2d = hybrid2d.HybridBoard(_spec, W, H, self.sent_starts or [self.title_dur], base_t=self.title_dur,
@@ -1499,6 +1520,8 @@ class SceneRender:
                                                     board_fx={"text_anim": scene.get("bg2d_text_anim") or None,
                                                               "counter": {"on": True, "off": False}.get(str(scene.get("bg2d_counter") or "").lower()),
                                                               "slide": str(scene.get("bg2d_slide") or "").strip().lower() == "on",
+                                                              "frame": scene.get("bg2d_frame") or None,
+                                                              "steps": scene.get("bg2d_steps") or None,
                                                               "enter": scene.get("bg2d_enter") or None})
             else:
                 # papan presentasi: kotak, tabel, panah, sorotan
@@ -1507,10 +1530,12 @@ class SceneRender:
                                                fx={"text_anim": scene.get("bg2d_text_anim") or None,
                                                    "counter": {"on": True, "off": False}.get(str(scene.get("bg2d_counter") or "").lower()),
                                                    "slide": str(scene.get("bg2d_slide") or "").strip().lower() == "on",
+                                                   "frame": scene.get("bg2d_frame") or None,
+                                                   "steps": scene.get("bg2d_steps") or None,
                                                    "enter": scene.get("bg2d_enter") or None,
                                                    "post": scene.get("bg2d_post") or None},
                                                title_sentences=[self.title] if self.title else None)
-            self.bg_frames = []
+            self.bg_frames = self.bg_frames if self._bk else []       # latar 2D: frame/video aset tidak dipakai (backdrop memakainya sebagai dasar)
             self.scene2d.fit_title_timeline(self.title_dur)   # jadwal menggambar objek di kartu judul
             self.bg = self.scene2d.title_frame()        # gambar jadi kartu judul (dasar setelah animasi selesai)
             self.bg_raw = self.bg.copy()
@@ -2432,7 +2457,9 @@ class SceneRender:
             return self._bg_frame_img(max(0, min(fi, n - 1)))   # video selesai: frame terakhir ditahan (tanpa loop)
         return self._bg_frame_img(fi % n)
 
-    def _hold_zoom(self, img, t):
+    def _hold_zoom(self, img, t, base=False):
+        if self._bk and not base:
+            return img        # backdrop: zoom tahan-frame hanya pada lapisan dasar (lihat _backdrop_base)
         """Zoom-in pelan pada frame terakhir yang ditahan, mulai dari skala 1.0 supaya menyambung mulus dari video."""
         if self.mid_hold is not None:
             w = next((w for w in self.mid_hold if w[0] < t < w[1]), None)
@@ -2445,6 +2472,28 @@ class SceneRender:
             return img
         p = (t - self.vid_hold) / max(self.duration - self.vid_hold, 1e-3)
         return apply_kenburns(img, "zoom_in", min(0.12, self.cine["kb_amount"]), p)
+
+    def _backdrop_base(self, t):
+        """Lapisan dasar backdrop pada waktu absolut t: gambar diam / kumpulan frame / video (aturan _bg_image), lalu Ken Burns
+        dan zoom tahan-frame. Hanya lapisan ini yang bergerak; papan digambar di atasnya oleh BackdropBoard."""
+        ts = t - self.title_dur
+        if self.bg_frames and self.bg_kind != "image":      # gambar diam: pakai satu gambar di memori (tanpa buka berkas tiap frame)
+            i = int(round(t * self.fps))
+            lip = self.env_lip[i] if 0 <= i < len(self.env_lip) else 0.0
+            img = self._bg_image(max(t, self.title_dur), max(ts, 0.0), lip)
+        else:
+            img = self._bk_still
+        if ts <= 0:
+            return img
+        c = self._bk_cine
+        if c["kenburns"] != "none":
+            dur = max(0.001, (self.n - self.title_frames) / float(self.fps))
+            img = apply_kenburns(img, c["kenburns"], c["kb_amount"], ts / dur)
+        return self._hold_zoom(img, t, base=True)
+
+    def _backdrop_post(self, img):
+        """Letterbox pada lapisan dasar (setelah diredupkan): bar tetap hitam dan papan digambar di atasnya."""
+        return apply_letterbox(img, self._bk_cine["letterbox"]) if self._bk_cine["letterbox"] > 0 else img
 
     def _content_frame(self, i):
         # Fase 2: narasi + bg. Waktu `t` absolut (kata di main.py sudah digeser title_dur,

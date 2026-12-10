@@ -1490,6 +1490,8 @@ def _board_prompt(sentences, photos=None, script_format=None):
         f"{narasi}\n\n"
         "JENIS ELEMEN (field type):\n"
         "  * title: judul besar (text, maks 8 kata)\n"
+        "  * frame: wadah bergambar perangkat (kind: phone|tablet|window|card, id, text opsional); box/text diberi field in = id wadah agar muncul di dalamnya\n"
+        "  * step: badge nomor langkah (target = id/teks elemen; pakai untuk tutorial berurutan)\n"
         "  * box: kotak berteks pendek (id, text maks 6 kata, color: blue|green|orange|red|purple|teal|yellow|gray)\n"
         "  * text: teks bebas pendek (text maks 14 kata), untuk catatan atau kesimpulan\n"
         "  * list: poin-poin (items, maks 5 poin, tiap poin maks 8 kata)\n"
@@ -1530,7 +1532,7 @@ def _board_prompt(sentences, photos=None, script_format=None):
         "  - Ringkas: teks di papan jauh lebih pendek dari narasi, jangan menyalin kalimat. Bahasa sama dengan narasi.\n"
         "  - theme: chalk (papan tulis hijau, kelas/sekolah) | paper (kertas kotak-kotak, matematika/catatan) | slide (bersih, bisnis) | dark (teknologi) | "
         "whiteboard (papan putih spidol, penjelasan santai) | blueprint (cetak biru, teknik/sistem/rancangan) | sticky (mading kertas tempel, ide/brainstorm/tips) | "
-        "comic (panel komik, cerita ringan/anak-anak) | notebook (buku catatan bergaris, belajar/materi); pilih satu yang paling cocok dengan topik.\n"
+        "comic (panel komik, cerita ringan/anak-anak) | notebook (buku catatan bergaris, belajar/materi); modern (datar krem, kartu garis tepi tebal, tutorial/aplikasi/tips praktis); pilih satu yang paling cocok dengan topik.\n"
         f"Contoh format: {_BOARD_EXAMPLE}\n"
         'Output HANYA JSON object: {"theme": "...", "elements": [...]}')
 

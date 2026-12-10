@@ -143,6 +143,35 @@ def _apply_bg_mix(sc, n):
     return True
 
 
+def _apply_bg_backdrop(sc, n):
+    """Gambar/video jadi latar papan 2D (bg_mix=backdrop): scene ber-bg gambar, kumpulan frame, atau video dirender sebagai
+    papan presentasi transparan di atas bg itu (diredupkan, bg2d_dim). Renderer memakai BackdropBoard bila sc["_backdrop"].
+
+    Hanya gaya papan (bukan cerita siluet / hybrid / kolase), bukan mode film, dan bg scene harus ada; selain itu latar biasa."""
+    sc.pop("_backdrop", None)
+    if str(sc.get("bg_mix") or "off").lower() != "backdrop" or str(sc.get("bg_source") or "file").lower() != "file":
+        return False
+    if _narration_off(sc):
+        print(f"[scene {n}] latar papan dilewati: mode film tidak didukung", flush=True)
+        return False
+    _bg = sc.get("bg", "")
+    if not (assets.find_bg(PROJ, _bg) or assets.find_bg_video(PROJ, _bg) or assets.list_bg_frames(PROJ, _bg)):
+        print(f"[scene {n}] latar papan dilewati: tidak ada gambar/video bg untuk scene ini -> latar biasa", flush=True)
+        return False
+    # "Gaya 2D" (board/story/hybrid) hanya pilihan untuk sumber 2D dan disembunyikan saat sumber = file, jadi nilai sisa
+    # (mis. hybrid dari pemakaian lama) tidak boleh membatalkan backdrop: backdrop selalu papan presentasi.
+    if str(sc.get("bg2d_style") or "board").lower() != "board":
+        print(f"[scene {n}] latar papan: gaya 2D '{sc.get('bg2d_style')}' (sisa pengaturan lama) diabaikan, memakai papan presentasi", flush=True)
+    sc["bg2d_style"] = "board"
+    _sd = sc.get("scene2d") if isinstance(sc.get("scene2d"), dict) else {}
+    if _sd.get("style") != "board":
+        sc.pop("scene2d", None)         # spesifikasi gaya lain (story/hybrid/collage) yang basi: papan disusun ulang
+    sc["_backdrop"] = True
+    sc["bg_source"] = "2d"          # dirender lewat jalur papan 2D; bg tetap dibaca renderer sebagai lapisan dasar
+    print(f"[scene {n}] latar papan: bg '{_bg}' sebagai latar di bawah papan (redup {sc.get('bg2d_dim', 0.4)})", flush=True)
+    return True
+
+
 def _apply_collage(sc, n):
     """Kolase objek (bg_mix=collage): scene dirender sebagai kolase dari aset obj_scene_<n>_<k> (PNG transparan, 1 objek = 1 gambar).
     Tidak untuk mode film, atau scene tanpa aset objek (-> latar biasa)."""
@@ -1401,6 +1430,7 @@ def main():
             sc["text_dialog"] = sc["text"]
             sc["text"] = dialog.display_text(_turns)
         _apply_bg_mix(sc, n)
+        _apply_bg_backdrop(sc, n)
         _apply_collage(sc, n)
         _resolve_clip_chain(sc, n, W, H, a.fps)
         narr_off = _narration_off(sc)

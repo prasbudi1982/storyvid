@@ -18,7 +18,7 @@ export default function TampilanTab({
   introFontMode, setIntroFontMode, introFontPct, setIntroFontPct,
   assetsApi, introText, endPause, setEndPause,
   titleDuration, setTitleDuration, selectedTitleMedia, setSelectedTitleMedia,
-  introTransition, setIntroTransition, bgSource = "file",
+  introTransition, setIntroTransition, scene1Transition = "", bgSource = "file",
   introEffects, setIntroEffects, introAreaEffect, setIntroAreaEffect,
   stickers, setStickers,
 }) {
@@ -166,13 +166,19 @@ export default function TampilanTab({
         )}
         <Field
           label="Transisi ke scene 1"
-          hint="Bila ada judul/intro"
+          hint="Bila ada judul/intro. Transisi Masuk scene 1 di tab Scene menimpa ini"
         >
-          <Select
-            value={introTransition}
-            onChange={setIntroTransition}
-            options={TRANSITION_OPTIONS}
-          />
+          {scene1Transition ? (
+            <div style={{ fontSize: 11, color: "#6B7280", background: "#F3F4F6", borderRadius: 8, padding: 8 }}>
+              Scene 1 sudah punya transisi sendiri (<b>{scene1Transition}</b>), jadi pengaturan ini tidak dipakai. Ubah di tab Scene, bagian Transisi Masuk.
+            </div>
+          ) : (
+            <Select
+              value={introTransition}
+              onChange={setIntroTransition}
+              options={TRANSITION_OPTIONS}
+            />
+          )}
         </Field>
       </Card>
 
@@ -215,7 +221,7 @@ export default function TampilanTab({
           />
         </Field>
         <Field
-          label="Quote style"
+          label="Quote style (intro)"
           hint="Boleh lebih dari satu"
         >
           <div style={{ display: "flex", flexWrap: "wrap", gap: 14 }}>
@@ -289,7 +295,7 @@ export default function TampilanTab({
             />
           </Field>
         )}
-        <Field label="Quote style">
+        <Field label="Quote style (narasi)">
           <Select
             value={quoteStyle}
             onChange={setQuoteStyle}

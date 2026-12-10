@@ -50,3 +50,7 @@ Latar 2D gaya **cerita**: tokoh siluet, kabut, efek horor yang dipicu kalimat/ka
 - Per scene: `"scene2d": {"style":"story","setting":"forest","characters":[...],"props":[...],"fx":[...]}` (lihat template 6).
 - Lembar contoh: `python -m storyvid.story2d sheet out.png`; uji: `python tests/test_cerita.py`.
 - Genre noir: pilih di kartu Cerita 2D, atau `"story_opts": {"genre": "noir"}` per scene; contoh: `templates/template_7_cerita_noir.json`.
+
+## Gambar/video sebagai latar papan 2D
+- UI: tab **Cerita** -> Background: Sumber = Gambar/video -> Gabung 2D = "Gambar/video jadi latar papan"; atur "Redup latar".
+- CLI: `--bg-source file --bg-mix backdrop`; redup per scene lewat `"bg2d_dim"` di JSON. Uji: `python tests/test_backdrop.py`.

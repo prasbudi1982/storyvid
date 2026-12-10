@@ -6,7 +6,7 @@ import Slider from "../common/Slider";
 import { inputStyle } from "../../styles/theme";
 import { api } from "../../api/client";
 import { INTRO_BG_OPTIONS } from "../../constants";
-import { TRANSITION_OPTIONS, BG_SOURCE_OPTIONS, BG_MIX_OPTIONS, BOARD_THEME_OPTIONS, BOARD_TEXT_ANIM_OPTIONS, BOARD_COUNTER_OPTIONS, BOARD_SLIDE_OPTIONS, BOARD_ENTER_OPTIONS, BOARD_POST_OPTIONS, COLLAGE_DEFAULT, BG2D_STYLE_OPTIONS, STORY_DEFAULT, STORY_GENRE_OPTIONS, STORY_SETTING_OPTIONS, STORY_TIME_OPTIONS, STORY_SETTING_BY_GENRE, STORY_TIME_BY_GENRE, STORY_INTENSITY_OPTIONS, COLLAGE_ENTER_OPTIONS, COLLAGE_MOTION_OPTIONS, COLLAGE_BG_OPTIONS, INTRO_ANIM_OPTIONS, HOOK_MODE_OPTIONS, OPEN_MODE_OPTIONS, RECAP_MODE_OPTIONS } from "../../constants";
+import { TRANSITION_OPTIONS, BG_SOURCE_OPTIONS, BG_MIX_OPTIONS, BOARD_THEME_OPTIONS, BOARD_TEXT_ANIM_OPTIONS, BOARD_COUNTER_OPTIONS, BOARD_SLIDE_OPTIONS, BOARD_FRAME_OPTIONS, BOARD_STEPS_OPTIONS, BOARD_ENTER_OPTIONS, BOARD_POST_OPTIONS, COLLAGE_DEFAULT, BG2D_STYLE_OPTIONS, STORY_DEFAULT, STORY_GENRE_OPTIONS, STORY_SETTING_OPTIONS, STORY_TIME_OPTIONS, STORY_SETTING_BY_GENRE, STORY_TIME_BY_GENRE, STORY_INTENSITY_OPTIONS, COLLAGE_ENTER_OPTIONS, COLLAGE_MOTION_OPTIONS, COLLAGE_BG_OPTIONS, INTRO_ANIM_OPTIONS, HOOK_MODE_OPTIONS, OPEN_MODE_OPTIONS, RECAP_MODE_OPTIONS } from "../../constants";
 
 export default function CeritaTab({
   assetsApi, fonts,
@@ -23,7 +23,7 @@ export default function CeritaTab({
   concept = "off", setConcept,
   openMode = "title", setOpenMode, openAnim = "fade", setOpenAnim,
   bgSource, setBgSource, bgMix = "off", setBgMix, bg2dPalette, setBg2dPalette,
-  bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme, bg2dTextAnim, setBg2dTextAnim, bg2dCounter, setBg2dCounter, bg2dSlide, setBg2dSlide, bg2dEnter = "", setBg2dEnter, bg2dPost = "", setBg2dPost, collage = COLLAGE_DEFAULT, setCollage, story = STORY_DEFAULT, setStory,
+  bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme, bg2dTextAnim, setBg2dTextAnim, bg2dCounter, setBg2dCounter, bg2dSlide, setBg2dSlide, bg2dFrame = "", setBg2dFrame, bg2dSteps = "", setBg2dSteps, bg2dEnter = "", setBg2dEnter, bg2dPost = "", setBg2dPost, bg2dDim = 0.4, setBg2dDim, collage = COLLAGE_DEFAULT, setCollage, story = STORY_DEFAULT, setStory,
   onUploadStoryJson, onDraft, drafting, sceneCount,
   aiStyle, setAiStyle, stylePreset = "", setStylePreset, stylePresets = [], onApplyPreset,
   scriptFormat = "", setScriptFormat, scriptFormats = [], scriptFormatsErr = false,
@@ -79,7 +79,7 @@ export default function CeritaTab({
             style={{ marginTop: 2 }}
           />
           <span>
-            <b>AI atur gaya video</b> (transisi, font, cinematic)
+            <b>AI atur gaya video</b> (transisi, font, cinematic). Matikan agar gaya scene yang sudah Anda isi tidak ditimpa saat draft ulang
           </span>
         </label>
         <Field label="Format naskah" hint="Gaya draft AI; mengisi Konsep Video">
@@ -203,7 +203,7 @@ export default function CeritaTab({
         {bgSource === "file" && (
           <Field
             label="Gabung 2D"
-            hint={bgMix === "collage" ? "1 objek = 1 gambar: obj_scene_<n>_<k>" : "Foto per kalimat (maks 4)"}
+            hint={bgMix === "collage" ? "1 objek = 1 gambar: obj_scene_<n>_<k>" : bgMix === "backdrop" ? "Papan 2D tampil di atas gambar/video scene" : "Foto per kalimat (maks 4)"}
           >
             <Select value={bgMix} onChange={setBgMix} options={BG_MIX_OPTIONS} />
           </Field>
@@ -213,7 +213,13 @@ export default function CeritaTab({
             <Select value={bg2dStyle} onChange={setBg2dStyle} options={BG2D_STYLE_OPTIONS} />
           </Field>
         )}
-        {(boardOn || (bgSource === "file" && bgMix === "card")) && (
+        {bgSource === "file" && bgMix === "backdrop" && (
+          <Slider
+            label="Redup latar" value={bg2dDim}
+            onChange={(v) => setBg2dDim(Number(v))} min={0} max={0.85} step={0.05}
+          />
+        )}
+        {(boardOn || (bgSource === "file" && (bgMix === "card" || bgMix === "backdrop"))) && (
           <>
             <Field label="Tema papan">
               <Select value={bg2dBoardTheme} onChange={setBg2dBoardTheme} options={BOARD_THEME_OPTIONS} />
@@ -227,6 +233,12 @@ export default function CeritaTab({
             <Field label="Slide papan" hint="Satu layar per kalimat">
               <Select value={bg2dSlide} onChange={setBg2dSlide} options={BOARD_SLIDE_OPTIONS} />
             </Field>
+            <Field label="Wadah perangkat" hint="Bingkai ponsel, jendela, atau kartu">
+              <Select value={bg2dFrame} onChange={setBg2dFrame} options={BOARD_FRAME_OPTIONS} />
+            </Field>
+            <Field label="Nomor langkah" hint="Badge urutan pada elemen">
+              <Select value={bg2dSteps} onChange={setBg2dSteps} options={BOARD_STEPS_OPTIONS} />
+            </Field>
             <Field label="Tampilan film papan" hint="Vignette, grain, blend">
               <Select value={bg2dPost} onChange={setBg2dPost} options={BOARD_POST_OPTIONS} />
             </Field>
@@ -237,7 +249,7 @@ export default function CeritaTab({
       {storyOn && (
         <Card title={hybridOn ? "Cerita 2D (latar hybrid)" : "Cerita 2D"}>
           <div style={{ fontSize: 11, color: "#6B7280", marginBottom: 10 }}>
-            Karakter siluet, latar bersuasana, dan efek yang dipicu kalimat (horor: kabut dan kejutan; noir: hujan, lampu jalan, bayangan tajam; dongeng: palet hangat, istana, hewan, kunang-kunang dan sihir; fantasi: gunung, hutan ajaib, gua kristal, penyihir, ksatria, peri, naga; edukasi: ruang kelas, perpustakaan, laboratorium, kampus dengan guru dan murid berwarna). Adegan disusun AI dari narasi (cadangan: kata kunci).
+            Karakter siluet, latar bersuasana, dan efek yang dipicu kalimat, menyesuaikan genre. Adegan disusun AI dari narasi (cadangan: kata kunci).
           </div>
           <Field label="Genre"><Select value={story.genre} onChange={(v) => patchStory({ genre: v, setting: "", time: "" })} options={STORY_GENRE_OPTIONS} /></Field>
           <Field label="Lokasi" hint="Kosong = ikut cerita; terisi = dipakai semua scene"><Select value={story.setting} onChange={(v) => patchStory({ setting: v })} options={STORY_SETTING_BY_GENRE[story.genre] || STORY_SETTING_OPTIONS} /></Field>

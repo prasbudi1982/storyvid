@@ -1,0 +1,365 @@
+RENCANA PERUBAHAN: GAMBAR/VIDEO SEBAGAI LATAR (LAPISAN) 2D
+===========================================================
+Tanggal  : 2026-12-09 (diperbarui: keputusan "semua efek boleh berlaku")
+Status   : RENCANA. Belum ada kode yang diubah untuk fitur ini.
+Dasar    : pembacaan main.py, storyvid/renderer.py, storyvid/hybrid2d.py,
+           storyvid/board2d.py (kelas Board2D), storyvid/collage.py, app.py,
+           CeritaTab.jsx, GenerateForm.jsx, constants.js.
+           Butir bertanda [PERIKSA] belum dibaca dan harus dicek dulu.
+
+KEPUTUSAN
+---------
+Semua efek boleh berlaku pada latar gambar/video di bawah papan 2D:
+Cinematic (Ken Burns, grade, bloom, grain, letterbox), vignette,
+animasi area, efek film papan (post), dan zoom tahan-frame video.
+Aturan pengecualian lama untuk video (Ken Burns dimatikan) TIDAK berlaku
+untuk backdrop.
+
+TUJUAN
+------
+Gambar diam, kumpulan frame, atau video dari aset bisa menjadi latar di
+bawah papan presentasi 2D (kotak, tabel, panah, sorotan), bukan hanya
+"kartu foto" di atas kertas papan seperti sekarang.
+
+KONDISI SEKARANG
+----------------
+- Sumber latar: "file" (gambar/video) atau "2d" (digambar otomatis).
+- Untuk sumber "file", opsi "Gabung 2D" (bg_mix) hanya: off, card, collage.
+  card    = foto jadi kartu di papan (main.py: _apply_bg_mix).
+  collage = objek PNG di atas kertas; latar gambar diam sudah bisa
+            (collage.bg = image), video belum.
+- Board2D sudah punya mode overlay=True: hanya elemen papan di kanvas
+  transparan. Dipakai hybrid2d.HybridBoard untuk ditumpuk di atas adegan
+  cerita yang diredupkan (dim) dengan warna latar tema papan.
+- renderer.py, _content_frame: untuk scene 2D, frame = scene2d.frame(t),
+  lalu _area_effects, _kenburns, _hold_zoom, transisi, _cinematic, teks.
+- Batasan yang ada sekarang (harus diubah untuk backdrop):
+  * _kenburns() langsung kembali bila self.scene2d tidak None (latar 2D
+    tanpa Ken Burns).
+  * _cine_from(fx, bg_kind) mematikan Ken Burns bila bg_kind == "video".
+  * bg_kind untuk scene 2D selalu "2d" dan bg_frames dikosongkan
+    (self.bg_frames = [] setelah scene2d dibuat).
+- Yang SUDAH berlaku di latar 2D tanpa perubahan: grade, bloom, grain,
+  letterbox (_cinematic dipanggil setelah scene2d.frame), vignette, animasi
+  area dari elemen papan, dan efek film papan (post).
+
+PENDEKATAN
+----------
+Nilai baru bg_mix = "backdrop" ("Gambar/video jadi latar papan").
+Kelas baru BackdropBoard, meniru HybridBoard, tetapi lapisan dasarnya
+adalah gambar/video aset, bukan adegan cerita. Papan tetap Board2D dengan
+overlay=True.
+
+Prinsip efek: efek gerak (Ken Burns, zoom tahan-frame) dikenakan pada
+LAPISAN DASAR saja, sebelum papan ditumpuk. Jika dikenakan pada hasil
+gabungan, teks dan kotak papan ikut bergeser dan buram. Efek warna dan
+tekstur (grade, bloom, grain, letterbox, vignette, post) tetap pada hasil
+gabungan seperti sekarang.
+
+Prinsip pemakaian ulang: jangan menulis ulang pembacaan frame. Renderer
+sudah punya _bg_image(t, ts, lip) (mode fps, sentence, lipsync, tahan
+frame pintar, loop). BackdropBoard menerima fungsi dasar dari renderer
+(base_fn), sehingga gambar diam, kumpulan frame, dan video semuanya
+terdukung dengan kode yang sudah teruji.
+
+Gaya cerita siluet dan hybrid TIDAK termasuk fase 1.
+
+FASE 1: PAPAN + GAMBAR DIAM + FRAME + VIDEO
+--------------------------------------------
+1. storyvid/assets.py  [PERIKSA]
+   - Tambah "backdrop" ke konstanta BG_MIX (dipakai app.py baris 1638
+     untuk validasi settings dan baris 2178 untuk payload render).
+
+2. storyvid/backdrop2d.py (BARU)
+   - Kelas BackdropBoard dengan antarmuka yang sama seperti HybridBoard:
+     frame(t), title_frame(t), fit_title_timeline(dur), anim_areas(),
+     title_scene, _title_end.
+   - Isi: Board2D(..., overlay=True) + atribut base_fn(t) -> gambar RGB
+     (diisi renderer). Bila base_fn kosong, pakai gambar polos tema papan.
+   - Komposit: dasar -> redup (blend dengan board.theme["bg"], naik
+     bertahap saat elemen papan pertama muncul, logika sama dengan
+     HybridBoard._dim_at; bila praktis, pindahkan ke fungsi bersama) ->
+     alpha_composite papan.
+   - Efek film (post) dipasang sekali pada hasil gabungan, seperti hybrid.
+   - Kartu judul (title_frame): dasar diredupkan penuh, tanpa elemen papan.
+
+3. main.py
+   - Fungsi baru _apply_bg_backdrop(sc, n), dipanggil berdampingan dengan
+     _apply_bg_mix (sekitar baris 1403). Syarat: bg_mix == "backdrop",
+     bg_source == "file", bukan mode film (_narration_off), dan bg scene
+     ada (gambar, frame, atau video). Bila tidak, catat log dan kembali ke
+     latar biasa, seperti perilaku card/collage.
+   - Set bg_source = "2d" agar jalur papan terpakai, dan simpan penanda
+     di scene (mis. sc["_backdrop"] = True) sebelum bg_source diubah.
+   - Papan disusun lewat jalur yang sama dengan scene 2D biasa
+     (spesifikasi papan dari AI / cache / heuristik), tanpa kartu foto.
+   - Bila bg2d_style = story atau hybrid: abaikan backdrop, catat log.
+   - Cek pilihan choices di argparse (baris 1150) ikut assets.BG_MIX.
+
+4. storyvid/renderer.py
+   - Setelah scene2d dibuat (sekitar baris 1503-1513): bila scene
+     membawa penanda backdrop, buat BackdropBoard (bukan Board2D) dan
+     JANGAN kosongkan bg_frames; pertahankan bg_kind asli file
+     (image / frames / video) di variabel terpisah, mis. self.bk_kind.
+   - _cine_from(self.effects, bg_kind): untuk backdrop beri bg_kind "image"
+     agar Ken Burns tidak dimatikan pada video.
+   - _kenburns(): lewati pengecualian scene2d bila backdrop; tetapi
+     JANGAN dipanggil pada gambar gabungan. Pindahkan pemanggilannya ke
+     base_fn: base_fn(t) = _bg_image(...) -> _kenburns -> _hold_zoom.
+   - _content_frame: untuk backdrop, lewati _kenburns dan _hold_zoom pada
+     hasil gabungan (sudah dikerjakan di base_fn); _area_effects tetap
+     pada gabungan (area berasal dari elemen papan).
+   - Kartu judul scene (_title_phase_frame): scene2d.title_frame(t) sudah
+     dipakai; TitleFx tetap menambah efek cinematic di atasnya.
+   - base_fn butuh nilai lip (env_lip[i]); beri parameter i, bukan hanya t.
+   - Transisi masuk scene memakai self.bg_raw = frame judul; pastikan
+     tidak terjadi lompatan antara kartu judul dan frame pertama konten.
+
+5. app.py
+   - Baris 262: allow_empty tidak perlu mencakup "backdrop"; backdrop
+     membutuhkan bg.
+   - Baris 446 dan 471: sudah meneruskan bg_mix; pastikan "backdrop" lolos.
+   - Baris 2178: _choice(bg_mix, assets.BG_MIX) otomatis menerima nilai baru.
+   - Baris 2847 dan 2872 (endpoint pratinjau, photo_card / kolase)
+     [PERIKSA]: tambah cabang backdrop atau tampilkan pesan bahwa
+     pratinjau memakai render penuh.
+   - Parameter baru bg2d_dim (redup 0 sampai 0.85) di payload, dengan
+     validasi seperti hybrid2d.clean_dim.
+   - _clean_video_settings (sekitar baris 1614-1640): izinkan bg2d_dim.
+
+6. Frontend
+   - constants.js: tambah ["backdrop", "Gambar/video jadi latar papan"]
+     ke BG_MIX_OPTIONS.
+   - GenerateForm.jsx: state bg2dDim (bawaan 0.4); masukkan ke
+     buildPayload (bg2d_dim), applyVideoSettings, dan buildStoryObj.
+   - storyExport.js (buildStoryJson) [PERIKSA]: simpan dan baca bg2d_dim.
+   - CeritaTab.jsx:
+     * hint "Gabung 2D": tambah penjelasan backdrop.
+     * kondisi tampil kartu papan (baris 216): sertakan
+       bgSource === "file" && bgMix === "backdrop".
+     * Slider "Redup latar" (0 sampai 85%), tampil hanya untuk backdrop.
+   - Pemilihan gambar/video tetap lewat tab Aset dan tab Scene seperti
+     sekarang; tidak perlu pemilih baru.
+   - Tab Scene [PERIKSA SceneForm.jsx]: kontrol Cinematic per scene
+     (Ken Burns dan lainnya) harus tetap aktif dan tidak disembunyikan
+     saat bgMix = backdrop.
+
+7. Cache render  [PERIKSA storyvid/scenecache.py]
+   - Kunci cache scene harus memuat nama dan tanda file latar (ukuran,
+     waktu ubah), nilai dim, bg_mix, dan setelan efek. Kalau tidak, scene
+     lama bisa terpakai setelah latar diganti.
+
+8. Dokumentasi
+   - Tambah catatan di PATCH_NOTES.md.
+   - Tambah satu baris di README bila ada daftar fitur 2D.
+   - Perbarui AUDIT_UI_DUPLIKAT.txt, temuan #3: Cinematic kini berlaku
+     di latar 2D backdrop.
+
+FASE 2 (TERPISAH, SETELAH FASE 1 STABIL)
+----------------------------------------
+- Kolase: dukungan video untuk collage.bg (sekarang hanya gambar diam).
+- Cerita siluet dan hybrid: butuh mode render tokoh dan efek tanpa latar
+  prosedural (transparan) di story2d.StoryBoard. Ini refactor besar;
+  ukur dulu sebelum berkomitmen.
+- Efek Ken Burns pada latar 2D prosedural (bukan backdrop): masih mati.
+
+RISIKO DAN CATATAN
+------------------
+- Kontras teks: papan memakai warna tema. Di atas foto terang, tulisan
+  bisa tak terbaca. Mitigasi: redup bawaan 40%, dan teks papan tetap
+  memakai warna tema.
+- Ken Burns + video: gerak kamera di atas video yang sudah bergerak bisa
+  terasa berlebihan atau menimbulkan rasa mual. Karena diizinkan, beri
+  nilai bawaan kb_amount kecil dan biarkan pengguna menurunkannya.
+- Ken Burns pada dasar membuat tepi gambar terpotong; elemen papan tidak
+  ikut bergerak, jadi tidak ada risiko teks buram.
+- Waktu render: video menambah pembacaan frame tiap detik; ekstraksi
+  frame video sudah ada (list_bg_video_frames) tetapi perlu diukur.
+  Ken Burns, grade, bloom, dan grain pada frame penuh menambah beban.
+- Memori: jangan memuat semua frame video ke RAM; baca per frame.
+- Video lebih pendek dari narasi: gunakan aturan tahan/loop yang sudah
+  ada (video_end, mid_hold, vid_hold) lewat _bg_image.
+- Mode film (narasi mati) tidak didukung, sama seperti card dan collage.
+- Frame video yang sama dipakai kartu judul (frame pertama) agar tidak
+  terjadi lompatan visual saat judul selesai.
+- Animasi area (zoom, api, hujan, dll.) berasal dari elemen papan, bukan
+  dari isi foto/video; area tidak ditentukan AI dari gambar.
+
+PENGUJIAN
+---------
+1. Gambar diam + papan: dim 0, 40%, 85%; teks terbaca; kartu judul tampil.
+2. Efek: tiap satu dinyalakan terpisah pada backdrop (Ken Burns zoom_in,
+   grade, bloom, grain, letterbox, vignette, animasi area, post papan).
+   Pastikan papan tidak ikut bergeser saat Ken Burns.
+3. Video lebih pendek dari narasi (tahan frame, zoom tahan), video lebih
+   panjang dari narasi, dan video + Ken Burns.
+4. Kumpulan frame (mode fps, sentence, lipsync) sebagai dasar.
+5. Scene tanpa bg, bg salah nama, dan mode film: kembali ke latar biasa
+   dengan pesan log yang jelas.
+6. Gaya 2D story dan hybrid dengan backdrop: diabaikan, ada log.
+7. Simpan dan muat ulang cerita (JSON): bg_mix dan bg2d_dim kembali utuh.
+8. Ganti file latar lalu render ulang: cache tidak memakai hasil lama.
+9. Regresi: bg_mix off, card, dan collage tetap sama seperti sebelumnya;
+   latar 2D prosedural tetap tanpa Ken Burns.
+10. Folder tests/ [PERIKSA]: tambah tes untuk komposit BackdropBoard
+    (ukuran frame, redup, base_fn) bila kerangka tes ada.
+11. npm run build di frontend tanpa error.
+
+URUTAN KERJA YANG DISARANKAN
+(Status tiap tahap ditulis di bagian CATATAN PROGRES di akhir file.)
+----------------------------
+a. assets.py + app.py (nilai baru, validasi, parameter dim).
+b. backdrop2d.py dengan gambar diam saja, uji lewat render satu scene.
+c. main.py + renderer.py (sambungkan jalur, base_fn, pindahkan Ken Burns
+   ke lapisan dasar).
+d. Uji video, frame, dan efek satu per satu.
+e. Frontend (pilihan, slider, simpan/muat).
+f. Cache, dokumentasi, regresi.
+
+PERTANYAAN TERBUKA
+------------------
+1. [DIPUTUSKAN] Semua efek boleh berlaku pada backdrop.
+2. Redup bawaan 40% sudah cocok, atau perlu bawaan per tema papan?
+3. Perlu pilihan "tanpa redup" untuk video yang memang gelap?
+   (Slider 0% sudah mencakup ini; cukup pastikan 0 tidak menambah scrim.)
+
+CATATAN PROGRES
+===============
+
+[SELESAI] Tahap a - nilai baru dan parameter di backend (2026-12-09)
+  Perubahan:
+  - storyvid/assets.py: BG_MIX kini (off, card, collage, backdrop).
+  - storyvid/assets.py: normalisasi scene menambah bg2d_dim (0..0.85,
+    bawaan 0.4; angka lebih dari 1 dianggap persen).
+  - app.py: _clean_video_settings menerima bg2d_dim (0..0.85).
+  - app.py: payload render membaca bg2d_dim (bawaan 0.4) dan meneruskannya
+    ke tiap scene (sc["bg2d_dim"]).
+  Pengecekan:
+  - py_compile app.py dan storyvid/assets.py: lolos.
+  - assets.BG_MIX terbaca benar saat diimpor.
+  Dampak yang sengaja dibiarkan:
+  - bg_mix=backdrop sudah lolos validasi, tetapi main.py belum punya
+    cabangnya, jadi untuk sementara render memakai latar biasa (sama
+    seperti off).
+  - app.py baris 262 (allow_empty) tidak diubah: backdrop memang butuh bg.
+  - Endpoint pratinjau (app.py sekitar baris 2847 dan 2872) belum disentuh
+    [PERIKSA di tahap c].
+  Belum diuji: render sungguhan (belum ada logika backdrop).
+
+[SELESAI] Tahap b - kelas BackdropBoard (gambar diam + base_fn) (2026-12-09)
+  Perubahan:
+  - storyvid/backdrop2d.py (BARU): BackdropBoard, clean_dim, load_still.
+    Antarmuka sama dengan Board2D/HybridBoard (frame, title_frame,
+    fit_title_timeline, anim_areas, title_scene, _title_end).
+    Dasar: gambar diam (base_image / set_base_image) atau fungsi
+    base_fn(t) untuk video/frame (diisi renderer di tahap c/d).
+    Redup memakai warna latar tema papan, naik bertahap saat elemen
+    papan pertama muncul. Efek film (post) dipasang sekali pada hasil
+    gabungan. Kartu judul = dasar diredupkan penuh.
+  - storyvid/board2d.py: Board2D.__init__ menerima stage_ratio (opsional).
+    Mode overlay bawaan tetap 0.42 (hybrid tidak berubah); backdrop
+    memakai STAGE_RATIO penuh (0.64) agar papan memakai tinggi panggung
+    normal, bukan hanya 42% atas layar.
+  Pengecekan (skrip uji manual, 270x480):
+  - Ukuran dan mode frame benar (RGB).
+  - Redup 0.5 pada foto merah: piksel pojok sebelum papan (200,40,40),
+    sesudah (116,51,46); kartu judul sama dengan setelah redup.
+  - dim 0: dasar tidak berubah. base_fn dipanggil dan dipakai. Tanpa dasar:
+    dasar = warna tema papan. clean_dim: 40 -> 0.4, 0.9 -> 0.85, "x" -> 0.4.
+  Koreksi rencana:
+  - Board2D.anim_areas() selalu mengembalikan [] (papan presentasi tidak
+    punya zoom area). Jadi di backdrop tidak ada "animasi area"; poin itu
+    di bagian RISIKO dan PENGUJIAN tidak berlaku. Efek yang tetap berlaku:
+    Ken Burns pada dasar, zoom tahan-frame, grade, bloom, grain,
+    letterbox, vignette, efek film papan.
+  Tes resmi: tests/test_backdrop.py (14 pemeriksaan, semua lolos; ikut
+  gaya tests/test_hybrid.py). Skrip uji sementara sudah dihapus.
+  Belum: dihubungkan ke main.py / renderer.py (tahap c).
+
+[SELESAI] Tahap c - sambungkan ke main.py dan renderer.py (2026-12-10)
+  Perubahan:
+  - main.py: _apply_bg_backdrop(sc, n), dipanggil setelah _apply_bg_mix.
+    Aktif bila bg_mix=backdrop, sumber file, bukan mode film, gaya papan,
+    dan ada gambar/frame/video bg. Selain itu dilewati dengan log dan
+    kembali ke latar biasa. Saat aktif: sc["_backdrop"]=True dan
+    bg_source diubah ke "2d" (jalur papan).
+  - storyvid/renderer.py:
+    * import backdrop2d; self._bk; bg_kind scene backdrop = jenis asli file
+      (image | frames | video), bukan "2d".
+    * Cabang baru sebelum hybrid: membuat BackdropBoard dengan base_fn =
+      _backdrop_base dan base_post = _backdrop_post.
+    * _backdrop_base(t): gambar diam (di memori) / frame / video lewat
+      _bg_image (aturan fps, kalimat, lipsync, tahan frame yang sudah ada),
+      lalu Ken Burns dan zoom tahan-frame. Hanya lapisan dasar.
+    * _backdrop_post: letterbox pada dasar SETELAH diredupkan (bar tetap
+      hitam, papan digambar di atasnya).
+    * bg_frames tidak lagi dikosongkan untuk backdrop; _hold_zoom pada hasil
+      gabungan dilewati untuk backdrop (dikerjakan di dasar).
+  - Temuan: renderer sengaja mematikan Ken Burns dan letterbox untuk SEMUA
+    scene 2D (agar teks papan di ~3,5% tinggi atas tidak terpotong). Itu
+    tetap berlaku pada hasil gabungan. Untuk backdrop, keduanya dikenakan
+    pada lapisan dasar saja. Grade, bloom, grain, vignette, efek film papan
+    tetap pada hasil gabungan seperti latar 2D lain.
+  Pengecekan:
+  - py_compile main.py, renderer.py, backdrop2d.py, app.py: lolos.
+  - tests/test_backdrop.py: SEMUA LOLOS (termasuk SceneRender dengan
+    gambar diam, _apply_bg_backdrop, _clean_video_settings, _params_from,
+    _build_cmd).
+  - Regresi: test_hybrid, test_board_math, test_stiker: lulus.
+    test_kolase: GAGAL di pembersihan berkas sementara (PermissionError
+    WinError 32, berkas gambar masih terkunci Windows). Saya jalankan juga
+    pada salinan kode HEAD (tanpa perubahan saya) dan gagal serupa, jadi ini
+    masalah lingkungan Windows yang sudah ada, bukan akibat fitur ini.
+    test_cerita dan test_keypop belum dijalankan.
+  Kekeliruan sempat terjadi: satu baris (i = int(round(t * self.fps))) di
+  _backdrop_base terhapus tak sengaja oleh penggantian teks, lalu dipulihkan
+  sebelum uji dijalankan.
+
+[SELESAI] Tahap d - video dan kumpulan frame sebagai dasar (2026-12-10)
+  Perubahan: tidak ada kode baru; _backdrop_base sudah memakai _bg_image
+  sehingga video dan frame ikut terdukung sejak tahap c. Tahap ini berisi
+  pengujian dan koreksi uji.
+  Pengujian (tests/test_backdrop.py, tanpa ffmpeg: frame video disiapkan
+  langsung di cache assets/cache_bg_video/<nama>_fps10 dan berkas .mp4
+  penanda):
+  - Video: backdrop aktif, 20 frame terbaca, bg_frames tidak dikosongkan.
+  - Ken Burns tetap boleh di atas video (_bk_cine, bukan aturan lama);
+    hasil gabungan tetap tanpa Ken Burns.
+  - Dasar berganti mengikuti waktu; video lebih pendek dari narasi:
+    vid_hold = akhir klip; zoom tahan-frame hanya pada dasar.
+  - Kumpulan frame (assets/bg/<nama>/bg_0.png...): dasar berganti frame.
+  Koreksi uji: awalnya satu pemeriksaan gagal karena frame uji berwarna
+  polos sehingga zoom tidak mengubah piksel; frame diganti gradasi dan
+  pemeriksaan tahan-frame memakai scene tanpa Ken Burns agar tidak
+  tercampur. Kode fitur tidak diubah.
+  Belum diuji: video MP4 sungguhan dengan ffmpeg, render penuh lewat
+  main.py (audio, transisi, kartu judul), kecepatan render, mode video
+  smart-hold (main.py _plan_video_hold dilewati karena bg_source jadi
+  "2d"; renderer memakai tahan frame akhir bila klip lebih pendek).
+
+[SELESAI] Tahap d (lanjutan) - MP4 sungguhan dengan ffmpeg (2026-12-10)
+  - Pratinjau (/api/preview, video dan frames) dan render penuh main.py
+    berhasil dengan klip 2 detik dan narasi dummy 8,5 detik.
+  - Bug ditemukan dan diperbaiki di app.py _purge_video_cache: nama folder
+    cache dihitung dengan ekstensi (klip_mp4, bukan klip), sehingga video
+    pengganti bernama sama memakai frame lama. Tes ditambahkan.
+  Belum: dilihat dengan mata, TTS asli, pembanding kecepatan render, smart-hold.
+
+[SELESAI] Tahap e - frontend (2026-12-10)
+  - constants.js, CeritaTab.jsx (opsi, hint, slider "Redup latar", kartu
+    papan), GenerateForm.jsx, storyExport.js, PromptPanel.jsx (label).
+  - SceneForm tidak diubah: kontrol Cinematic hanya disembunyikan untuk
+    sumber 2D, sedangkan backdrop memakai sumber file.
+  - npm run build lolos; ekspor JSON -> _clean_video_settings: bg_mix dan
+    bg2d_dim utuh (0 dan 0,65). Belum diklik di browser.
+
+[SELESAI] Tahap f - cache, pratinjau, dokumentasi (2026-12-10)
+  - scenecache.py tidak diubah: kunci sudah memuat isi scene, tanda file
+    assets/bg, dan hash kode. Diuji dengan --scene-cache: ulang = dipakai,
+    redup / video diganti = kunci baru.
+  - /api/preview tidak perlu diubah. /api/scene-prompts (baris yang dulu
+    disebut "pratinjau") adalah pembuat prompt gambar; tidak diubah.
+  - PATCH_NOTES.md, README.md, AUDIT_UI_DUPLIKAT.txt diperbarui.
+  Tes: backdrop, hybrid, board_math, stiker, keypop, cerita lulus; kolase
+  gagal 1 (PermissionError WinError 32 saat hapus projek sementara, sama
+  seperti sebelumnya). card/collage/off belum dirender manual.

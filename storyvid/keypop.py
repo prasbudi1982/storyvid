@@ -165,7 +165,8 @@ def render(lines, font, fs, item, accent=None, seed=0):
         return sh.filter(ImageFilter.GaussianBlur(blur))
 
     if style == "plain":
-        col = accent or (fill if item["color"] != "white" else (255, 255, 255))
+        # "black" diganti putih: huruf hitam berkontur hitam tidak terbaca
+        col = accent or (fill if item["color"] not in ("white", "black") else (255, 255, 255))
         sw = max(3, int(round(fs * 0.09)))
         put_text(d, (0, 0, 0, 140), sw * 0.6, sw * 0.8, sw, (0, 0, 0, 140))
         put_text(d, (*col, 255), 0, 0, sw, (0, 0, 0, 255))

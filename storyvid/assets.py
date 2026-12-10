@@ -738,8 +738,18 @@ def sanitize_story(story, bg_names=()):
         sc["bg2d_counter"] = bct if bct in ("on", "off") else ""            # kosong = ikut spesifikasi (bawaan hidup)
         bsl = str(sc.get("bg2d_slide") or "").strip().lower()
         sc["bg2d_slide"] = "on" if bsl == "on" else ""                      # slide papan: kosong = mati (semua elemen di satu papan)
+        bfr = str(sc.get("bg2d_frame") or "").strip().lower()
+        sc["bg2d_frame"] = bfr if bfr in ("off", "phone", "tablet", "window", "card") else ""   # wadah: kosong = ikut AI
+        bst = str(sc.get("bg2d_steps") or "").strip().lower()
+        sc["bg2d_steps"] = bst if bst in ("on", "off") else ""   # badge langkah: kosong = ikut AI
         sc["bg2d_enter"] = fx_cv.norm_enter(sc.get("bg2d_enter")) or ""     # cara kartu masuk: kosong = ikut spesifikasi
         sc["bg2d_post"] = fx_cv.canon_preset(sc.get("bg2d_post"))           # tampilan film papan: film | cinema | vintage | warm | soft | musafir
+        try:                                                                  # redup latar gambar/video di bawah papan (bg_mix=backdrop): 0..0.85
+            _dv = float(sc.get("bg2d_dim"))
+            _dv = _dv / 100.0 if _dv > 1.0 else _dv
+            sc["bg2d_dim"] = round(max(0.0, min(0.85, _dv)), 3)
+        except (TypeError, ValueError):
+            sc["bg2d_dim"] = 0.4
         # Efek suara (nama file di assets/sfx); kosong = tanpa suara
         for _k in ("transition_sfx", "title_transition_sfx", "frame_sfx"):
             sc[_k] = os.path.basename(str(sc.get(_k) or "").strip())
@@ -907,7 +917,7 @@ DEFAULT_TEXT_POS = "bottom-center"
 AREA_EFFECTS = ("auto", "zoom", "none")
 # Sumber latar scene: "file" = gambar/video dari aset; "2d" = digambar otomatis dari isi cerita (scene2d).
 BG_SOURCES = ("file", "2d")
-BG_MIX = ("off", "card", "collage")   # gabung bg gambar + 2D: off | card (foto jadi kartu di papan) | collage (kolase objek obj_scene_<n>_<k>)
+BG_MIX = ("off", "card", "collage", "backdrop")   # gabung bg gambar + 2D: off | card (foto jadi kartu di papan) | collage (kolase objek obj_scene_<n>_<k>) | backdrop (gambar/video jadi latar papan)
 BG2D_PALETTES = ("auto",) + tuple(_scene2d.PALETTES)
 BG2D_STYLES = ("board", "story", "hybrid")         # gaya latar 2D: board = papan presentasi | story = cerita | hybrid = papan transparan di atas cerita
 STORY_GENRES = ("horror", "noir", "fairy", "fantasy", "education")

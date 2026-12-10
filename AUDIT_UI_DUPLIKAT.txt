@@ -1,0 +1,60 @@
+AUDIT UI: DUPLIKAT / TUMPANG TINDIH FUNGSI
+==========================================
+Dasar: pembacaan kode frontend (CeritaTab, TampilanTab, SceneForm, AudioTab,
+GenerateForm, constants.js) dan beberapa cek ke backend. Perilaku renderer
+untuk tiap opsi belum diuji. Tanggal: 2026-12-09.
+
+1. "AI atur gaya video" (centang) dan "Gaya video" (dropdown)
+   Lokasi : CeritaTab.jsx, kartu "Tema Cerita"
+   Masalah: dropdown "Gaya video" sudah punya pilihan bawaan "Otomatis (AI)",
+            jadi centang aiStyle melakukan hal yang sama.
+   Saran  : hapus centang, pakai dropdown saja.
+
+2. Dua pemilih gambar judul di tab Tampilan
+   Lokasi : TampilanTab.jsx, kartu "Gambar Judul"
+   Masalah: "Gambar opening" (selectedTitleMedia) dan "Gambar pre-roll"
+            (centang selTitle dari tab Aset) sama-sama mengisi gambar kartu
+            judul. Di payload dikirim sebagai title_images dan title_bg.
+   Saran  : satu pemilih saja.
+
+3. "Tampilan film" dan "Cinematic"
+   Lokasi : CeritaTab.jsx (bg2dPost, BOARD_POST_OPTIONS) dan CineControls
+            (CINE_GRADE_OPTS, grain, vignette, letterbox, bloom)
+   Masalah: efek yang sama ada di dua sistem: vignette, grain, warna hangat,
+            sepia/vintage, teal.
+   Saran  : cek apakah Cinematic ikut berlaku di latar 2D. Kalau tidak,
+            gabungkan ke satu sistem.
+   Pembaruan 2026-12-10: pada latar papan gambar/video (bg_mix=backdrop),
+            Cinematic berlaku (Ken Burns dan letterbox pada lapisan latar).
+
+4. Kolase objek dan Stiker hidup
+   Lokasi : CollageObjects.jsx dan StickerCard.jsx; opsi di constants.js
+            (COLLAGE_ENTER/MOTION_OPTIONS dan STICKER_ENTER/MOTION_OPTIONS)
+   Masalah: pilihan masuk dan gerak hampir sama (pop, slide, fade, float,
+            wobble, pulse) dan sama-sama muncul saat kata pemicu diucapkan.
+   Catatan: baru terlihat dari daftar opsi; kodenya belum dibaca penuh.
+
+5. Tiga transisi untuk detik awal video
+   Lokasi : CeritaTab.jsx "Transisi awal" (openTransition),
+            TampilanTab.jsx "Transisi ke scene 1" (introTransition),
+            SceneForm.jsx "Transisi Masuk" scene 1 (transition_in)
+   Saran  : satukan menjadi satu pengaturan.
+
+6. Dua "Quote style"
+   Lokasi : TampilanTab.jsx, kartu "Gaya Intro" (introQuote, centang banyak)
+            dan kartu "Narasi" (quoteStyle, dropdown)
+   Masalah: isi pilihannya sama (bg-shade, left-border, italic-quote).
+
+7. Daftar animasi teks yang sama dipakai berulang
+   Lokasi : INTRO_ANIM_OPTIONS dipakai untuk intro, hook, dan quote scene
+            (CeritaTab.jsx); "Efek" judul scene (TITLE_EFFECT_LABEL) isinya
+            hampir sama (fade, slide_up, zoom, blur_in, typewriter).
+   Saran  : satu daftar bersama, satu tempat pengaturan.
+
+8. Tiga jalur zoom
+   Lokasi : Ken Burns di Cinematic (CINE_KB_OPTS), "Zoom penuh layar" di
+            Animasi area (AREA_EFFECT_OPTIONS), dan "Kamera pelan mendekat"
+            di Cerita 2D (story.camera)
+   Catatan: zoom pada latar 2D sudah diminta dinonaktifkan.
+
+Belum diperiksa: StickerCard.jsx, CollageObjects.jsx, PromptPanel.jsx, tab Aset.

@@ -72,6 +72,7 @@ export const KEYPOP_STYLE_IDS = KEYPOP_STYLE_OPTIONS.map(([id]) => id);
 export const BG_MIX_OPTIONS = [
   ["off", "Tidak (gambar/video penuh)"],
   ["card", "Kartu foto di papan 2D"],
+  ["backdrop", "Gambar/video jadi latar papan"],
   ["collage", "Kolase objek (obj_scene)"],
 ];
 export const BG_SOURCE_OPTIONS = [
@@ -82,7 +83,7 @@ export const BOARD_THEME_OPTIONS = [
   ["", "Otomatis dari cerita"],
   ["chalk", "Papan tulis hijau"], ["paper", "Kertas kotak-kotak"], ["slide", "Slide bersih"], ["dark", "Gelap"],
   ["whiteboard", "Papan putih (spidol)"], ["blueprint", "Cetak biru (blueprint)"], ["sticky", "Mading (kertas tempel)"],
-  ["comic", "Komik (panel)"], ["notebook", "Buku catatan (bergaris)"],
+  ["comic", "Komik (panel)"], ["notebook", "Buku catatan (bergaris)"], ["modern", "Modern (datar)"],
 ];
 
 export const SCRIPT_FORMAT_FALLBACK = [
@@ -303,6 +304,14 @@ export const BOARD_POST_OPTIONS = [
 
 export const BOARD_SLIDE_OPTIONS = [
   ["", "Mati: semua elemen di satu papan"], ["on", "Hidup: slide bergantian + efek panah"],
+];
+
+export const BOARD_FRAME_OPTIONS = [
+  ["", "Otomatis dari cerita"], ["off", "Tanpa wadah"], ["phone", "Ponsel"], ["tablet", "Tablet"], ["window", "Jendela aplikasi"], ["card", "Kartu"],
+];
+
+export const BOARD_STEPS_OPTIONS = [
+  ["", "Otomatis dari cerita"], ["on", "Selalu tampilkan"], ["off", "Sembunyikan"],
 ];
 
 export const INTRO_QUOTE_OPTIONS = [

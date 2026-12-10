@@ -1,0 +1,292 @@
+{
+  "theme": "Pemilihan Wakil Presiden 2026",
+  "intro_text": "",
+  "pengaturan_video": {
+    "size": "540x960",
+    "fps": 24,
+    "bg_source": "2d",
+    "bg2d_style": "hybrid",
+    "bg2d_board_theme": "chalk",
+    "hook_mode": "off",
+    "open_mode": "title",
+    "open_anim": "fade",
+    "cold_open": false,
+    "recap_mode": "off"
+  },
+  "scenes": [
+    {
+      "title": "Wapres Baru",
+      "text": "Tanggal 11 Desember 2026, MPR dijadwalkan memilih wakil presiden baru. Tapi bukan rakyat yang mencoblos.",
+      "bg_source": "2d",
+      "bg2d_style": "hybrid",
+      "bg2d_board_theme": "chalk",
+      "anim": "karaoke",
+      "area_effect": "none",
+      "scene2d": {
+        "style": "hybrid",
+        "dim": 0.5,
+        "story": {
+          "genre": "education",
+          "setting": "parliament",
+          "time": "day",
+          "characters": [
+            {
+              "id": "t0",
+              "kind": "man",
+              "x": 0.25,
+              "pose": "stand"
+            },
+            {
+              "id": "t1",
+              "kind": "woman",
+              "x": 0.75,
+              "pose": "stand"
+            }
+          ]
+        },
+        "board": {
+          "style": "board",
+          "theme": "chalk",
+          "elements": [
+            {
+              "type": "box",
+              "id": "a",
+              "text": "11 Desember 2026",
+              "sentence": 0,
+              "color": "orange"
+            },
+            {
+              "type": "box",
+              "id": "b",
+              "text": "Dipilih oleh MPR",
+              "sentence": 1,
+              "color": "blue"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "title": "Kenapa Kosong?",
+      "text": "Pada 12 November, Gibran menyatakan berhenti atas permintaan sendiri. Ia membantah keputusan itu terkait polemik ijazah. Pada 23 November, Presiden mengusulkan dua nama.",
+      "bg_source": "2d",
+      "bg2d_style": "hybrid",
+      "bg2d_board_theme": "chalk",
+      "anim": "karaoke",
+      "area_effect": "none",
+      "scene2d": {
+        "style": "hybrid",
+        "dim": 0.5,
+        "story": {
+          "genre": "education",
+          "setting": "office",
+          "time": "day",
+          "characters": [
+            {
+              "id": "w0",
+              "kind": "man",
+              "x": 0.2,
+              "pose": "stand"
+            },
+            {
+              "id": "w1",
+              "kind": "woman",
+              "x": 0.8,
+              "pose": "stand"
+            }
+          ]
+        },
+        "board": {
+          "style": "board",
+          "theme": "chalk",
+          "elements": [
+            {
+              "type": "box",
+              "id": "a",
+              "text": "12 Nov: Gibran berhenti",
+              "sentence": 0,
+              "color": "orange"
+            },
+            {
+              "type": "box",
+              "id": "b",
+              "text": "Atas permintaan sendiri",
+              "sentence": 1,
+              "color": "blue"
+            },
+            {
+              "type": "box",
+              "id": "c",
+              "text": "23 Nov: 2 nama diusulkan",
+              "sentence": 2,
+              "color": "green"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "title": "Apa Aturannya?",
+      "text": "Menurut Pasal 8 UUD 1945, jika wakil presiden kosong, Presiden mengusulkan dua calon. Lalu MPR memilih satu, paling lambat dalam enam puluh hari.",
+      "bg_source": "2d",
+      "bg2d_style": "hybrid",
+      "bg2d_board_theme": "chalk",
+      "anim": "karaoke",
+      "area_effect": "none",
+      "scene2d": {
+        "style": "hybrid",
+        "dim": 0.5,
+        "story": {
+          "genre": "education",
+          "setting": "parliament",
+          "time": "day",
+          "characters": [
+            {
+              "id": "t0",
+              "kind": "official",
+              "x": 0.5,
+              "pose": "stand"
+            }
+          ]
+        },
+        "board": {
+          "style": "board",
+          "theme": "chalk",
+          "elements": [
+            {
+              "type": "box",
+              "id": "a",
+              "text": "Presiden usul 2 calon",
+              "sentence": 0,
+              "color": "blue"
+            },
+            {
+              "type": "box",
+              "id": "b",
+              "text": "MPR pilih 1",
+              "sentence": 1,
+              "color": "green"
+            },
+            {
+              "type": "arrow",
+              "from": "a",
+              "to": "b",
+              "label": "maks. 60 hari",
+              "sentence": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "title": "Dua Calon",
+      "text": "Calon nomor satu adalah Andi Amran Sulaiman. Calon nomor dua adalah Sugiono.",
+      "bg_source": "2d",
+      "bg2d_style": "hybrid",
+      "bg2d_board_theme": "chalk",
+      "anim": "karaoke",
+      "area_effect": "none",
+      "scene2d": {
+        "style": "hybrid",
+        "dim": 0.5,
+        "story": {
+          "genre": "education",
+          "setting": "assembly",
+          "time": "day",
+          "characters": [
+            {
+              "id": "w0",
+              "kind": "man",
+              "x": 0.2,
+              "pose": "stand"
+            },
+            {
+              "id": "w1",
+              "kind": "woman",
+              "x": 0.8,
+              "pose": "stand"
+            }
+          ]
+        },
+        "board": {
+          "style": "board",
+          "theme": "chalk",
+          "elements": [
+            {
+              "type": "box",
+              "id": "a",
+              "text": "1. Andi Amran Sulaiman",
+              "sentence": 0,
+              "color": "blue"
+            },
+            {
+              "type": "box",
+              "id": "b",
+              "text": "2. Sugiono",
+              "sentence": 1,
+              "color": "blue"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "title": "Menurutmu?",
+      "text": "Siapa pun yang terpilih akan menjabat sampai 2029. Menurutmu, apa tugas pertama wakil presiden baru? Tulis di komentar.",
+      "bg_source": "2d",
+      "bg2d_style": "hybrid",
+      "bg2d_board_theme": "chalk",
+      "anim": "karaoke",
+      "area_effect": "none",
+      "scene2d": {
+        "style": "hybrid",
+        "dim": 0.5,
+        "story": {
+          "genre": "education",
+          "setting": "street",
+          "time": "day",
+          "characters": [
+            {
+              "id": "t0",
+              "kind": "man",
+              "x": 0.2,
+              "pose": "stand"
+            },
+            {
+              "id": "t1",
+              "kind": "woman",
+              "x": 0.5,
+              "pose": "stand"
+            },
+            {
+              "id": "t2",
+              "kind": "child",
+              "x": 0.8,
+              "pose": "stand"
+            }
+          ]
+        },
+        "board": {
+          "style": "board",
+          "theme": "chalk",
+          "elements": [
+            {
+              "type": "box",
+              "id": "a",
+              "text": "Menjabat sampai 2029",
+              "sentence": 0,
+              "color": "green"
+            },
+            {
+              "type": "box",
+              "id": "b",
+              "text": "Tulis pendapatmu",
+              "sentence": 2,
+              "color": "orange"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

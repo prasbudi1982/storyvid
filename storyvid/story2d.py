@@ -28,11 +28,11 @@ SETTINGS = ("forest", "house", "graveyard", "corridor", "bedroom", "road", "vill
             "alley", "office", "street", "rooftop",
             "tale_forest", "castle", "kampung", "meadow",
             "mountain", "magic_forest", "glow_cave", "ruins", "cliff",
-            "classroom", "library", "lab", "campus")
+            "classroom", "library", "lab", "campus", "parliament", "assembly")
 TIMES = ("night", "dusk", "blood_moon", "storm", "dawn", "day")
 KINDS = ("child", "man", "woman", "tall", "ghost", "detective", "femme", "thug",
          "king", "princess", "farmer", "kancil", "tiger", "turtle",
-         "wizard", "knight", "elf", "dragon", "wolf")
+         "wizard", "knight", "elf", "dragon", "wolf", "official")
 POSES = ("stand", "walk", "run", "crouch", "reach", "point", "cover", "tremble", "smoke", "lean", "cheer", "bow", "cast", "howl")
 PROPS = ("window", "lantern", "door", "tombstone", "crow", "eyes", "hand", "candle", "bat",
          "streetlamp", "neon", "blinds", "smoke", "car", "bird", "flower", "chest",
@@ -44,14 +44,14 @@ GENRE_SETTINGS = {"horror": ("forest", "house", "graveyard", "corridor", "bedroo
                   "fairy": ("tale_forest", "castle", "kampung", "meadow"),
                   "fantasy": ("mountain", "magic_forest", "glow_cave", "ruins", "cliff"),
                   "education": ("meadow", "house", "bedroom", "office", "corridor", "street", "alley", "road", "rooftop", "village", "kampung",
-                                "forest", "mountain", "cave", "cliff", "castle", "ruins", "graveyard", "classroom", "library", "lab", "campus")}
+                                "forest", "mountain", "cave", "cliff", "castle", "ruins", "graveyard", "classroom", "library", "lab", "campus", "parliament", "assembly")}
 GENRE_TIMES = {"horror": ("night", "dusk", "blood_moon", "storm"), "noir": ("night", "dusk", "storm"),
                "fairy": ("day", "dawn", "dusk", "night"), "fantasy": ("day", "dawn", "dusk", "night"),
                "education": ("day", "dawn", "dusk", "night")}
 GENRE_KINDS = {"horror": ("child", "man", "woman", "tall", "ghost", "wolf"), "noir": ("detective", "femme", "thug", "man", "woman"),
                "fairy": ("king", "princess", "farmer", "child", "man", "woman", "kancil", "tiger", "turtle", "wolf"),
                "fantasy": ("wizard", "knight", "elf", "dragon", "man", "woman", "child", "wolf"),
-               "education": ("man", "woman", "child", "farmer", "kancil", "tiger", "turtle", "wolf")}
+               "education": ("man", "woman", "child", "official", "farmer", "kancil", "tiger", "turtle", "wolf")}
 GENRE_PROPS = {"horror": ("window", "lantern", "door", "tombstone", "crow", "eyes", "hand", "candle", "bat"),
                "noir": ("streetlamp", "neon", "blinds", "smoke", "car", "window", "door"),
                "fairy": ("lantern", "candle", "bird", "flower", "chest", "window"),
@@ -91,7 +91,7 @@ _COLOR_NAMES = {"merah": (196, 54, 60), "red": (196, 54, 60), "biru": (58, 106, 
                 "merah muda": (226, 120, 164), "pink": (226, 120, 164), "putih": (236, 232, 222), "white": (236, 232, 222),
                 "hitam": (34, 30, 38), "black": (34, 30, 38), "cokelat": (122, 82, 52), "coklat": (122, 82, 52), "brown": (122, 82, 52),
                 "toska": (48, 164, 168), "teal": (48, 164, 168), "abu": (130, 134, 146), "gray": (130, 134, 146), "grey": (130, 134, 146)}
-_OUTFIT = {"king": (160, 38, 62), "princess": (216, 96, 152), "farmer": (178, 140, 72), "child": (72, 132, 204),
+_OUTFIT = {"official": (34, 48, 86), "king": (160, 38, 62), "princess": (216, 96, 152), "farmer": (178, 140, 72), "child": (72, 132, 204),
            "man": (62, 102, 152), "woman": (154, 72, 122), "wizard": (88, 62, 166), "knight": (124, 136, 156), "elf": (52, 146, 94),
            "kancil": (178, 126, 74), "tiger": (224, 136, 42), "turtle": (82, 130, 86), "dragon": (140, 62, 152), "wolf": (118, 122, 136)}
 _HAIR = {"woman": (66, 40, 28), "princess": (224, 172, 72), "elf": (232, 216, 152), "king": (226, 226, 232), "wizard": (226, 226, 232),
@@ -124,7 +124,7 @@ _A_SETTING = {"gang": "alley", "kantor": "office", "kota": "street", "atap": "ro
               "gua_bercahaya": "glow_cave", "gua_kristal": "glow_cave", "gua_ajaib": "glow_cave", "reruntuhan": "ruins", "candi": "ruins",
               "kuil": "ruins", "puing": "ruins",
               "kelas": "classroom", "ruang_kelas": "classroom", "sekolah": "classroom", "perpustakaan": "library",
-              "laboratorium": "lab", "lab": "lab", "kampus": "campus", "halaman_sekolah": "campus", "lapangan": "campus"}
+              "laboratorium": "lab", "lab": "lab", "kampus": "campus", "halaman_sekolah": "campus", "lapangan": "campus", "parlemen": "parliament", "gedung_parlemen": "parliament", "ruang_sidang": "assembly", "sidang": "assembly"}
 _A_TIME = {"malam": "night", "senja": "dusk", "bulan_merah": "blood_moon", "badai": "storm", "hujan": "storm",
            "pagi": "dawn", "fajar": "dawn", "siang": "day", "sore": "dusk"}
 _A_KIND = {"detektif": "detective", "penyelidik": "detective", "preman": "thug", "penjahat": "thug", "wanita_misterius": "femme", "anak": "child", "bocah": "child", "pria": "man", "laki": "man", "lelaki": "man", "wanita": "woman", "perempuan": "woman",
@@ -209,16 +209,16 @@ VIGNETTE = {"horror": 0.88, "noir": 0.88, "fairy": 0.42, "fantasy": 0.50, "educa
 GROUND_Y = {"alley": 0.64, "office": 0.66, "street": 0.62, "rooftop": 0.64, "forest": 0.62, "house": 0.62, "graveyard": 0.62, "corridor": 0.66, "bedroom": 0.64, "road": 0.62, "village": 0.62, "cave": 0.64,
             "tale_forest": 0.64, "castle": 0.66, "kampung": 0.64, "meadow": 0.66,
             "mountain": 0.66, "magic_forest": 0.64, "glow_cave": 0.66, "ruins": 0.64, "cliff": 0.66,
-            "classroom": 0.68, "library": 0.68, "lab": 0.68, "campus": 0.66}
+            "parliament": 0.66, "assembly": 0.68, "classroom": 0.68, "library": 0.68, "lab": 0.68, "campus": 0.66}
 FOG_AMOUNT = {"alley": 0.35, "office": 0.0, "street": 0.25, "rooftop": 0.30, "forest": 0.55, "house": 0.45, "graveyard": 0.70, "corridor": 0.14, "bedroom": 0.0, "road": 0.50, "village": 0.40, "cave": 0.32,
               "tale_forest": 0.24, "castle": 0.12, "kampung": 0.20, "meadow": 0.12,
               "mountain": 0.26, "magic_forest": 0.30, "glow_cave": 0.20, "ruins": 0.22, "cliff": 0.42,
-              "classroom": 0.0, "library": 0.0, "lab": 0.0, "campus": 0.04}
-INDOOR = ("corridor", "bedroom", "cave", "office", "glow_cave", "classroom", "library", "lab")
+              "classroom": 0.0, "library": 0.0, "lab": 0.0, "campus": 0.04, "parliament": 0.0, "assembly": 0.0}
+INDOOR = ("corridor", "bedroom", "cave", "office", "glow_cave", "classroom", "library", "lab", "assembly")
 HAZE = {"alley": 0.45, "office": 0.0, "street": 0.50, "rooftop": 0.45, "forest": 0.60, "house": 0.55, "graveyard": 0.65, "road": 0.55, "village": 0.55, "cave": 0.28, "corridor": 0.0, "bedroom": 0.0,
         "tale_forest": 0.20, "castle": 0.14, "kampung": 0.18, "meadow": 0.10,
         "mountain": 0.22, "magic_forest": 0.22, "glow_cave": 0.15, "ruins": 0.18, "cliff": 0.30,
-        "classroom": 0.0, "library": 0.0, "lab": 0.0, "campus": 0.06}
+        "classroom": 0.0, "library": 0.0, "lab": 0.0, "campus": 0.06, "parliament": 0.04, "assembly": 0.0}
 CHAR_H = {"small": 0.26, "medium": 0.33, "large": 0.42}      # tinggi dewasa (pecahan tinggi layar)
 FX_DUR = {"flash": 1.2, "flicker": 2.6, "shake": 0.8, "glitch": 0.55, "blackout": 1.3, "blood": None, "heartbeat": 4.0, "zoom": 1.8,
           "rain": None, "fog": None, "fireflies": None, "sparkle": 2.8}
@@ -351,6 +351,7 @@ BODY = {
     "ghost": dict(H=1.0, head=0.07, sh=0.08, hip=0.08, arm=(0.15, 0.14), leg=(0.2, 0.2), w=0.04, neck=0.0),
     "king": dict(H=1.0, head=0.062, sh=0.112, hip=0.066, arm=(0.17, 0.16), leg=(0.25, 0.25), w=0.052, neck=0.03),
     "princess": dict(H=0.95, head=0.058, sh=0.078, hip=0.060, arm=(0.16, 0.15), leg=(0.23, 0.23), w=0.042, neck=0.03),
+    "official": dict(H=1.0, head=0.061, sh=0.104, hip=0.052, arm=(0.17, 0.16), leg=(0.25, 0.25), w=0.053, neck=0.03),
     "farmer": dict(H=0.98, head=0.060, sh=0.095, hip=0.054, arm=(0.17, 0.16), leg=(0.25, 0.25), w=0.050, neck=0.03),
     "kancil": dict(H=0.46),       # hewan: H = tinggi punggung relatif manusia (tinggi tokoh dihitung dari ini)
     "tiger": dict(H=0.54),
@@ -568,6 +569,9 @@ def _figure(kind, pose, ph, hpx, facing, eyes, rim_dir, glow, body_col=(6, 7, 10
             pts = [loc(crown, -hr * 0.7, 0.0), loc(crown, -hr * 0.7, hr * 0.6), loc(crown, -hr * 0.25, hr * 0.3), loc(crown, 0.0, hr * 0.8),
                    loc(crown, hr * 0.25, hr * 0.3), loc(crown, hr * 0.7, hr * 0.6), loc(crown, hr * 0.7, 0.0)]
             sd.poly([(X(p[0]), Y(p[1])) for p in pts], W255)
+        elif kind == "official":               # peci
+            cap_c = loc(head, 0.0, hr * 0.85)
+            sd.poly([(X(p[0]), Y(p[1])) for p in (loc(cap_c, -hr * 0.95, -hr * 0.1), loc(cap_c, -hr * 0.8, hr * 0.65), loc(cap_c, hr * 0.8, hr * 0.65), loc(cap_c, hr * 0.95, -hr * 0.1))], W255)
         elif kind == "farmer":                 # caping (topi kerucut lebar) + bahu bidang
             cap_c = loc(head, 0.0, hr * 0.95)
             sd.poly([(X(p[0]), Y(p[1])) for p in (loc(cap_c, -hr * 2.3, -hr * 0.15), loc(cap_c, 0.0, hr * 1.35), loc(cap_c, hr * 2.3, -hr * 0.15))], W255)
@@ -1464,6 +1468,37 @@ def _build_layers(setting, tm, W, H, gy, pal, seed, colorful=False):
         lamp = _glow(int(0.40 * W), pal["glow"], 0.16 if tm in ("day", "dawn") else 0.36)
         nimg.paste(lamp, (int(0.5 * W - 0.40 * W), int(0.22 * H - 0.40 * W)), lamp)
         return sky, far.out(), nimg, None
+    elif setting == "assembly":
+        wood = pal["near"] + (255,)
+        dark = _mix(pal["near"], (0, 0, 0), 0.3) + (255,)
+        sky = Image.new("RGB", (W, H), pal["far"])
+        far.rect(0, 0, Wp, g, pal["far"] + (255,))
+        far.rect(0, g, Wp, H, pal["ground"] + (255,))
+        for k_ in range(8):                                   # panel dinding
+            far.rect((0.04 + k_ * 0.125) * Wp, 0.06 * H, (0.09 + k_ * 0.125) * Wp, g - 0.14 * H, _mix(pal["far"], pal["near"], 0.3) + (255,))
+        far.rect(0.20 * Wp, g - 0.14 * H, 0.80 * Wp, g, wood)  # meja pimpinan
+        for k_ in range(5):
+            far.rect((0.25 + k_ * 0.11) * Wp, g - 0.19 * H, (0.30 + k_ * 0.11) * Wp, g - 0.14 * H, dark)
+        far.rect(0.45 * Wp, g - 0.09 * H, 0.55 * Wp, g + 0.02 * H, dark)   # podium
+        for r_ in range(2):                                    # deretan kursi anggota
+            y_ = (0.82 + 0.09 * r_) * H
+            for k_ in range(7):
+                x_ = (0.02 + k_ * 0.145 + 0.05 * r_) * Wp
+                near.rect(x_, y_, x_ + 0.09 * Wp, y_ + 0.07 * H, dark)
+        return sky, far.out(), near.out(), None
+    elif setting == "parliament":
+        stone = _mix(pal["far"], (255, 255, 255), 0.35) + (255,)
+        roof = _mix(pal["near"], (60, 130, 90), 0.5) + (255,)
+        far.poly([(0.22 * Wp, g - 0.22 * H), (0.50 * Wp, g - 0.36 * H), (0.78 * Wp, g - 0.22 * H)], roof)
+        far.rect(0.18 * Wp, g - 0.22 * H, 0.82 * Wp, g - 0.19 * H, roof)
+        far.rect(0.22 * Wp, g - 0.19 * H, 0.78 * Wp, g, _mix(pal["near"], (0, 0, 0), 0.15) + (255,))
+        for k_ in range(8):
+            far.rect((0.24 + k_ * 0.071) * Wp, g - 0.19 * H, (0.265 + k_ * 0.071) * Wp, g, stone)
+        far.line([(0.88 * Wp, g), (0.88 * Wp, g - 0.40 * H)], (120, 120, 128, 255), 4)
+        far.rect(0.88 * Wp, g - 0.40 * H, 0.93 * Wp, g - 0.38 * H, (210, 50, 60, 255))
+        far.rect(0.88 * Wp, g - 0.38 * H, 0.93 * Wp, g - 0.36 * H, (250, 250, 250, 255))
+        _ground_band(far, Wp, H, g, grc, rnd, 0.004)
+        _ground_band(near, Wp, H, g + 0.08 * H, _mix((70, 150, 92), pal["sky"][0], 0.15) + (255,), rnd, 0.006)
     elif setting == "campus":
         _hills(far, Wp, H, g - 0.03 * H, 0.08 * H, _mix(pal["far"], pal["sky"][1], 0.5) + (255,), rnd)
         tg = _mix((70, 150, 92), pal["sky"][0], 0.30 if tm in ("night", "dusk") else 0.0) + (255,)

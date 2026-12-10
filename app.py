@@ -450,10 +450,13 @@ def _make_story(p, bg_names, scene_titles):
         sc["bg2d_text_anim"] = p.get("bg2d_text_anim") or ""
         sc["bg2d_counter"] = p.get("bg2d_counter") or ""
         sc["bg2d_slide"] = p.get("bg2d_slide") or ""
+        sc["bg2d_frame"] = p.get("bg2d_frame") or ""
+        sc["bg2d_steps"] = p.get("bg2d_steps") or ""
         sc["bg2d_enter"] = p.get("bg2d_enter") or ""      # kartu papan 2D: selalu
         # kartu judul quote: efek masuk hanya jika transisi awal = tanpa transisi
         sc["title_card_enter"] = (p.get("bg2d_enter") or "") if str(p.get("open_transition") or "none") == "none" else ""
         sc["bg2d_post"] = p.get("bg2d_post") or ""
+        sc["bg2d_dim"] = p.get("bg2d_dim", 0.4)      # redup latar gambar/video di bawah papan (bg_mix=backdrop)
         sc["collage_opts"] = p.get("collage") or {}      # kolase objek: gaya masuk / gerak bawaan + latar
         sc["story_opts"] = p.get("story") or {}          # cerita 2D: lokasi, waktu, intensitas, perencana
         sc["script_format"] = p.get("script_format") or ""
@@ -1642,6 +1645,9 @@ def _clean_video_settings(raw):
     text("bg2d_text_anim", ("",) + tuple(assets.BOARD_TEXT_ANIMS))
     text("bg2d_counter", ("", "on", "off"))
     text("bg2d_slide", ("", "on"))
+    text("bg2d_frame", ("",) + ("off", "phone", "tablet", "window", "card"))
+    text("bg2d_steps", ("", "on", "off"))
+    num("bg2d_dim", 0.0, 0.85)       # redup latar gambar/video di bawah papan (bg_mix=backdrop)
     text("bg2d_enter", ("",) + tuple(fx_cv.ENTER_MODES))
     if "bg2d_post" in raw and isinstance(raw["bg2d_post"], str):
         _bp = raw["bg2d_post"].strip()
@@ -2052,7 +2058,7 @@ def _purge_video_cache(video_path):
     """Hapus cache frame video (assets/cache_bg_video/<nama>[_fps<N>]) milik sebuah file video.
     Tanpa ini, mengunggah video baru dengan nama yang sama akan memakai frame lama."""
     pd = _pd()
-    base = assets.safe_name(os.path.basename(str(video_path)))
+    base = assets.safe_name(os.path.splitext(os.path.basename(str(video_path)))[0])   # tanpa ekstensi video
     cdir = pd.assets / "cache_bg_video"
     if not base or not cdir.is_dir():
         return
@@ -2182,8 +2188,11 @@ def _params_from(data, pd, theme, scenes, size):
         "bg2d_text_anim": _choice(data.get("bg2d_text_anim"), assets.BOARD_TEXT_ANIMS) or "",
         "bg2d_counter": _choice(data.get("bg2d_counter"), ("on", "off")) or "",
         "bg2d_slide": _choice(data.get("bg2d_slide"), ("on",)) or "",
+        "bg2d_frame": _choice(data.get("bg2d_frame"), ("off", "phone", "tablet", "window", "card")) or "",
+        "bg2d_steps": _choice(data.get("bg2d_steps"), ("on", "off")) or "",
         "bg2d_enter": _choice(data.get("bg2d_enter"), fx_cv.ENTER_MODES) or "",
         "bg2d_post": fx_cv.canon_preset(data.get("bg2d_post")),
+        "bg2d_dim": _num(data, "bg2d_dim", 0.4, float, 0.0, 0.85),      # redup latar gambar/video di bawah papan (bg_mix=backdrop)
         "collage": _clean_collage_opts(data.get("collage")),
         "story": _clean_story_opts(data.get("story")),
         "stickers": stickers.normalize_opts(data.get("stickers")),      # kartu "Stiker hidup": emoji, ikon vektor, maskot
