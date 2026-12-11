@@ -1240,6 +1240,28 @@ def api_generate_entity():
     })
 
 
+@app.route("/api/latar-ai", methods=["GET", "POST"])
+def api_latar_ai():
+    """Latar AI projek. POST {mode: "off"|"all"} menyalakan / mematikan; {redraw: true} menghapus latar tersimpan."""
+    root = _pd().root
+    flag, folder = root / "latar_ai.json", root / "assets" / "latar"
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        if data.get("mode") == "all":
+            flag.write_text('["*"]', encoding="utf-8")
+        elif data.get("mode") == "off":
+            flag.unlink(missing_ok=True)
+        if data.get("redraw") is True:
+            for f in folder.glob("*.json"):
+                f.unlink(missing_ok=True)
+    try:
+        names = json.loads(flag.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        names = []
+    mode = "off" if not isinstance(names, list) or not names else ("all" if "*" in names else "some")
+    return jsonify({"ok": True, "mode": mode, "count": len(list(folder.glob("*.json")))})
+
+
 @app.route("/api/entity-image")
 def api_entity_image():
     """Serve gambar aset entitas (karakter/lokasi/properti) dari assets/entities/ projek.
@@ -2757,7 +2779,7 @@ def _clean_story_opts(raw):
             "time": _choice(raw.get("time"), story2d.TIMES) or "",
             "intensity": _choice(raw.get("intensity"), story2d.INTENSITIES) or "mid",
             "camera": "off" if str(raw.get("camera") or "").lower() == "off" else "on",
-            "look": "color" if str(raw.get("look") or "").lower() == "color" else "silhouette",      # berwarna hanya berlaku utk fairy / fantasy
+            "look": str(raw.get("look") or "").lower() if str(raw.get("look") or "").lower() in ("color", "modern", "shadow", "stickman") else "silhouette",
             "dim": hybrid2d.clean_dim(raw.get("dim")),          # hybrid: redup adegan cerita di belakang papan (0..0.85)
             "planner": "keyword" if str(raw.get("planner") or "").lower() == "keyword" else "ai"}
 

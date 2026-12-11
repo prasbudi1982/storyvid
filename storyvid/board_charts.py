@@ -584,6 +584,7 @@ class Cv:
         return self.font(size).getlength(s) / SS
 
     def fitm(self, text, mw, mh, hi, lo=9, title=False):
+        lo = int(max(lo, min(hi, self.it.get("_lo", 0))))
         key = ("fit", text, int(mw), int(mh), int(hi), int(lo), title)
         fn = self.th["title_font" if title else "body_font"]
         return self.memo(key, lambda: _B()._fit(text, fn, max(4.0, mw), max(4.0, mh), max(lo, hi), lo))

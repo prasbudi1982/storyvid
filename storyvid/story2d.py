@@ -20,7 +20,7 @@ import re
 
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
-from . import fx_cv, scene2d
+from . import bggen, fx_cv, scene2d, story2d_papua as papua, tokoh
 from .collage import _canon, _clamp, _find_word
 
 GENRES = ("horror", "noir", "fairy", "fantasy", "education")
@@ -37,6 +37,9 @@ POSES = ("stand", "walk", "run", "crouch", "reach", "point", "cover", "tremble",
 PROPS = ("window", "lantern", "door", "tombstone", "crow", "eyes", "hand", "candle", "bat",
          "streetlamp", "neon", "blinds", "smoke", "car", "bird", "flower", "chest",
          "crystal", "torch", "sword", "portal", "mushroom")
+SETTINGS += papua.SETTINGS
+KINDS += papua.KINDS
+PROPS += papua.PROPS
 ANIMALS = ("kancil", "tiger", "turtle", "dragon", "wolf")          # tokoh berkaki empat: digambar _animal(), bukan _figure() manusia
 # daftar per genre (UI, prompt AI, kata kunci); validasi spesifikasi memakai gabungan di atas
 GENRE_SETTINGS = {"horror": ("forest", "house", "graveyard", "corridor", "bedroom", "road", "village", "cave", "cliff"),
@@ -67,6 +70,9 @@ DEFAULT_TIME = {"horror": "night", "noir": "night", "fairy": "dusk", "fantasy": 
 FX = ("flash", "flicker", "shake", "glitch", "blackout", "blood", "heartbeat", "zoom", "rain", "fog", "fireflies", "sparkle")
 GENRE_FX = {"horror": FX[:10], "noir": FX[:10], "fairy": ("fireflies", "sparkle", "rain", "fog"),
             "fantasy": ("fireflies", "sparkle", "fog", "rain", "flash"), "education": ("sparkle",)}
+FX += papua.FX
+for _tbl, _add in ((GENRE_SETTINGS, papua.SETTINGS), (GENRE_KINDS, papua.KINDS), (GENRE_PROPS, papua.PROPS), (GENRE_FX, papua.FX + ("rain",))):
+    _tbl["education"] = _tbl["education"] + _add
 _FILTERED_GENRES = ("fairy", "fantasy", "education")     # genre baru: tokoh / properti / efek di luar daftar genre dibuang (horor & noir tetap longgar seperti semula)
 ENTERS = ("fade", "walk", "pop", "rise")
 PLACES = ("held", "worn", "on", "beside", "ground", "high")   # relasi properti custom: dipegang / dipakai tokoh / di atas benda lain / di samping tokoh / di tanah / tinggi (melayang, tergantung)
@@ -82,7 +88,7 @@ SIZES = ("small", "medium", "large")
 INTENSITIES = ("low", "mid", "high")
 FACINGS = ("left", "right")
 MAX_CHARS, MAX_PROPS, MAX_FX = 4, 10, 10
-LOOKS = ("silhouette", "color")
+LOOKS = ("silhouette", "shadow", "color", "modern", "stickman")      # silhouette = otomatis menurut genre, shadow = paksa siluet
 COLOR_GENRES = ("fairy", "fantasy", "education")         # pilihan "berwarna" hanya untuk genre ini; horor & noir selalu siluet
 ALWAYS_COLOR = ("education",)                            # genre edukasi selalu berwarna (tokoh jelas, bukan siluet)
 _COLOR_NAMES = {"merah": (196, 54, 60), "red": (196, 54, 60), "biru": (58, 106, 196), "blue": (58, 106, 196),
@@ -219,15 +225,20 @@ HAZE = {"alley": 0.45, "office": 0.0, "street": 0.50, "rooftop": 0.45, "forest":
         "tale_forest": 0.20, "castle": 0.14, "kampung": 0.18, "meadow": 0.10,
         "mountain": 0.22, "magic_forest": 0.22, "glow_cave": 0.15, "ruins": 0.18, "cliff": 0.30,
         "classroom": 0.0, "library": 0.0, "lab": 0.0, "campus": 0.06, "parliament": 0.04, "assembly": 0.0}
+GROUND_Y.update(papua.GROUND)
+FOG_AMOUNT.update({k: 0.0 for k in papua.SETTINGS})
+HAZE.update({k: 0.0 for k in papua.SETTINGS})
+INDOOR += papua.INDOOR
 CHAR_H = {"small": 0.26, "medium": 0.33, "large": 0.42}      # tinggi dewasa (pecahan tinggi layar)
 FX_DUR = {"flash": 1.2, "flicker": 2.6, "shake": 0.8, "glitch": 0.55, "blackout": 1.3, "blood": None, "heartbeat": 4.0, "zoom": 1.8,
-          "rain": None, "fog": None, "fireflies": None, "sparkle": 2.8}
+          "rain": None, "fog": None, "fireflies": None, "sparkle": 2.8,
+          "asap": None, "bara": None, "notif": None}
 ENTER_T = 1.3
 EXIT_T = 0.6
 FADE_IN = 0.7
 
 
-_BEHIND_PROPS = ("eyes", "door", "tombstone", "window", "streetlamp", "neon", "car", "chest", "flower", "portal", "crystal", "custom")      # digambar sebelum tokoh; sisanya di depan
+_BEHIND_PROPS = ("eyes", "door", "tombstone", "window", "streetlamp", "neon", "car", "chest", "flower", "portal", "crystal", "custom", "barikade")      # digambar sebelum tokoh; sisanya di depan
 # jangkar bawaan objek custom bila AI tidak memberinya (pecahan kotak luar gambar)
 _ANCHOR_DEFAULT = {"base": (0.5, 1.0), "grip": (0.5, 0.7), "fit": (0.5, 0.5), "top": (0.0, 1.0, 0.0)}
 _FIT_DEFAULT = {"head": (0.5, 0.9), "eyes": (0.5, 0.5), "torso": (0.5, 0.3), "back": (0.5, 0.35), "feet": (0.5, 0.85)}      # titik benda `worn` yang ditempel ke tubuh
@@ -420,19 +431,221 @@ def _bez(p0, p1, p2, t):
     a, b, c = (1 - t) ** 2, 2 * (1 - t) * t, t * t
     return (a * p0[0] + b * p1[0] + c * p2[0], a * p0[1] + b * p1[1] + c * p2[1])
 
+BODY.update({k: BODY[papua.BASE_KIND[k]] for k in papua.KINDS})
+_OUTFIT.update(papua.OUTFIT)
+
 
 _FIG = {}
 
 
-def _figure(kind, pose, ph, hpx, facing, eyes, rim_dir, glow, body_col=(6, 7, 10), look=None):
+def _modern(kind, pose, ph, hpx, facing, look, talk=False):
+    """Tokoh gaya flat modern: kepala besar, anggota badan membulat, wajah. Format hasil sama dengan _figure()."""
+    outfit, skin, hair = look[:3]
+    r = dict(look[4]) if len(look) > 4 else None             # resep tampilan per projek (tokoh.py)
+    if r:
+        outfit, skin, hair = tokoh.rgb(r["warna_atasan"]), tokoh.rgb(r["kulit"]), tokoh.rgb(r["warna_rambut"])
+    B, S = BODY[kind], 3
+    unit = hpx / B["H"]
+    cw, chh = int(1.5 * hpx), int(1.6 * hpx)
+    base_y = chh - int(0.05 * hpx)
+    img = Image.new("RGBA", (cw * S, chh * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    X = lambda x: (cw / 2.0 + x * unit) * S        # noqa: E731
+    Y = lambda y: (base_y - y * unit) * S          # noqa: E731
+    dark = lambda c: tuple(int(v * 0.72) for v in c)      # noqa: E731
+
+    def cap(pts, col, w):
+        q = [(X(x), Y(y)) for x, y in pts]
+        r = w * unit * S / 2.0
+        d.line(q, fill=col, width=int(2 * r))
+        for x, y in q:
+            d.ellipse((x - r, y - r, x + r, y + r), fill=col)
+
+    def ell(c, rx, ry, col):
+        d.ellipse((X(c[0] - rx), Y(c[1] + ry), X(c[0] + rx), Y(c[1] - ry)), fill=col)
+
+    P = _pose_params(pose, ph)
+    hr = 0.105 if kind not in ("child", "eli") else 0.125
+    l1, l2 = B["leg"][0] * 0.82, B["leg"][1] * 0.82
+    lean = math.radians(P["lean"])
+    u = (math.sin(lean), math.cos(lean))
+    tl = max(0.2, B["H"] - l1 - l2 - 2 * hr - 0.015)
+    hip = (P["dx"], l1 + l2)
+    sh = (hip[0] + u[0] * tl, hip[1] + u[1] * tl)
+    shw = B["sh"] * 0.82 * P["tw"]
+    legs = [_limb((hip[0] + o, hip[1]), *P[k], l1, l2) for o, k in ((-0.032, "legB"), (0.032, "legF"))]
+    arms = [_limb((sh[0] + o, sh[1] - 0.03), *P[k], *B["arm"]) for o, k in ((-shw * 0.8, "armB"), (shw * 0.8, "armF"))]
+    dy = 0.03 - min(lg[2][1] for lg in legs)
+    mv = lambda p: (p[0], p[1] + dy)               # noqa: E731
+    hip, sh = mv(hip), mv(sh)
+    legs, arms = [[mv(p) for p in g] for g in legs], [[mv(p) for p in g] for g in arms]
+    head = (sh[0] + u[0] * (hr + 0.015), sh[1] + u[1] * (hr + 0.015))
+    longhair = kind in ("woman", "princess", "femme", "elf")
+    skirt = kind in ("woman", "princess", "femme", "king", "wizard", "mama")
+    if r:
+        longhair = r["rambut"] == "panjang" and r["kepala"] != "hijab"
+        skirt = r["bawahan"] in ("rok", "rok_panjang") or r["atasan"] == "gamis"
+    if longhair:
+        cap([(head[0] - 0.025, head[1]), (head[0] - 0.045, head[1] - hr * 1.35)], hair, hr * 1.7)
+    pants = skin if skirt else dark(outfit) if kind != "man" else (45, 55, 80)
+
+    def limbs(i):
+        cap(arms[i], dark(outfit) if i == 0 else outfit, 0.058)
+        ell(arms[i][2], 0.028, 0.028, skin)
+
+    if r:
+        pants = skin if skirt or r["bawahan"] == "celana_pendek" else tokoh.rgb(r["warna_bawahan"])
+    limbs(0)
+    for i, lg in enumerate(legs):
+        cap(lg, dark(pants) if i == 0 else pants, 0.068)
+        if r and not skirt and r["bawahan"] == "celana_pendek":
+            cap(lg[:2], tokoh.rgb(r["warna_bawahan"]), 0.078)
+        cap([(lg[2][0], lg[2][1]), (lg[2][0] + 0.045, lg[2][1])], (38, 36, 46), 0.052)
+    if skirt:
+        hem = 0.07 if kind == "mama" else max(0.06, hip[1] - (0.19 if kind != "woman" else 0.13))
+        skirt_col = (44, 52, 90) if kind == "mama" else outfit
+        if r:
+            long_ = r["bawahan"] == "rok_panjang" or r["atasan"] == "gamis"
+            hem = 0.07 if long_ else max(0.06, hip[1] - 0.15)
+            skirt_col = outfit if r["atasan"] == "gamis" else tokoh.rgb(r["warna_bawahan"])
+        d.polygon([(X(a), Y(b)) for a, b in ((sh[0] - shw, sh[1] - 0.02), (sh[0] + shw, sh[1] - 0.02),
+                                             (hip[0] + 0.14, hem), (hip[0] - 0.14, hem))], fill=skirt_col)
+    cap([(sh[0], sh[1] - 0.045), (hip[0], hip[1] + 0.02)], outfit, max(0.12, shw * 2.1))
+    cap([sh, head], dark(skin), 0.05)
+    papua.decorate_back(d, X, Y, kind, head, hr, hair, outfit)
+    if r:
+        tokoh.back(d, X, Y, r, head, hr)
+    ell(head, hr * 0.94, hr, skin)
+    if not (r and (r["rambut"] == "botak" or r["kepala"] == "hijab")):
+        d.chord((X(head[0] - hr * 1.02), Y(head[1] + hr * 1.12), X(head[0] + hr * 1.0), Y(head[1] - hr * 0.7)), 160, 335, fill=hair)
+    ey = head[1] - hr * 0.08
+    eyes_u = [(head[0] + hr * 0.12, ey), (head[0] + hr * 0.62, ey)]
+    for e in eyes_u:
+        ell(e, hr * 0.09, hr * 0.13, (35, 28, 34))
+    ell((head[0] - hr * 0.05, ey - hr * 0.33), hr * 0.16, hr * 0.09, (236, 140, 130))
+    if talk:
+        ell((head[0] + hr * 0.4, ey - hr * 0.42), hr * 0.17, hr * 0.2, (120, 45, 55))
+    else:
+        d.arc((X(head[0] + hr * 0.15), Y(ey - hr * 0.22), X(head[0] + hr * 0.65), Y(ey - hr * 0.55)), 15, 165,
+              fill=(120, 55, 55), width=max(2, int(hr * unit * S * 0.07)))
+    top = head[1] + hr * 0.82
+    if r:
+        pass                                  # kepala diatur resep
+    elif kind in ("king", "princess"):
+        d.polygon([(X(head[0] + hr * a), Y(top + hr * b)) for a, b in ((-0.7, 0), (-0.7, 0.7), (-0.3, 0.35), (0, 0.85),
+                                                                      (0.3, 0.35), (0.7, 0.7), (0.7, 0))], fill=(245, 190, 50))
+    elif kind == "wizard":
+        d.polygon([(X(head[0] - hr * 1.3), Y(top - hr * 0.15)), (X(head[0] - hr * 0.2), Y(top + hr * 1.5)),
+                   (X(head[0] + hr * 1.3), Y(top - hr * 0.15))], fill=dark(outfit))
+    elif kind in ("detective", "farmer", "femme"):
+        ell((head[0], top - hr * 0.05), hr * 1.5, hr * 0.2, dark(outfit))
+        ell((head[0], top + hr * 0.2), hr * 0.8, hr * 0.42, dark(outfit))
+    papua.decorate_front(d, X, Y, kind, head, hr, ey, sh, hip, hair, unit, S)
+    if r:
+        tokoh.front(d, X, Y, r, head, hr, ey, sh, hip, unit, S)
+    limbs(1)
+    img = img.resize((cw, chh), Image.LANCZOS)
+    pt = lambda p, r: (cw / 2.0 + p[0] * unit, base_y - p[1] * unit, r * unit)      # noqa: E731
+    mid = ((sh[0] + hip[0]) / 2.0, (sh[1] + hip[1]) / 2.0)
+    anch = {"head": pt(head, hr), "eyes": pt((head[0] + hr * 0.4, ey), hr), "torso": pt(mid, 2 * shw),
+            "back": pt((mid[0] - shw, mid[1]), 1.6 * shw), "feet": pt((hip[0], 0.03), 0.12)}
+    hands = [pt(a[2], 0)[:2] for a in (arms[1], arms[0])]
+    eye_px = [pt(e, 0)[:2] for e in eyes_u]
+    if facing == "left":
+        img = img.transpose(Image.FLIP_LEFT_RIGHT)
+        anch = {k: (cw - v[0], v[1], v[2]) for k, v in anch.items()}
+        hands = [(cw - x, y) for x, y in hands]
+        eye_px = [(cw - x, y) for x, y in eye_px]
+    img.info["hands"] = hands
+    img.info["pts"] = anch
+    return img, base_y, eye_px
+
+
+def _stickman(kind, pose, ph, hpx, facing, look, talk=False):
+    """Stickman: garis gelap bertepi putih (terbaca di latar terang maupun gelap). Format hasil sama dengan _figure()."""
+    accent, B, S = look[0], BODY[kind], 3
+    unit = hpx / B["H"]
+    cw, chh = int(1.5 * hpx), int(1.6 * hpx)
+    base_y = chh - int(0.05 * hpx)
+    img = Image.new("RGBA", (cw * S, chh * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    P2 = lambda p: ((cw / 2.0 + p[0] * unit) * S, (base_y - p[1] * unit) * S)      # noqa: E731
+    P = _pose_params(pose, ph)
+    hr = 0.11 if kind != "child" else 0.13
+    l1, l2 = B["leg"][0] * 0.85, B["leg"][1] * 0.85
+    lean = math.radians(P["lean"])
+    u = (math.sin(lean), math.cos(lean))
+    tl = max(0.2, B["H"] - l1 - l2 - 2 * hr)
+    hip = (P["dx"], l1 + l2)
+    sh = (hip[0] + u[0] * tl, hip[1] + u[1] * tl)
+    legs = [_limb(hip, *P[k], l1, l2) for k in ("legB", "legF")]
+    arms = [_limb((sh[0], sh[1] - 0.04), *P[k], *B["arm"]) for k in ("armB", "armF")]
+    dy = 0.03 - min(lg[2][1] for lg in legs)
+    mv = lambda p: (p[0], p[1] + dy)       # noqa: E731
+    hip, sh = mv(hip), mv(sh)
+    legs, arms = [[mv(p) for p in g] for g in legs], [[mv(p) for p in g] for g in arms]
+    head = (sh[0] + u[0] * hr, sh[1] + u[1] * hr)
+    ink, white, lw = (28, 26, 34), (255, 255, 255), 0.032
+    strokes = legs + arms + [[hip, sh]]
+    for col, w in ((white, lw + 0.022), (ink, lw)):
+        r = w * unit * S / 2.0
+        for pts in strokes:
+            q = [P2(p) for p in pts]
+            d.line(q, fill=col, width=int(2 * r))
+            for x, y in q:
+                d.ellipse((x - r, y - r, x + r, y + r), fill=col)
+    if kind in ("woman", "princess", "femme", "elf"):          # rok kecil sebagai pembeda
+        d.polygon([P2((hip[0], hip[1] + 0.10)), P2((hip[0] + 0.10, hip[1] - 0.07)), P2((hip[0] - 0.10, hip[1] - 0.07))], fill=accent)
+    d.line([P2((sh[0] - 0.045, sh[1] - 0.01)), P2((sh[0] + 0.045, sh[1] - 0.01))], fill=accent, width=int(0.04 * unit * S))      # syal
+    cx, cy = P2(head)
+    R = hr * unit * S
+    d.ellipse((cx - R * 1.1, cy - R * 1.1, cx + R * 1.1, cy + R * 1.1), fill=white)
+    d.ellipse((cx - R, cy - R, cx + R, cy + R), fill=white, outline=ink, width=max(2, int(R * 0.16)))
+    eyes_u = [(head[0] + hr * a, head[1] + hr * 0.05) for a in (0.1, 0.55)]
+    for e in eyes_u:
+        x, y = P2(e)
+        d.ellipse((x - R * 0.08, y - R * 0.12, x + R * 0.08, y + R * 0.12), fill=ink)
+    if talk:
+        d.ellipse((cx + R * 0.2, cy + R * 0.18, cx + R * 0.54, cy + R * 0.58), fill=ink)
+    else:
+        d.arc((cx + R * 0.1, cy + R * 0.05, cx + R * 0.65, cy + R * 0.45), 15, 165, fill=ink, width=max(2, int(R * 0.08)))
+    img = img.resize((cw, chh), Image.LANCZOS)
+    pt = lambda p, r: (cw / 2.0 + p[0] * unit, base_y - p[1] * unit, r * unit)      # noqa: E731
+    mid = ((sh[0] + hip[0]) / 2.0, (sh[1] + hip[1]) / 2.0)
+    anch = {"head": pt(head, hr), "eyes": pt((head[0] + hr * 0.35, head[1]), hr), "torso": pt(mid, 0.14),
+            "back": pt((mid[0] - 0.07, mid[1]), 0.12), "feet": pt((hip[0], 0.03), 0.12)}
+    hands = [pt(a[2], 0)[:2] for a in (arms[1], arms[0])]
+    eye_px = [pt(e, 0)[:2] for e in eyes_u]
+    if facing == "left":
+        img = img.transpose(Image.FLIP_LEFT_RIGHT)
+        anch = {k: (cw - v[0], v[1], v[2]) for k, v in anch.items()}
+        hands = [(cw - x, y) for x, y in hands]
+        eye_px = [(cw - x, y) for x, y in eye_px]
+    img.info["hands"] = hands
+    img.info["pts"] = anch
+    return img, base_y, eye_px
+
+
+def _figure(kind, pose, ph, hpx, facing, eyes, rim_dir, glow, body_col=(6, 7, 10), look=None, talk=False):
     """Sprite RGBA siluet (kaki di dasar tengah, hadap kanan lalu dicerminkan). Di-cache per fase gerak.
     look = (baju, kulit, rambut) -> mode berwarna (hanya fairy / fantasy); None = siluet satu warna."""
-    key = (kind, pose, int(ph * 12) % 12, hpx, facing, eyes, rim_dir, tuple(glow), tuple(body_col), look)
+    key = (kind, pose, int(ph * 12) % 12, hpx, facing, eyes, rim_dir, tuple(glow), tuple(body_col), look, talk)
     if key in _FIG:
         return _FIG[key]
+    if kind in papua.KINDS:            # tokoh baru: berwarna selalu digambar gaya flat modern; siluet memakai bentuk dasarnya
+        if look and not (len(look) == 4 and look[3] == "stickman"):
+            _FIG[key] = _modern(kind, pose, ph, hpx, facing, look, talk)
+            return _FIG[key]
+        if not look:
+            kind = papua.BASE_KIND[kind]
     if kind in ANIMALS:
         _FIG[key] = _animal(kind, pose, ph, hpx, facing, rim_dir, glow, look[0] if look else body_col)
         return _FIG[key]
+    if look and len(look) >= 4:            # ("modern" di elemen ke-4, resep di ke-5)
+        if kind != "ghost":
+            _FIG[key] = (_stickman if look[3] == "stickman" else _modern)(kind, pose, ph, hpx, facing, look, talk)
+            return _FIG[key]
+        look = None
     B = BODY[kind]
     unit = hpx / B["H"]
     cw, chh = int(1.5 * hpx), int((1.8 if kind in ("wizard", "knight", "elf") else 1.4) * hpx)      # tokoh bertongkat / berpedang butuh ruang atas
@@ -1115,6 +1328,9 @@ def _build_layers(setting, tm, W, H, gy, pal, seed, colorful=False):
     win = (255, 205, 110, 255) if tm != "blood_moon" else (255, 120, 60, 255)
     moon = None
     glows = []
+    if setting in papua.SETTINGS:
+        wall = papua.backdrop(setting, far, near, W, Wp, H, g, rnd)
+        return wall, far.out(), near.out(), None
     indoor = setting in INDOOR
     if not indoor:
         sky = ImageOps.colorize(Image.linear_gradient("L").resize((W, H), Image.BILINEAR), pal["sky"][0], pal["sky"][1])
@@ -1759,7 +1975,8 @@ def normalize_spec(raw, n_sent):
         xv = _xval(c.get("x"), (0.3, 0.7, 0.5, 0.15)[min(i, 3)])
         to = c.get("to")
         eyes = str(c.get("eyes") if c.get("eyes") is not None else ("white" if kind == "ghost" else "")).strip().lower()
-        chars.append({"id": _clean_id(c.get("id") or c.get("name"), i), "kind": kind, "x": xv,
+        resep = tokoh.clean(c.get("resep"))
+        chars.append({**({"resep": resep} if resep else {}), "id": _clean_id(c.get("id") or c.get("name"), i), "kind": kind, "x": xv,
                       "to": _xval(to, None) if to not in (None, "") else None,
                       "facing": _canon(c.get("facing"), FACINGS, _A_FACE) or ("left" if xv > 0.55 else "right"),
                       "size": _canon(c.get("size"), SIZES, _A_SIZE) or "medium", "enter": enter, "exit": ex,
@@ -1825,8 +2042,13 @@ def normalize_spec(raw, n_sent):
             c["approach"] = False
         props = [p for p in props if p["kind"] in GENRE_PROPS[genre] or p["kind"] == "custom"]
         fx = [f for f in fx if f["kind"] in GENRE_FX[genre]]
-    look = "color" if ((str(raw.get("look") or "").strip().lower() in ("color", "colour", "warna", "berwarna") and genre in COLOR_GENRES) or genre in ALWAYS_COLOR) else "silhouette"
-    return {"style": "story", "genre": genre,
+    look = str(raw.get("look") or "").strip().lower()
+    if look in ("colour", "warna", "berwarna"):
+        look = "color"
+    if look not in ("color", "modern", "shadow", "stickman"):
+        look = "color" if genre in ALWAYS_COLOR else "silhouette"
+    latar = bggen.clean(raw.get("backdrop"))                 # latar buatan AI (data bentuk), opsional
+    return {**({"backdrop": latar} if latar else {}), "style": "story", "genre": genre,
             "setting": setting,
             "time": tm,
             "look": look,
@@ -1878,16 +2100,15 @@ def apply_options(spec, opts, manual=False):
     if str(opts.get("camera") or "").lower() == "off":
         out["camera"] = False
     lk = str(opts.get("look") or "").strip().lower()
-    if lk == "color" and out.get("look") != "color":
-        out["look"] = "color"
-    elif lk == "silhouette" and not manual:
-        out["look"] = "silhouette"
+    if lk in ("color", "modern", "shadow", "stickman"):                 # pilihan eksplisit berlaku untuk semua genre
+        out["look"] = lk
+    else:
+        if lk == "silhouette" and not manual:
+            out["look"] = "silhouette"
+        out["look"] = out.get("look") or "silhouette"
+        if out["genre"] in ALWAYS_COLOR and out["look"] == "silhouette":
+            out["look"] = "color"
     g = out["genre"]
-    if g not in COLOR_GENRES:
-        out["look"] = "silhouette"                  # berwarna hanya fairy / fantasy
-    out["look"] = out.get("look") or "silhouette"
-    if g in ALWAYS_COLOR:
-        out["look"] = "color"
     # lokasi / waktu harus milik genre-nya (mis. terbawa dari scene sebelumnya yang genre lain): dipetakan, atau default genre
     if out.get("setting") and out["setting"] not in GENRE_SETTINGS[g]:
         if g in _FILTERED_GENRES:
@@ -2595,6 +2816,11 @@ class StoryBoard:
         self.gy = GROUND_Y[self.setting]
         sd = int(seed) + sum(ord(c) for c in (self.setting + self.tm)) * 31
         self.sky, self.far, self.near, self.moon = _build_layers(self.setting, self.tm, self.W, self.H, self.gy, self.pal, sd, self.colorful)
+        if self.spec.get("backdrop"):              # latar AI menggantikan latar bawaan (tokoh, properti, efek tetap)
+            wp = int(self.W * 1.12)
+            far = _SD(wp, self.H, 2)
+            self.sky = bggen.paint(self.spec["backdrop"], far, self.W, wp, self.H)
+            self.far, self.near, self.moon = far.out(), Image.new("RGBA", (wp, self.H), (0, 0, 0, 0)), None
         self.rim_dir = 1 if (self.moon and self.moon[0] > 0.5) else -1
         self.fog_amt = FOG_AMOUNT[self.setting] * (1.0 + (0.3 if spec["intensity"] == "high" else -0.2 if spec["intensity"] == "low" else 0.0))
         self.fog = [_fog_layer(self.W, self.H, self.pal["fog"], sd + k) for k in (1, 2)]
@@ -2637,10 +2863,18 @@ class StoryBoard:
         c["t1"] = self._t_end(c["exit"])
         c["hpx"] = int(CHAR_H[c["size"]] * self.H * BODY[c["kind"]]["H"] * 0.25) * 4
         c["look"] = None
-        if self.spec.get("look") == "color" and self.genre in COLOR_GENRES:
+        if self.spec.get("look") == "color":
             outfit = _parse_color(c.get("color")) or _OUTFIT.get(c["kind"], (90, 110, 150))
             skin = _SKINS[int(_hash01("skin", c["id"], c["kind"]) * len(_SKINS)) % len(_SKINS)]
+            skin = papua.SKIN.get(c["kind"], skin)
             c["look"] = (tuple(outfit), tuple(skin), tuple(_HAIR.get(c["kind"], (50, 34, 28))))
+        if self.spec.get("look") in ("modern", "stickman"):
+            outfit = _parse_color(c.get("color")) or _OUTFIT.get(c["kind"], (90, 110, 150))
+            skin = _SKINS[int(_hash01("skin", c["id"], c["kind"]) * len(_SKINS)) % len(_SKINS)]
+            skin = papua.SKIN.get(c["kind"], skin)
+            c["look"] = (tuple(outfit), tuple(skin), tuple(_HAIR.get(c["kind"], (50, 34, 28))), self.spec["look"])
+        if c.get("resep") and c.get("look") and self.spec.get("look") != "stickman":
+            c["look"] = c["look"][:3] + ("modern", tokoh.as_key(c["resep"]))
         return c
 
     def _compile_prop(self, p, i):
@@ -2689,6 +2923,28 @@ class StoryBoard:
                 pose = a["pose"]
         return pose
 
+    def _talking(self, c, t):
+        """Mulut terbuka? Hanya tokoh pembicara (tokoh berwajah pertama yang tampil), saat kata di dalam tanda kutip diucapkan."""
+        if not hasattr(self, "_quoted"):
+            self._quoted, inside = [], False
+            for w in self.words:
+                tx = str(w.get("text", "")).strip("*_ ")
+                opens = tx.startswith(('"', "\u201c"))
+                closes = tx.rstrip(".,!?;:*_) ").endswith(('"', "\u201d"))
+                inside = inside or opens
+                if inside or w.get("quote"):
+                    self._quoted.append((float(w["start"]), float(w["end"])))
+                if closes:
+                    inside = False
+        hit = next((a for a, b in self._quoted if a <= t < b - 0.04), None)
+        if hit is None:
+            return False
+        for o in self.chars:
+            if (o.get("look") and len(o["look"]) >= 4 and o["kind"] not in ANIMALS and o["kind"] != "ghost"
+                    and o["t0"] <= t and (o["t1"] is None or t < o["t1"])):
+                return o is c and int((t - hit) * 9) % 2 == 0
+        return False
+
     def _char_state(self, c, t):
         """dict(spr, cx, cy, feet, alpha, eyes, scale) tokoh pada waktu t, atau None bila belum / tidak lagi tampil."""
         if t < c["t0"] or (c["t1"] is not None and t >= c["t1"] + EXIT_T):
@@ -2717,7 +2973,7 @@ class StoryBoard:
             alpha *= 1.0 - _clamp((t - c["t1"]) / EXIT_T)
         ph = (t * (1.7 if pose == "run" else 1.1 if pose == "walk" else 0.4)) % 1.0
         scale = 0.78 + 0.34 * _clamp(tt / 14.0) if c["approach"] else 1.0
-        spr, base_y, eyes = _figure(c["kind"], pose, ph, c["hpx"], c["facing"], c["eyes"], self.rim_dir, self.pal["glow"], self.pal.get("body", (6, 7, 10)), c.get("look"))
+        spr, base_y, eyes = _figure(c["kind"], pose, ph, c["hpx"], c["facing"], c["eyes"], self.rim_dir, self.pal["glow"], self.pal.get("body", (6, 7, 10)), c.get("look"), self._talking(c, t))
         w0, h0 = spr.width, spr.height
         hands = list(spr.info.get("hands") or [])
         pts = dict(spr.info.get("pts") or {})
@@ -2968,6 +3224,9 @@ class StoryBoard:
         if p["kind"] == "custom":                 # berdiri di tanah; x bergilir agar tidak menumpuk (tokoh biasanya di tengah)
             cx = (0.84, 0.16, 0.68, 0.32, 0.92)[p["i"] % 5]
             return (p["x"] if p["x"] is not None else cx) * W, (p["y"] if p["y"] is not None else self.gy + 0.05) * H
+        if p["kind"] in papua.PROPS:
+            px, py = papua.PROP_XY[p["kind"]]
+            return (p["x"] if p["x"] is not None else px) * W, (p["y"] if p["y"] is not None else self.gy + py) * H
         dx = {"window": 0.78, "lantern": 0.5, "door": 0.28, "tombstone": 0.18, "crow": 0.14, "eyes": (0.18, 0.84)[p["i"] % 2],
               "hand": 0.5, "candle": 0.55, "bat": 0.0, "streetlamp": 0.82, "neon": 0.72, "blinds": 0.5, "smoke": 0.34, "car": 0.74,
               "bird": 0.2, "flower": 0.16, "chest": 0.64, "crystal": 0.30, "torch": 0.80, "sword": 0.50, "portal": 0.62, "mushroom": 0.20}[p["kind"]]
@@ -2997,6 +3256,12 @@ class StoryBoard:
             return
         if k == "custom":
             self._draw_custom(img, p, t, a, x, y)
+            return
+        if k in papua.PROPS:
+            spr = papua.prop_sprite(k, W, sz, t)
+            if k == "ponsel":
+                _paste(img, _glow(int(spr.height * 0.9), (140, 190, 255), 0.45), x, y - spr.height / 2.0, a)
+            _paste(img, spr, x, y - spr.height / 2.0, a)
             return
         if k == "streetlamp":
             hh = int(0.40 * H * sz)
@@ -3456,6 +3721,9 @@ class StoryBoard:
             self._fireflies(img, t, fire)
         if sparks is not None:
             self._sparkles(img, t, sparks)
+        for f in self.fxs:
+            if f["kind"] in papua.FX and self._active(f, t):
+                papua.draw_fx(img, f["kind"], t, t - f["t0"])
         if self.genre == "noir":                  # hitam-putih kontras tinggi, lampu hangat tersisa sedikit
             img = ImageEnhance.Contrast(ImageEnhance.Color(img).enhance(0.38)).enhance(1.18)
         elif self.genre == "fairy":               # warna sedikit lebih hidup (kertas berwarna)

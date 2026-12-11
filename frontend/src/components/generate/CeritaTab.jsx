@@ -1,8 +1,10 @@
 import React, { useState } from "react";
 import Card from "../common/Card";
+import Collapsible from "../common/Collapsible";
 import Field from "../common/Field";
 import Select from "../common/Select";
 import Slider from "../common/Slider";
+import LatarAI from "./LatarAI";
 import { inputStyle } from "../../styles/theme";
 import { api } from "../../api/client";
 import { INTRO_BG_OPTIONS } from "../../constants";
@@ -37,6 +39,8 @@ export default function CeritaTab({
   const hybridOn = bgSource === "2d" && bg2dStyle === "hybrid";         // hybrid: kartu papan dan kartu cerita tampil bersamaan
   const storyOn = bgSource === "2d" && (bg2dStyle === "story" || hybridOn);
   const boardOn = bgSource === "2d" && bg2dStyle !== "story";           // papan presentasi (board atau hybrid)
+  const boardUsed = boardOn || (bgSource === "file" && (bgMix === "card" || bgMix === "backdrop"));
+  const collageOn = bgSource === "file" && bgMix === "collage";
   const patchCollage = (p) => setCollage && setCollage((prev) => ({ ...COLLAGE_DEFAULT, ...prev, ...p }));
   const A = assetsApi?.assets || {};
   const bgImageOptions = (A.backgrounds || [])
@@ -202,7 +206,7 @@ export default function CeritaTab({
         </div>
       </Card>
 
-      <Card title="Background">
+      <Card title="Latar">
         <Field
           label="Sumber"
           hint="Berlaku untuk semua scene"
@@ -222,63 +226,17 @@ export default function CeritaTab({
             <Select value={bg2dStyle} onChange={setBg2dStyle} options={BG2D_STYLE_OPTIONS} />
           </Field>
         )}
-        {bgSource === "file" && bgMix === "backdrop" && (
-          <Slider
-            label="Redup latar" value={bg2dDim}
-            onChange={(v) => setBg2dDim(Number(v))} min={0} max={0.85} step={0.05}
-          />
-        )}
-        {(boardOn || (bgSource === "file" && (bgMix === "card" || bgMix === "backdrop"))) && (
-          <>
-            <Field label="Tema papan">
-              <Select value={bg2dBoardTheme} onChange={setBg2dBoardTheme} options={BOARD_THEME_OPTIONS} />
-            </Field>
-            <Field label="Animasi teks papan" hint="Cara teks, daftar, dan tabel muncul">
-              <Select value={bg2dTextAnim} onChange={setBg2dTextAnim} options={BOARD_TEXT_ANIM_OPTIONS} />
-            </Field>
-            <Field label="Counter angka" hint="75%, Rp 1.500.000 berhitung naik dari 0">
-              <Select value={bg2dCounter} onChange={setBg2dCounter} options={BOARD_COUNTER_OPTIONS} />
-            </Field>
-            <Field label="Slide papan" hint="Satu layar per kalimat">
-              <Select value={bg2dSlide} onChange={setBg2dSlide} options={BOARD_SLIDE_OPTIONS} />
-            </Field>
-            <Field label="Wadah perangkat" hint="Bingkai ponsel, jendela, atau kartu">
-              <Select value={bg2dFrame} onChange={setBg2dFrame} options={BOARD_FRAME_OPTIONS} />
-            </Field>
-            <Field label="Nomor langkah" hint="Badge urutan pada elemen">
-              <Select value={bg2dSteps} onChange={setBg2dSteps} options={BOARD_STEPS_OPTIONS} />
-            </Field>
-            <Field label="Tampilan film papan" hint="Vignette, grain, blend">
-              <Select value={bg2dPost} onChange={setBg2dPost} options={BOARD_POST_OPTIONS} />
-            </Field>
-          </>
-        )}
       </Card>
 
       {storyOn && (
-        <Card title={hybridOn ? "Cerita 2D (latar hybrid)" : "Cerita 2D"}>
+        <Card title="Adegan cerita">
           <div style={{ fontSize: 11, color: "#6B7280", marginBottom: 10 }}>
             Karakter siluet, latar bersuasana, dan efek yang dipicu kalimat, menyesuaikan genre. Adegan disusun AI dari narasi (cadangan: kata kunci).
           </div>
           <Field label="Genre"><Select value={story.genre} onChange={(v) => patchStory({ genre: v, setting: "", time: "" })} options={STORY_GENRE_OPTIONS} /></Field>
           <Field label="Lokasi" hint="Kosong = ikut cerita; terisi = dipakai semua scene"><Select value={story.setting} onChange={(v) => patchStory({ setting: v })} options={STORY_SETTING_BY_GENRE[story.genre] || STORY_SETTING_OPTIONS} /></Field>
           <Field label="Waktu / cuaca"><Select value={story.time} onChange={(v) => patchStory({ time: v })} options={STORY_TIME_BY_GENRE[story.genre] || STORY_TIME_OPTIONS} /></Field>
-          <Field label="Intensitas efek" hint="Kilat, guncangan, zoom kaget, detak jantung"><Select value={story.intensity} onChange={(v) => patchStory({ intensity: v })} options={STORY_INTENSITY_OPTIONS} /></Field>
-          <Field label="Kamera pelan mendekat"><Select value={story.camera} onChange={(v) => patchStory({ camera: v })} options={[["on", "Aktif"], ["off", "Mati"]]} /></Field>
-          {hybridOn && (
-            <Slider
-              label="Redup latar cerita" value={Number.isFinite(Number(story.dim)) ? Number(story.dim) : 0.4}
-              onChange={(v) => patchStory({ dim: Number(v) })} min={0} max={0.85} step={0.05}
-              format={(v) => (Number(v) <= 0 ? "mati" : `${Math.round(Number(v) * 100)}%`)}
-            />
-          )}
-          {(story.genre === "fairy" || story.genre === "fantasy") && (
-            <Field label="Warna tokoh" hint="Hanya dongeng dan fantasi: baju, kulit, dan rambut berwarna (horor dan noir selalu siluet)"><Select value={story.look || "silhouette"} onChange={(v) => patchStory({ look: v })} options={[["silhouette", "Siluet"], ["color", "Berwarna"]]} /></Field>
-          )}
-          <Field label="Perencana adegan"><Select value={story.planner} onChange={(v) => patchStory({ planner: v })} options={[["ai", "AI (cadangan kata kunci)"], ["keyword", "Kata kunci saja (offline)"]]} /></Field>
-          {!hybridOn && (
-            <Field label="Tampilan film" hint="Vignette, grain, blend"><Select value={bg2dPost} onChange={setBg2dPost} options={BOARD_POST_OPTIONS} /></Field>
-          )}
+          <Field label="Model tokoh" hint="Berlaku untuk semua genre"><Select value={story.look || "silhouette"} onChange={(v) => patchStory({ look: v })} options={[["silhouette", "Otomatis (sesuai genre)"], ["shadow", "Siluet"], ["color", "Berwarna"], ["modern", "Modern"], ["stickman", "Stickman"]]} /></Field>
         </Card>
       )}
 
@@ -319,10 +277,64 @@ export default function CeritaTab({
               <Select value={collage.image} onChange={(v) => patchCollage({ image: v })} options={bgImageOptions} placeholder="(otomatis)" />
             </Field>
           )}
+        </Card>
+      )}
+
+      {boardUsed && (
+        <Card title="Papan">
+            <Field label="Tema papan">
+              <Select value={bg2dBoardTheme} onChange={setBg2dBoardTheme} options={BOARD_THEME_OPTIONS} />
+            </Field>
+            <Field label="Animasi teks papan" hint="Cara teks, daftar, dan tabel muncul">
+              <Select value={bg2dTextAnim} onChange={setBg2dTextAnim} options={BOARD_TEXT_ANIM_OPTIONS} />
+            </Field>
+        </Card>
+      )}
+
+      {(boardUsed || storyOn || collageOn) && (
+        <Card title="Tampilan">
           <Field label="Tampilan film" hint="Vignette, grain, blend">
             <Select value={bg2dPost} onChange={setBg2dPost} options={BOARD_POST_OPTIONS} />
           </Field>
+          {(hybridOn || (bgSource === "file" && bgMix === "backdrop")) && (
+            <Slider
+              label="Redup latar"
+              value={hybridOn ? (Number.isFinite(Number(story.dim)) ? Number(story.dim) : 0.4) : bg2dDim}
+              onChange={(v) => (hybridOn ? patchStory({ dim: Number(v) }) : setBg2dDim(Number(v)))}
+              min={0} max={0.85} step={0.05}
+              format={(v) => (Number(v) <= 0 ? "mati" : `${Math.round(Number(v) * 100)}%`)}
+            />
+          )}
         </Card>
+      )}
+
+      {(boardUsed || storyOn) && (
+        <Collapsible title="Lanjutan (2D)">
+          {boardUsed && (
+            <>
+            <Field label="Counter angka" hint="75%, Rp 1.500.000 berhitung naik dari 0">
+              <Select value={bg2dCounter} onChange={setBg2dCounter} options={BOARD_COUNTER_OPTIONS} />
+            </Field>
+            <Field label="Slide papan" hint="Satu layar per kalimat">
+              <Select value={bg2dSlide} onChange={setBg2dSlide} options={BOARD_SLIDE_OPTIONS} />
+            </Field>
+            <Field label="Wadah perangkat" hint="Bingkai ponsel, jendela, atau kartu">
+              <Select value={bg2dFrame} onChange={setBg2dFrame} options={BOARD_FRAME_OPTIONS} />
+            </Field>
+            <Field label="Nomor langkah" hint="Badge urutan pada elemen">
+              <Select value={bg2dSteps} onChange={setBg2dSteps} options={BOARD_STEPS_OPTIONS} />
+            </Field>
+            </>
+          )}
+          {storyOn && (
+            <>
+          <Field label="Intensitas efek" hint="Kilat, guncangan, zoom kaget, detak jantung"><Select value={story.intensity} onChange={(v) => patchStory({ intensity: v })} options={STORY_INTENSITY_OPTIONS} /></Field>
+          <Field label="Kamera pelan mendekat"><Select value={story.camera} onChange={(v) => patchStory({ camera: v })} options={[["on", "Aktif"], ["off", "Mati"]]} /></Field>
+          <Field label="Perencana adegan"><Select value={story.planner} onChange={(v) => patchStory({ planner: v })} options={[["ai", "AI (cadangan kata kunci)"], ["keyword", "Kata kunci saja (offline)"]]} /></Field>
+          <LatarAI />
+            </>
+          )}
+        </Collapsible>
       )}
 
       <Card title="Pembuka">

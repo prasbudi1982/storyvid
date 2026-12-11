@@ -12,7 +12,7 @@ import time
 
 from PIL import Image, ImageOps
 
-from storyvid import assets, audio, board2d, collage, dialog, hybrid2d, keypop, objectgen, scene2d, script_formats, stickers, story2d, story_gen, tts, tts_presets, vidchain
+from storyvid import tokoh, bggen, assets, audio, board2d, collage, dialog, hybrid2d, keypop, objectgen, scene2d, script_formats, stickers, story2d, story_gen, tts, tts_presets, vidchain
 from storyvid.audio import mix_bgm, typing_click_track, mix_audio, mix_ambience
 from storyvid.anim import iter_video_frames, render_handwriting, INTRO_ANIMS, QuoteCard, RecapCard
 from storyvid.renderer import SceneRender, TitleFx
@@ -303,6 +303,14 @@ def _resolve_story(sc, n, sentences, title, api_key=None):
     n_sent = max(1, len(sentences))
     opts = sc.get("story_opts") if isinstance(sc.get("story_opts"), dict) else {}
     spec, manual = None, False
+    # Adegan tetap per projek (adegan2d.json: judul scene -> spesifikasi story2d); bertahan walau cerita disimpan ulang dari UI.
+    try:
+        with open(os.path.join(PROJ, "adegan2d.json"), encoding="utf-8") as fh:
+            fixed = json.load(fh).get(str(sc.get("title") or "").strip())
+    except (OSError, ValueError, AttributeError):
+        fixed = None
+    if isinstance(fixed, dict) and not isinstance(sc.get("scene2d"), dict):
+        sc["scene2d"] = dict(fixed, style="story")
     if isinstance(sc.get("scene2d"), dict) and sc["scene2d"].get("style") == "story":      # spesifikasi manual dari JSON
         spec = story2d.normalize_spec(sc["scene2d"], n_sent)
         manual = bool(spec["characters"] or spec["props"] or spec["fx"])
@@ -352,6 +360,14 @@ def _resolve_story(sc, n, sentences, title, api_key=None):
         spec["time"] = _STORY_PREV.get("time", "")
     spec = story2d.apply_options(spec, opts, manual=manual)
     _STORY_PREV.update(setting=spec["setting"], time=spec["time"])
+    spec = tokoh.apply(spec, sentences, str(sc.get("title") or title), PROJ, api_key,
+                       use_ai=str(opts.get("planner") or "ai").lower() != "keyword", tag=f"scene {n}")
+    if bggen.enabled(PROJ, sc.get("title") or ""):
+        latar = bggen.generate(sentences, str(sc.get("title") or title), spec["setting"], spec["time"],
+                               story2d.GROUND_Y.get(spec["setting"], 0.66), PROJ, api_key, tag=f"scene {n}")
+        if latar:
+            spec["backdrop"] = latar
+        print(f"[scene {n}] latar: {'buatan AI' if latar else 'bawaan (AI gagal)'}", flush=True)
     sc["scene2d"] = spec
     sc.pop("title_scene2d", None)
     print(f"[scene {n}] cerita: {spec['setting']}/{spec['time']}; tokoh: "

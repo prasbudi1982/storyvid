@@ -1045,6 +1045,38 @@ def _hug(it, th, W, cw, ch, cap):
     return w, h
 
 
+OVERLAY_MAX_BLOCKS = 2        # mode hybrid: maks blok per layar (judul tidak dihitung); chart/diagram sendirian
+OVERLAY_MIN_FONT = 0.035      # x lebar layar: font minimum teks chart/diagram di mode hybrid
+
+
+def _paginate_overlay(spec):
+    """Pecah layar yang padat menjadi beberapa layar berurutan menurut kalimat (area papan hybrid sempit)."""
+    els = [dict(e) for e in spec["elements"]]
+    follow = ("arrow", "highlight", "step", "photo")
+    order = sorted(range(len(els)), key=lambda i: (els[i]["slide"], els[i]["sentence"], i))
+    page, count, big, prev, placed = 0, 0, False, None, []
+    for i in order:
+        e = els[i]
+        if e["type"] in follow or (e.get("in") and e["type"] in ("box", "text")):
+            continue
+        wide = e["type"] in ("chart", "diagram", "table", "frame")
+        block = e["type"] != "title"
+        if prev is not None and (e["slide"] != prev or (block and count and (big or wide or count >= OVERLAY_MAX_BLOCKS))):
+            page, count, big = page + 1, 0, False
+        prev = e["slide"]
+        count += int(block)
+        big = big or wide
+        placed.append((e["sentence"], page, e.get("id")))
+        e["slide"] = page
+    by_id = {pid: pg for _, pg, pid in placed if pid}
+    for e in els:
+        if e.get("in") in by_id and e["type"] in ("box", "text"):
+            e["slide"] = by_id[e["in"]]
+        elif e["type"] in follow:
+            e["slide"] = max([pg for sn, pg, _ in placed if sn <= e["sentence"]] or [0])
+    return dict(spec, elements=els)
+
+
 def layout_board(spec, W, H):
     """Spesifikasi -> daftar item (kotak piksel). Item tanpa x/y ditumpuk vertikal per layar (slide).
 
@@ -2752,7 +2784,14 @@ class Board2D:
         self.strip_n = len({e["slide"] for e in spec["elements"] if e["type"] in SLIDE_BODY}) if self.slide_mode else 0
         if self.strip_n >= 2:
             spec["_strip"] = True                               # sisakan pita di bawah papan untuk strip langkah
+        paged = self.overlay and not self.slide_mode and float(spec["_stage_ratio"]) <= STAGE_RATIO_OVERLAY
+        if paged:
+            spec = _paginate_overlay(spec)
+            self.spec = spec
         self.items, self.stage = layout_board(spec, self.W, self.H)
+        if paged:
+            for it in self.items:
+                it["_lo"] = int(OVERLAY_MIN_FONT * self.W)
         for it in self.items:
             it["pad"] = max(4, int(0.012 * self.W))
             own = it.get("fx") or {}
