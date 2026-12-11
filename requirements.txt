@@ -9,3 +9,4 @@ Pillow
 opencv-python-headless
 edge-tts
 gTTS
+youtube-transcript-api==1.2.4

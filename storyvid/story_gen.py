@@ -352,7 +352,13 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
     if continuation:
         scene_hints = None
         user_content += _continuation_block(continuation, _lo_s, _hi_s)
-    if web_search and not continuation:
+    from storyvid import youtube
+    _yt = None if continuation else youtube.find_url(prompt)
+    if _yt:
+        _prog("Membaca video YouTube...", 8)
+        user_content += youtube.context_block(_yt, gemini_api_key, gemini_model or GEMINI_DEFAULT_MODEL)
+        print(f"[youtube] isi video dibaca: {_yt}", flush=True)
+    if web_search and not continuation and not _yt:
         # Referensi web (Tavily): fakta terbaru dipasok ke prompt, berlaku untuk semua penyedia AI di rantai.
         try:
             from storyvid import websearch
