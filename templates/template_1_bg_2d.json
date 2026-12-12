@@ -215,7 +215,7 @@
       "animasi": "Selesai sekitar 80% durasi fase judul (maks 4 detik); intro sekitar 75% durasi intro (maks 4 detik)."
     },
     "zoom_latar_2d": "Latar 2D tidak memakai zoom: efek area dan Ken Burns dilewati otomatis, jadi `area_effect` dan `kenburns` diisi none.",
-    "objek_grafik_diagram": "Objek edukasi 2D: type chart (kind bar|hbar|histogram|line|area|pie|donut|scatter|gauge; labels, values, series, data, points, unit, caption) dan diagram (kind venn|cycle|pyramid|funnel|timeline|tree|mindmap|stat|versus; items, center, root, overlap). Pilih chart untuk data/angka dan diagram untuk konsep; jangan hanya box dan tabel. Detail: storyvid/board_charts.py.",
+    "objek_grafik_diagram": "Objek edukasi 2D: type chart (kind bar|hbar|histogram|line|area|pie|donut|scatter|gauge; labels, values, series, data, points, unit, caption) dan diagram (kind venn|cycle|funnel|timeline|tree|mindmap|stat|versus; items, center, root, overlap). Pilih chart untuk data/angka dan diagram untuk konsep; jangan hanya box dan tabel. Detail: storyvid/board_charts.py.",
     "variasi_konsep": {
       "hook": "Opsional. Satu kalimat paling menarik (5-24 kata, berdiri sendiri, tidak diawali 'Itu/Karena/Lalu'). Dibacakan dan tampil sebagai kartu quote SEBELUM intro bila pengaturan_video.hook_mode = auto/text. Kosong = dipilih otomatis dari narasi.",
       "open_mode": "Per scene: 'quote' = kartu quote besar menggantikan banner judul (judul scene jadi label kecil); 'title' = banner judul; kosong = ikut pengaturan_video.open_mode.",

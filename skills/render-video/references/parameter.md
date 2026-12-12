@@ -157,7 +157,7 @@ Manual: `scene2d` {"style":"board","theme","elements":[...]} (maks 24; x,y,w,h 0
 - type: title{text}, text{text}, box{id,text,color}, list{items}, table{cols,rows}, arrow{from,to,label}, highlight{target,shape: circle|underline|rect|mark}, chart, diagram, photo{src}, frame, step.
 - warna: blue, red, green, yellow, purple, orange, teal, pink, gray.
 - chart `kind`: bar, hbar, histogram, line, area, pie, donut, scatter, gauge, function{funcs,xmin,xmax,marks}, morph{from,to}.
-- diagram `kind`: venn, cycle, pyramid, funnel, timeline, tree, mindmap, stat, versus, numberline, geometry{figure}, flowchart{nodes,edges}, shapemorph{items}.
+- diagram `kind`: venn, cycle, funnel, timeline, tree, mindmap, stat, versus, numberline, geometry{figure}, flowchart{nodes,edges}, shapemorph{items}.
 - Contoh: `templates/template_4_papan_presentasi.json`.
 
 ## 6. Efek & transisi

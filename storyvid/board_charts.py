@@ -18,7 +18,6 @@ GRAFIK  {"type": "chart", "kind": "...", "caption": "judul kecil", "unit": "%", 
 DIAGRAM  {"type": "diagram", "kind": "...", "items": [...], ...}
   venn       2-3 himpunan: items ["A", "B"], overlap: "irisan"
   cycle      siklus 2-6 tahap: items, center
-  pyramid    piramida 2-5 tingkat (atas ke bawah): items
   funnel     corong 2-5 tahap: items (teks atau {"text","value"})
   timeline   linimasa 2-6 titik: items ({"label": "2020", "text": "..."} atau "2020: teks")
   tree       pohon/hierarki: root, items (maks 4 cabang; tiap cabang boleh {"text", "children": [maks 3]})
@@ -37,7 +36,7 @@ from .scene2d import partial_path
 SS = 2                                  # supersampling (sama dengan board2d)
 
 CHART_KINDS = ("bar", "hbar", "histogram", "line", "area", "pie", "donut", "scatter", "gauge")
-DIAGRAM_KINDS = ("venn", "cycle", "pyramid", "funnel", "timeline", "tree", "mindmap", "stat", "versus")
+DIAGRAM_KINDS = ("venn", "cycle", "funnel", "timeline", "tree", "mindmap", "stat", "versus")
 
 KIND_ALIAS = {
     "column": "bar", "columns": "bar", "kolom": "bar", "batang": "bar", "bar_chart": "bar", "vertical_bar": "bar",
@@ -50,7 +49,7 @@ KIND_ALIAS = {
     "sebar": "scatter", "scatter_plot": "scatter", "titik": "scatter", "korelasi": "scatter",
     "meter": "gauge", "speedometer": "gauge", "progress": "gauge",
     "siklus": "cycle", "loop": "cycle", "putaran": "cycle",
-    "piramida": "pyramid", "corong": "funnel",
+    "piramida": "funnel", "pyramid": "funnel", "corong": "funnel",   # piramida dihapus: kind lama dialihkan ke funnel
     "linimasa": "timeline", "garis_waktu": "timeline", "waktu": "timeline",
     "pohon": "tree", "hierarki": "tree", "hierarchy": "tree", "struktur": "tree", "org": "tree",
     "peta_pikiran": "mindmap", "mind_map": "mindmap", "peta_konsep": "mindmap",
@@ -451,11 +450,6 @@ def _norm_diagram(el, e):
         if ctr == e["caption"]:
             e["caption"] = ""
         e.update(items=it, center=ctr)
-    elif k == "pyramid":
-        it = _items(el, 5, 30)
-        if len(it) < 2:
-            return False
-        e["items"] = it
     elif k == "funnel":
         it = _items(el, 5, 24)
         if len(it) < 2:
@@ -1424,47 +1418,7 @@ def d_mind(cv, p):
                  min(_hi(cv, 1.0), (r[3] - r[1]) * 0.5), a=k0 * _clamp(k0 * 1.4 - 0.2), lo=9, title=True)
 
 
-# ---------------------------------------------------------------- DIAGRAM: pyramid & funnel
-def g_pyramid(cv):
-    it, W, w, h = cv.it, cv.W, cv.w, cv.h
-    k = len(it["items"])
-    top = cv.cap_h + 0.006 * W
-    H = h - top - 0.008 * W
-    gap = 0.008 * W
-    lh = (H - gap * (k - 1)) / k
-    bw = min(w * 0.96, H * 1.7)
-    tw0 = 0.20 * bw
-    cx = w / 2.0
-    polys, slots, boxes = [], [], []
-    for i in range(k):
-        ya = top + i * (lh + gap)
-        yb = ya + lh
-        f0, f1 = (ya - top) / H, (yb - top) / H
-        h0, h1 = (tw0 + (bw - tw0) * f0) / 2.0, (tw0 + (bw - tw0) * f1) / 2.0
-        polys.append([(cx - h0, ya), (cx + h0, ya), (cx + h1, yb), (cx - h1, yb)])
-        slots.append((cx - h1, ya, cx + h1, yb))
-        boxes.append((cx, (ya + yb) / 2.0, (h0 + h1) * 0.80, lh * 0.80))
-    return dict(polys=polys, slots=slots, boxes=boxes, lh=lh)
-
-
-def d_pyramid(cv, p):
-    it, g = cv.it, cv.geo(g_pyramid)
-    k = len(it["items"])
-    for i, d in enumerate(it["items"]):
-        st = 0.04 + 0.62 * i / k
-        a = _ease(_grow(p, st, st + 0.18))
-        if a <= 0:
-            continue
-        c = cv.col(SEQ[(i * 2) % len(SEQ)] if k <= 4 else SEQ[i % len(SEQ)])
-        poly = g["polys"][i]
-        cy = (poly[0][1] + poly[2][1]) / 2.0
-        slide = (1.0 - a) * 0.03 * cv.W
-        pts = [(x, y - slide) for x, y in poly]
-        cv.poly(pts, cv.fillc(c), a=a, outline=c)
-        x, y, bw, bh = g["boxes"][i]
-        cv.block(d["text"], x, y - slide, bw, bh, _hi(cv, 0.95), a=a * _clamp(a * 1.4 - 0.2), lo=8)
-
-
+# ---------------------------------------------------------------- DIAGRAM: funnel
 def g_funnel(cv):
     it, W, w, h = cv.it, cv.W, cv.w, cv.h
     k = len(it["items"])
@@ -1742,13 +1696,13 @@ def d_versus(cv, p):
 GEO = {("chart", "bar"): g_bar, ("chart", "hbar"): g_hbar, ("chart", "histogram"): g_hist, ("chart", "line"): g_line,
        ("chart", "area"): g_line, ("chart", "pie"): g_pie, ("chart", "donut"): g_pie, ("chart", "scatter"): g_scatter,
        ("chart", "gauge"): g_gauge, ("diagram", "venn"): g_venn, ("diagram", "cycle"): g_cycle,
-       ("diagram", "mindmap"): g_mind, ("diagram", "pyramid"): g_pyramid, ("diagram", "funnel"): g_funnel,
+       ("diagram", "mindmap"): g_mind, ("diagram", "funnel"): g_funnel,
        ("diagram", "timeline"): g_timeline, ("diagram", "tree"): g_tree, ("diagram", "stat"): g_stat,
        ("diagram", "versus"): g_versus}
 DRAW = {("chart", "bar"): d_bar, ("chart", "hbar"): d_hbar, ("chart", "histogram"): d_hist, ("chart", "line"): d_line,
         ("chart", "area"): d_line, ("chart", "pie"): d_pie, ("chart", "donut"): d_pie, ("chart", "scatter"): d_scatter,
         ("chart", "gauge"): d_gauge, ("diagram", "venn"): d_venn, ("diagram", "cycle"): d_cycle,
-        ("diagram", "mindmap"): d_mind, ("diagram", "pyramid"): d_pyramid, ("diagram", "funnel"): d_funnel,
+        ("diagram", "mindmap"): d_mind, ("diagram", "funnel"): d_funnel,
         ("diagram", "timeline"): d_timeline, ("diagram", "tree"): d_tree, ("diagram", "stat"): d_stat,
         ("diagram", "versus"): d_versus}
 
@@ -1764,7 +1718,7 @@ def default_size(e):
         h = {"hbar": min(0.66, 0.085 * max(n, 1) + 0.16), "pie": 0.46, "donut": 0.46, "gauge": 0.34,
              "histogram": 0.44}.get(k, 0.46)
     else:
-        h = {"cycle": 0.52, "mindmap": 0.54, "venn": 0.44, "pyramid": 0.42, "funnel": 0.42, "stat": 0.26,
+        h = {"cycle": 0.52, "mindmap": 0.54, "venn": 0.44, "funnel": 0.42, "stat": 0.26,
              "versus": 0.50, "tree": 0.50, "timeline": min(0.70, 0.105 * max(n, 1) + 0.06)}.get(k, 0.44)
     return 0.92, h
 
