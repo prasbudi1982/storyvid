@@ -976,18 +976,6 @@ def _cells(pat, n, SW, SH, g, ya, yb, flip):
             col = 1 - col if flip else col
             out.append((xs2[col], ys[r], cw, ch))
         return out
-    if pat in ("tri", "tri2"):
-        ch = max(0.05 * (yb - ya), min(0.24 * SH, ((yb - ya) - g) / 2.0))
-        cwb = (0.96 * SW - g) / 2.0
-        xl, xr = 0.02 * SW + cwb / 2.0, SW - 0.02 * SW - cwb / 2.0
-        top_y, bot_y = ya + ch / 2.0, yb - ch / 2.0
-        if pat == "tri":      # atas tengah -> kanan bawah -> kiri bawah
-            out = [(mx, top_y, 0.52 * SW, ch), (xr, bot_y, cwb, ch), (xl, bot_y, cwb, ch)]
-        else:                 # kiri atas -> kanan atas -> bawah tengah
-            out = [(xl, top_y, cwb, ch), (xr, top_y, cwb, ch), (mx, bot_y, 0.52 * SW, ch)]
-        if flip:
-            out = [(SW - c[0], c[1], c[2], c[3]) for c in out]
-        return out
     if pat == "ring":         # 4 simpul: atas, kanan, bawah, kiri (searah jarum jam; flip = berlawanan)
         ch = max(0.05 * (yb - ya), min(0.20 * SH, ((yb - ya) - 2 * g) / 3.0))
         cwm = 0.40 * SW
@@ -1001,13 +989,13 @@ def _pick_pattern(n, flow, closed, short, seed, last):
     if n <= 1:
         return "single", False
     if closed and n == 3:
-        c = ["tri", "tri2"]
+        c = ["zig", "col"]
     elif closed and n == 4:
         c = ["ring"]
     elif n == 2:
         c = ["col", "diag", "row", "diag"] if short else ["col", "diag"]
     elif n == 3:
-        c = ["col", "zig", "tri", "diag", "tri2"] + (["row"] if short else [])
+        c = ["col", "zig", "diag"] + (["row"] if short else [])
     elif n == 4:
         c = ["snake", "zig", "diag", "snake"]
     elif n in (5, 6):
@@ -1109,7 +1097,7 @@ def layout_board(spec, W, H):
             it["_in"] = None
     # tata letak otomatis untuk elemen berwujud tanpa posisi (per layar). Judul tanpa posisi: di atas bila ada elemen
     # lain di layar itu, di tengah bila sendirian. Kotak/teks alur: pola bervariasi (kolom, baris, zigzag, ular,
-    # segitiga, cincin, diagonal) -> arah panah beragam; ukuran sel/font membesar bila elemen sedikit.
+    # cincin, diagonal) -> arah panah beragam; ukuran sel/font membesar bila elemen sedikit.
     crowd, last_pat = {}, None
     stage_y0 = {}            # layar (slide) -> y atas panggung elemen lain (di bawah kartu foto bila ada)
     for slide in sorted({it["slide"] for it in items}):
