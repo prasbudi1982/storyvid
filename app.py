@@ -2547,8 +2547,10 @@ def api_story_draft():
     pd = _pd()
     data = request.get_json(silent=True) or {}
     theme = str(data.get("video_theme") or "").strip()
+    if not theme and str(data.get("reference_text") or "").strip():
+        theme = "Buat naskah cerita dari bahan referensi"       # tema boleh kosong bila bahan referensi sudah diisi
     if not theme:
-        return jsonify({"ok": False, "error": "Isi judul/tema cerita dulu untuk membuat draft"}), 400
+        return jsonify({"ok": False, "error": "Isi judul/tema atau bahan referensi dulu untuk membuat draft"}), 400
     hints = [s for s in (data.get("scenes") or [])
              if isinstance(s, dict) and str(s.get("text") or "").strip()]
     params = {

@@ -293,8 +293,8 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
   };
   const onDraft = async () => {
     if (drafting) return;
-    if (!theme.trim()) {
-      alert("Isi tema dulu.");
+    if (!theme.trim() && !referenceText.trim()) {
+      alert("Isi tema atau bahan referensi dulu.");
       return;
     }
     const n = scenesApi.scenes.length;
