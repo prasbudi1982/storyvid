@@ -83,7 +83,7 @@ export const BOARD_THEME_OPTIONS = [
   ["", "Otomatis dari cerita"],
   ["chalk", "Papan tulis hijau"], ["paper", "Kertas kotak-kotak"], ["slide", "Slide bersih"], ["dark", "Gelap"],
   ["whiteboard", "Papan putih (spidol)"], ["blueprint", "Cetak biru (blueprint)"], ["sticky", "Mading (kertas tempel)"],
-  ["comic", "Komik (panel)"], ["notebook", "Buku catatan (bergaris)"], ["modern", "Modern (datar)"],
+  ["comic", "Komik (panel)"], ["notebook", "Buku catatan (bergaris)"], ["modern", "Modern (datar)"], ["soft", "Modern halus (lembut)"],
 ];
 
 export const SCRIPT_FORMAT_FALLBACK = [

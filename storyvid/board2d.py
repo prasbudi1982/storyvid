@@ -107,6 +107,13 @@ THEMES["modern"] = dict(          # datar modern: krem lembut, kartu garis tepi 
     label="Modern (datar)", light=True, flat=True, bg=(252, 246, 232), bg2=(244, 229, 202), frame=None,
     ink=(30, 52, 44), accent=(240, 140, 56), outline=(36, 48, 66), pill=(255, 208, 70), badge=(24, 66, 52),
     title_font="Poppins-Bold.ttf", body_font="Poppins-Bold.ttf", grid=None)
+THEMES["soft"] = dict(            # modern halus: latar putih kebiruan, kartu putih garis tipis + bayangan lembut, warna bersih
+    label="Modern halus (lembut)", light=True, flat=True, soft=True, bg=(248, 250, 253), bg2=(236, 242, 251), frame=None,
+    ink=(30, 41, 59), accent=(99, 102, 241), outline=(203, 213, 227), pill=(224, 231, 255), badge=(79, 70, 229),
+    title_font="Poppins-Bold.ttf", body_font="Poppins-Medium.ttf", grid=None)
+FLAT_SOFT = {"orange": (251, 146, 60), "yellow": (251, 191, 36), "green": (16, 185, 129), "blue": (59, 130, 246),
+             "red": (244, 90, 100), "purple": (139, 108, 246), "teal": (20, 184, 166), "pink": (244, 114, 182), "gray": (148, 163, 184)}
+SOFT_CYCLE = ("blue", "teal", "purple", "orange", "green", "pink")
 # warna kartu tema datar (lebih pekat dari COLORS); urutan bawaan bila elemen tidak menentukan warna
 FLAT = {"orange": (242, 140, 58), "yellow": (253, 205, 60), "green": (62, 150, 100), "blue": (72, 132, 224),
         "red": (232, 84, 70), "purple": (150, 104, 214), "teal": (36, 168, 172), "pink": (236, 92, 140), "gray": (130, 140, 155)}
@@ -166,12 +173,14 @@ BASE_CAP = {"photo": 0.040, "box": 0.058, "text": 0.050, "title": 0.080, "list":
             "frame": 0.040, "step": 0.050}
 
 
-def _flat_color(it):
+def _flat_color(it, th=None):
     """Warna kartu tema datar: warna elemen bila dipilih, selain itu bergilir menurut urutan elemen."""
+    soft = bool(th and th.get("soft"))
+    pal, cyc = (FLAT_SOFT, SOFT_CYCLE) if soft else (FLAT, FLAT_CYCLE)
     name = it.get("color")
-    if name not in FLAT:
-        name = FLAT_CYCLE[int(it.get("idx", 0)) % len(FLAT_CYCLE)]
-    return FLAT[name]
+    if name not in pal:
+        name = cyc[int(it.get("idx", 0)) % len(cyc)]
+    return pal[name]
 
 
 def _flat_ink(col):
@@ -1181,14 +1190,14 @@ def layout_board(spec, W, H):
             seed = zlib.crc32(("%d|%d|%s" % (slide, n, nodes[0]["text"])).encode("utf-8")) & 0xFFFF
             pat, flip = _pick_pattern(n, flow, closed, short, seed, last_pat)
             last_pat = pat
-            g = (0.105 if flow else 0.035) * W
+            g = (0.105 if flow else 0.035) * W * (1.2 if th.get("soft") else 1.0)
             ya, yb = (top + 0.0) * SH_s, (1.0 - 0.02) * SH_s
             for it, (cx, cy, cw, ch) in zip(nodes, _cells(pat, n, SW, SH_s, g, ya, yb, flip)):
                 it["x"], it["y"] = cx / SW, cy / SH_s
                 if not it["_user_size"]:
                     it["w"], it["h"] = cw / SW, ch / SH_s
             continue
-        gap = 0.10 if arrows else 0.03   # ruang untuk panah
+        gap = (0.10 if arrows else 0.03) * (1.2 if th.get("soft") else 1.0)   # ruang untuk panah
         hs = [it["h"] or _default_h(it) for it in free]
         room = 1.0 - top - 0.02
         total = sum(hs) + gap * (len(free) - 1)
@@ -1501,21 +1510,24 @@ def _outline_col(th):
     return tuple(th.get("outline") or th["ink"])
 
 
-def _flat_lw(W):
-    """Tebal garis tepi tema datar (satuan supersampled): tebal, khas gaya kartu datar."""
+def _flat_lw(W, th=None):
+    """Tebal garis tepi tema datar (satuan supersampled): tebal, khas gaya kartu datar; tema halus: garis tipis."""
+    if th and th.get("soft"):
+        return max(2, int(round(0.0035 * W))) * SS
     return max(3, int(round(0.0075 * W))) * SS
 
 
 def _flat_card(dfl, dln, w, h, o, p, th, W, fill=(255, 252, 244)):
     """Kartu datar (isi krem putih, garis tepi tebal gelap, sudut membulat) di belakang isi elemen. Garis tepi digambar bertahap
     menurut progres p. Mengembalikan (w, h, o) area isi yang diinset, supaya isi tidak menempel ke garis tepi."""
-    r = min(0.035 * W, h * 0.12, w * 0.12)
-    ins = 0.022 * W
+    soft = bool(th.get("soft"))
+    r = min((0.05 if soft else 0.035) * W, h * (0.16 if soft else 0.12), w * (0.16 if soft else 0.12))
+    ins = (0.03 if soft else 0.022) * W
     dfl.rounded_rectangle((o, o, o + w * SS, o + h * SS), radius=r * SS, fill=tuple(fill) + (255,))
     pts = [(o + a * SS, o + b * SS) for a, b in _rrect_pts(0, 0, w, h, r)]
     seg, _tot = partial_path(pts, _clamp(p / 0.45), closed=True)
     if len(seg) >= 2:
-        dln.line(seg, fill=_outline_col(th) + (255,), width=_flat_lw(W), joint="curve")
+        dln.line(seg, fill=_outline_col(th) + (255,), width=_flat_lw(W, th), joint="curve")
     return w - 2 * ins, h - 2 * ins, o + ins * SS
 
 
@@ -1538,7 +1550,7 @@ def render_item(it, p, th, W):
 
     if t == "box":
         flat = bool(th.get("flat"))
-        col = _flat_color(it) if flat else _item_color(it, th)
+        col = _flat_color(it, th) if flat else _item_color(it, th)
         ink = _flat_ink(col) if flat else ink
         r = min(h * 0.22, w * 0.12) if not flat else min(h * 0.26, w * 0.14)
         pts = [(T(a), T(b)) for a, b in _rrect_pts(0, 0, w, h, r)]
@@ -1550,7 +1562,7 @@ def render_item(it, p, th, W):
         seg, _tot = partial_path(pts, ps, closed=True)
         if len(seg) >= 2:
             if flat:
-                dln.line(seg, fill=_outline_col(th) + (255,), width=_flat_lw(W), joint="curve")
+                dln.line(seg, fill=_outline_col(th) + (255,), width=_flat_lw(W, th), joint="curve")
             else:
                 _stroke(ln, dln, seg, col, lw, tip=0.0 < ps < 1.0)
         tcx, tcy, tw_, th_ = w / 2.0, h / 2.0, w * 0.86, h * 0.78
@@ -1578,7 +1590,7 @@ def render_item(it, p, th, W):
         except Exception:       # noqa: BLE001  foto tak terbaca -> kartu kosong
             pass
         if th.get("flat"):          # tema datar: garis tepi tebal gelap mengelilingi kartu foto
-            dln.rounded_rectangle((T(0), T(0), T(w), T(h)), radius=int(0.02 * W * SS), outline=_outline_col(th) + (255,), width=_flat_lw(W))
+            dln.rounded_rectangle((T(0), T(0), T(w), T(h)), radius=int(0.02 * W * SS), outline=_outline_col(th) + (255,), width=_flat_lw(W, th))
         pf = _clamp(p / 0.4)
         if it.get("badge"):          # nomor urut kartu (alur 1 -> 2 -> 3)
             br = max(11, int(0.032 * W))
@@ -1607,7 +1619,7 @@ def render_item(it, p, th, W):
         fl = _alpha(fl, pf)
         seg, _tot = partial_path(pts, ps, closed=True)
         if len(seg) >= 2:
-            dln.line(seg, fill=_outline_col(th) + (255,), width=_flat_lw(W), joint="curve")
+            dln.line(seg, fill=_outline_col(th) + (255,), width=_flat_lw(W, th), joint="curve")
         y = T(h / 2.0) - len(lines) * lh / 2.0
         xs = [T(w / 2.0) - font.getlength(x) / 2.0 for x in lines]
         _typed(dtx, lines, font, lh, xs, y, _flat_ink(col), pt, it.get("fx_eff"), th["accent"])
@@ -1687,7 +1699,7 @@ def render_item(it, p, th, W):
         line_c = th["ink"] if th["light"] else _mix(th["ink"], th["bg"], 0.35)
         blw = lw
         if th.get("flat"):
-            line_c, blw = _outline_col(th), _flat_lw(W)
+            line_c, blw = _outline_col(th), _flat_lw(W, th)
         border = [(T(0), T(0)), (T(w), T(0)), (T(w), T(h)), (T(0), T(h))]
         seg, _tot = partial_path(border, ps, closed=True)
         if len(seg) >= 2:
@@ -1755,7 +1767,7 @@ def render_item(it, p, th, W):
         dark_chrome = (24, 26, 34) if not flat else _outline_col(th)
         screen = (255, 252, 244) if th["light"] else _mix(th["bg"], (255, 255, 255), 0.10)
         ps, pf = _clamp(p / 0.55), _clamp((p - 0.2) / 0.4)
-        lwf = _flat_lw(W) if flat else lw
+        lwf = _flat_lw(W, th) if flat else lw
         if kind in ("phone", "tablet"):
             rad = (0.11 if kind == "phone" else 0.05) * min(w, h)
             outer = _rrect_pts(0, 0, w, h, rad)
@@ -1799,7 +1811,7 @@ def render_item(it, p, th, W):
         pf, pt = _clamp(p / 0.4), _clamp((p - 0.3) / 0.5)
         dfl.ellipse((T(0), T(0), T(w), T(h)), fill=col + (255,))
         dln.ellipse((T(0), T(0), T(w), T(h)), outline=(_outline_col(th) if flat else tuple(th["ink"])) + (255,),
-                    width=_flat_lw(W) if flat else lw)
+                    width=_flat_lw(W, th) if flat else lw)
         lab = str(it.get("_num") or "1")
         sf = _font(th["title_font"], int(r_ * (1.15 if len(lab) < 2 else 0.95) * SS))
         dtx.text((T(r_) - sf.getlength(lab) / 2.0, T(r_) - sf.size * 0.62), lab, font=sf, fill=(255, 255, 255, int(255 * pt)))
@@ -1856,6 +1868,12 @@ def render_item(it, p, th, W):
         if len(seg) >= 2:
             _stroke(ln, dln, seg, col, lw + SS, tip=shape != "mark" and 0.0 < p < 1.0)
     out = Image.alpha_composite(Image.alpha_composite(fl, ln), tx)
+    if th.get("soft") and t not in ("highlight", "arrow"):     # tema halus: bayangan lembut di bawah kartu
+        sh = ImageChops.multiply(fl.split()[3], Image.new("L", fl.size, 255)).filter(ImageFilter.GaussianBlur(0.010 * W * SS))
+        sh = ImageChops.offset(sh, 0, int(0.006 * W * SS)).point(lambda v: int(v * 0.17))
+        shadow = Image.new("RGBA", fl.size, tuple(ink) + (0,))
+        shadow.putalpha(sh)
+        out = Image.alpha_composite(shadow, out)
     return _down(out, ow + 2 * pad, oh + 2 * pad)
 
 
@@ -2447,6 +2465,9 @@ def _make_base(name, W, H, hero, split=False, variant=0):
         img = _grain(img, 0.04)
     elif name == "modern":
         img = _grain(img, 0.012)
+    elif name == "soft":            # bersih: dua cahaya lembut di sudut, tanpa grain
+        _glow(img, 0.92 * W, 0.04 * H, 0.85 * W, (199, 210, 254), 0.35)
+        _glow(img, 0.04 * W, 0.92 * H, 0.75 * W, (186, 230, 253), 0.28)
     else:   # dark
         _glow(img, 0.92 * W, 0.10 * H, 0.75 * W, acc, 0.30)
         _glow(img, 0.02 * W, 0.62 * H, 0.85 * W, (139, 92, 246), 0.24)
@@ -2498,9 +2519,10 @@ def _make_base(name, W, H, hero, split=False, variant=0):
             "sticky": [(206, 62, 54), (40, 100, 200), (56, 138, 70), (236, 150, 20)],
             "comic": [(228, 38, 62), (30, 30, 50), (20, 110, 220)],
             "notebook": [(28, 48, 112), (200, 58, 58), (28, 48, 112)],
-            "modern": [(240, 140, 56), (62, 150, 100), (253, 205, 60), (24, 66, 52)]}[name]
+            "modern": [(240, 140, 56), (62, 150, 100), (253, 205, 60), (24, 66, 52)],
+            "soft": [(99, 102, 241), (20, 184, 166), (251, 146, 60)]}[name]
     alpha = {"chalk": 58, "paper": 105, "slide": 62, "dark": 78, "whiteboard": 96, "blueprint": 70, "sticky": 92,
-             "comic": 88, "notebook": 92, "modern": 110}[name]
+             "comic": 88, "notebook": 92, "modern": 110, "soft": 64}[name]
     if not hero:
         alpha = int(alpha * 0.8)
     kinds = SKETCH_DOODLES if sketch else GEO_DOODLES
@@ -2565,7 +2587,7 @@ def _make_base(name, W, H, hero, split=False, variant=0):
             ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
             od.polygon([(x * W * 2 + px * ca - py * sa, y * H * 2 + px * sa + py * ca) for px, py in pts], fill=col + (150,))
     hlayers, op = [], {"chalk": 0.80, "paper": 0.88, "slide": 0.95, "dark": 0.92, "whiteboard": 0.92, "blueprint": 0.90,
-                       "sticky": 0.90, "comic": 0.95, "notebook": 0.90, "modern": 0.95}[name]
+                       "sticky": 0.90, "comic": 0.95, "notebook": 0.90, "modern": 0.95, "soft": 0.95}[name]
     if hero:
         hk = hero if isinstance(hero, str) and hero in HERO_KINDS else "flow"
         if split:      # tiap bagian ilustrasi di lapisan sendiri (untuk animasi menggambar)
@@ -2793,7 +2815,7 @@ class Board2D:
             for it in self.items:
                 it["_lo"] = int(OVERLAY_MIN_FONT * self.W)
         for it in self.items:
-            it["pad"] = max(4, int(0.012 * self.W))
+            it["pad"] = max(4, int((0.034 if self.theme.get("soft") else 0.012) * self.W))
             own = it.get("fx") or {}
             it["fx_eff"] = {"anim": own.get("anim") or spec["text_anim"],
                             "counter": spec["counter"] if own.get("counter") is None else own["counter"],
@@ -3024,7 +3046,9 @@ class Board2D:
                 if t >= end:
                     fade = 1.0 - (t - end) / self.FADE_OUT
             p = (t - it["t0"]) / it["dur"]
-            spr = self._final(it) if p >= 1.0 else render_item(it, max(p, 1e-3), self.theme, self.W)
+            soft = bool(self.theme.get("soft")) and it["type"] not in ("highlight", "arrow")
+            pe = 1.0 - (1.0 - _clamp(p)) ** 3 if soft else p         # tema halus: easing keluar (cepat lalu melambat)
+            spr = self._final(it) if p >= 1.0 else render_item(it, max(pe, 1e-3), self.theme, self.W)
             _nx = it.get("_next_t0")
             _sw = it.get("_swap_t0")
             if _sw is not None and t >= _sw:
@@ -3033,9 +3057,14 @@ class Board2D:
                     continue
             if _nx is not None and t >= _nx:
                 fade = fade * (1.0 - 0.45 * _clamp((t - _nx) / 0.6))
+            rise = 0
+            if soft and p < 1.0:                                      # muncul memudar sambil naik pelan
+                u = _clamp(p / 0.55)
+                fade = fade * u * u * (3.0 - 2.0 * u)
+                rise = int((1.0 - u) ** 3 * 0.03 * self.H)
             if fade < 1.0:
                 spr = _alpha(spr, fade)
-            ox, oy = it["rect"][0] - it["pad"], it["rect"][1] - it["pad"]
+            ox, oy = it["rect"][0] - it["pad"], it["rect"][1] - it["pad"] + rise
             if it.get("enter_eff") and p < 0.34:       # kartu berputar / membuka / fokus (OpenCV, cadangan Pillow)
                 res = fx_cv.enter_sprite(spr, it["enter_eff"], p / 0.34)
                 if res is None:
@@ -3045,7 +3074,7 @@ class Board2D:
             if it.get("pop_in") and p < 0.34:        # kotak muncul membesar dengan pantulan kecil
                 sc_ = board_fx.pop_scale(p)
                 sw, sh = max(2, int(spr.width * sc_)), max(2, int(spr.height * sc_))
-                spr = spr.resize((sw, sh), Image.BILINEAR)
+                spr = spr.resize((sw, sh), Image.LANCZOS)
                 ox, oy = ox + (it["rect"][2] - it["rect"][0] + 2 * it["pad"] - sw) // 2, oy + (it["rect"][3] - it["rect"][1] + 2 * it["pad"] - sh) // 2
             _put(img, spr, ox + dx, oy)
             if it["type"] == "arrow" and p >= 1.0 and it.get("path"):

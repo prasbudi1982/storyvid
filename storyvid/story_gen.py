@@ -1558,7 +1558,7 @@ def _board_prompt(sentences, photos=None, script_format=None):
         "  - Ringkas: teks di papan jauh lebih pendek dari narasi, jangan menyalin kalimat. Bahasa sama dengan narasi.\n"
         "  - theme: chalk (papan tulis hijau, kelas/sekolah) | paper (kertas kotak-kotak, matematika/catatan) | slide (bersih, bisnis) | dark (teknologi) | "
         "whiteboard (papan putih spidol, penjelasan santai) | blueprint (cetak biru, teknik/sistem/rancangan) | sticky (mading kertas tempel, ide/brainstorm/tips) | "
-        "comic (panel komik, cerita ringan/anak-anak) | notebook (buku catatan bergaris, belajar/materi); modern (datar krem, kartu garis tepi tebal, tutorial/aplikasi/tips praktis); pilih satu yang paling cocok dengan topik.\n"
+        "comic (panel komik, cerita ringan/anak-anak) | notebook (buku catatan bergaris, belajar/materi); modern (datar krem, kartu garis tepi tebal, tutorial/aplikasi/tips praktis); soft (modern bersih, kartu putih bayangan lembut, presentasi/teknologi/bisnis); pilih satu yang paling cocok dengan topik.\n"
         f"Contoh format: {_BOARD_EXAMPLE}\n"
         'Output HANYA JSON object: {"theme": "...", "elements": [...]}')
 
