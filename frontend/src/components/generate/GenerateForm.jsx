@@ -245,6 +245,7 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
   const [drafting, setDrafting] = useState(false);
   const [aiStyle, setAiStyle] = useState(true);
   const [webSearch, setWebSearch] = useState(false);
+  const [referenceText, setReferenceText] = useState("");
   const [stylePreset, setStylePreset] = useState("");
   const [stylePresets, setStylePresets] = useState([]);
   const [scriptFormat, setScriptFormat] = useState("");
@@ -309,6 +310,7 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
           scenes: scenesApi.scenes,
           ai_style: aiStyle,
           web_search: webSearch,
+          reference_text: referenceText,
           style_preset: stylePreset,
           script_format: scriptFormat,
           sentences_per_scene: Number(sentencesPerScene) || 6,
@@ -506,7 +508,7 @@ export default function GenerateForm({ render, active = true, entitiesApi }) {
     introTransition, setIntroTransition, scene1Transition: (scenesApi.scenes[0] && scenesApi.scenes[0].transition_in) || "",
     onUploadStoryJson, onDraft, drafting, sceneCount: scenesApi.scenes.length,
     onExtend, extending, series, extendDirection, setExtendDirection, onResetSeries: () => setSeries(DEFAULT_SERIES),
-    aiStyle, setAiStyle, webSearch, setWebSearch, stylePreset, setStylePreset, stylePresets, onApplyPreset,
+    aiStyle, setAiStyle, webSearch, setWebSearch, referenceText, setReferenceText, stylePreset, setStylePreset, stylePresets, onApplyPreset,
     scriptFormat, setScriptFormat: changeScriptFormat, scriptFormats, scriptFormatsErr,
     promptResult, setPromptResult, onSaveStory, entities: entitiesApi.entities, entitiesApi,
   };

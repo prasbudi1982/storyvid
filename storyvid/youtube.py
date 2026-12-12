@@ -49,25 +49,31 @@ def _block(label, text):
             "sendiri dan jangan menyebut URL.\n" + text)
 
 
-def context_block(url, api_key, model):
-    """Transkrip dulu; bila gagal, Gemini menonton videonya. Keduanya gagal: RuntimeError."""
+def fetch_text(url, api_key, model):
+    """(teks, sumber): transkrip dulu; bila gagal, Gemini menonton videonya. Keduanya gagal: RuntimeError."""
+    why = ""
     try:
-        block = _block("transkrip", _transcript(url))
+        text = _transcript(url)
         print("[youtube] sumber: transkrip", flush=True)
-        return block
+        return text, "transkrip"
     except Exception as e:  # noqa: BLE001
         why = f"{type(e).__name__}: {str(e).strip()[:120]}" if isinstance(e, RuntimeError) else type(e).__name__
         print(f"[youtube] transkrip gagal ({why}) -> Gemini", flush=True)
     try:
-        block = _gemini_block(url, api_key, model)
+        text = _gemini_text(url, api_key, model)
         print("[youtube] sumber: Gemini", flush=True)
-        return block
+        return text, "gemini"
     except Exception as e:  # noqa: BLE001
         raise RuntimeError(f"Video YouTube gagal dibaca. Transkrip: {why}. Gemini: {e}") from e
 
 
-def _gemini_block(url, api_key, model):
-    """Ringkasan isi video untuk prompt. Melempar RuntimeError bila gagal (draft tidak boleh mengarang)."""
+def context_block(url, api_key, model):
+    """Blok teks untuk prompt (jalur otomatis dari link di field tema)."""
+    text, src = fetch_text(url, api_key, model)
+    return _block("transkrip" if src == "transkrip" else "catatan", text)
+
+
+def _gemini_text(url, api_key, model):
     import requests
 
     if not api_key:
@@ -86,4 +92,4 @@ def _gemini_block(url, api_key, model):
             raise RuntimeError("jawaban kosong")
     except Exception as e:  # noqa: BLE001
         raise RuntimeError(str(e)[:250]) from e
-    return _block("catatan", text[:5000])
+    return text[:5000]

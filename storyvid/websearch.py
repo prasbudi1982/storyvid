@@ -87,3 +87,17 @@ def context_block(found):
 def sources_of(found):
     """Daftar [{title, url}] untuk ditampilkan ke pengguna."""
     return [{"title": it["title"] or it["url"], "url": it["url"]} for it in ((found or {}).get("results") or [])]
+
+
+def editable_text(found):
+    """Teks hasil pencarian untuk kolom referensi di UI (bisa diedit pengguna). "" bila tidak ada hasil."""
+    results = (found or {}).get("results") or []
+    if not results:
+        return ""
+    lines = []
+    ans = (found.get("answer") or "").strip()
+    if ans:
+        lines.append(f"Ringkasan: {ans[:800]}")
+    for i, it in enumerate(results, 1):
+        lines.append(f"[{i}] {it['title']} ({it['url']})\n{it['content']}")
+    return "\n\n".join(lines)

@@ -27,7 +27,7 @@ export default function CeritaTab({
   bgSource, setBgSource, bgMix = "off", setBgMix, bg2dPalette, setBg2dPalette,
   bg2dStyle, setBg2dStyle, bg2dBoardTheme, setBg2dBoardTheme, bg2dTextAnim, setBg2dTextAnim, bg2dCounter, setBg2dCounter, bg2dSlide, setBg2dSlide, bg2dFrame = "", setBg2dFrame, bg2dSteps = "", setBg2dSteps, bg2dEnter = "", setBg2dEnter, bg2dPost = "", setBg2dPost, bg2dDim = 0.4, setBg2dDim, collage = COLLAGE_DEFAULT, setCollage, story = STORY_DEFAULT, setStory,
   onUploadStoryJson, onDraft, drafting, sceneCount,
-  aiStyle, setAiStyle, webSearch = false, setWebSearch, stylePreset = "", setStylePreset, stylePresets = [], onApplyPreset,
+  aiStyle, setAiStyle, webSearch = false, setWebSearch, referenceText = "", setReferenceText, stylePreset = "", setStylePreset, stylePresets = [], onApplyPreset,
   scriptFormat = "", setScriptFormat, scriptFormats = [], scriptFormatsErr = false,
   sentencesPerScene = 6, setSentencesPerScene,
   onSaveStory, promptResult,
@@ -35,6 +35,40 @@ export default function CeritaTab({
 }) {
   const [uploadingJson, setUploadingJson] = useState(false);
   const [storyJson, setStoryJson] = useState(null);
+  const [ytUrl, setYtUrl] = useState("");
+  const [webQuery, setWebQuery] = useState("");
+  const [refBusy, setRefBusy] = useState("");
+  const [refMsg, setRefMsg] = useState("");
+
+  // Hasil transkrip/web ditambahkan ke kolom referensi (bukan menimpa) supaya bisa digabung lalu disunting sebelum draft.
+  const addRef = (head, body) => {
+    if (!setReferenceText) return;
+    setReferenceText((referenceText ? referenceText.trimEnd() + "\n\n" : "") + head + "\n" + body);
+  };
+  const fetchYoutube = async () => {
+    if (!ytUrl.trim() || refBusy) return;
+    setRefBusy("yt"); setRefMsg("");
+    try {
+      const d = await api("/api/reference/youtube", { method: "POST", json: { url: ytUrl.trim() } });
+      addRef(`### Video YouTube (${d.source === "transkrip" ? "transkrip" : "catatan Gemini"})`, d.text);
+      setYtUrl("");
+      setRefMsg(d.source === "transkrip" ? "Transkrip ditambahkan. Sunting lalu buat draft." : "Transkrip diblokir, isi video dibaca Gemini. Sunting lalu buat draft.");
+    } catch (err) {
+      setRefMsg("Gagal: " + err.message);
+    } finally { setRefBusy(""); }
+  };
+  const searchWeb = async () => {
+    const q = (webQuery.trim() || theme || "").trim();
+    if (!q || refBusy) { if (!q) setRefMsg("Isi kata kunci atau tema dulu."); return; }
+    setRefBusy("web"); setRefMsg("");
+    try {
+      const d = await api("/api/reference/web", { method: "POST", json: { query: q } });
+      addRef(`### Web: ${q}`, d.text);
+      setRefMsg("Hasil web ditambahkan. Hapus bagian yang tidak perlu lalu buat draft.");
+    } catch (err) {
+      setRefMsg("Gagal: " + err.message);
+    } finally { setRefBusy(""); }
+  };
   const patchStory = (p) => setStory && setStory((prev) => ({ ...STORY_DEFAULT, ...prev, ...p }));
   const hybridOn = bgSource === "2d" && bg2dStyle === "hybrid";         // hybrid: kartu papan dan kartu cerita tampil bersamaan
   const storyOn = bgSource === "2d" && (bg2dStyle === "story" || hybridOn);
@@ -95,6 +129,40 @@ export default function CeritaTab({
             <b>Cari referensi web</b> (Tavily) untuk fakta terbaru. Cocok untuk topik berita, sejarah, sains; tidak perlu untuk fiksi
           </span>
         </label>
+        <div style={{ border: "1px solid #E5E7EB", borderRadius: 10, padding: 10, marginBottom: 10, background: "#F9FAFB" }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "#374151", marginBottom: 6 }}>Bahan referensi (bisa disunting)</div>
+          <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+            <input
+              type="text" value={ytUrl} onChange={(e) => setYtUrl(e.target.value)} placeholder="Link YouTube"
+              style={{ ...inputStyle, flex: 1, minWidth: 0 }}
+            />
+            <button
+              type="button" onClick={fetchYoutube} disabled={!!refBusy || !ytUrl.trim()}
+              style={{ padding: "0 12px", borderRadius: 8, border: "none", background: refBusy || !ytUrl.trim() ? "#C7D2FE" : "#6366F1", color: "#fff", fontSize: 12, fontWeight: 700, whiteSpace: "nowrap" }}
+            >{refBusy === "yt" ? "Mengambil..." : "Ambil transkrip"}</button>
+          </div>
+          <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+            <input
+              type="text" value={webQuery} onChange={(e) => setWebQuery(e.target.value)} placeholder="Kata kunci web (kosong = pakai tema)"
+              style={{ ...inputStyle, flex: 1, minWidth: 0 }}
+            />
+            <button
+              type="button" onClick={searchWeb} disabled={!!refBusy}
+              style={{ padding: "0 12px", borderRadius: 8, border: "none", background: refBusy ? "#C7D2FE" : "#0EA5E9", color: "#fff", fontSize: 12, fontWeight: 700, whiteSpace: "nowrap" }}
+            >{refBusy === "web" ? "Mencari..." : "Cari web"}</button>
+          </div>
+          {refMsg && <div style={{ fontSize: 12, color: refMsg.startsWith("Gagal") ? "#B91C1C" : "#047857", marginBottom: 6 }}>{refMsg}</div>}
+          <textarea
+            value={referenceText} onChange={(e) => setReferenceText && setReferenceText(e.target.value)}
+            placeholder="Hasil transkrip / pencarian muncul di sini. Edit, hapus, atau tulis sendiri; isinya dipakai AI sebagai bahan draft."
+            style={{ ...inputStyle, width: "100%", minHeight: 130, resize: "vertical", fontSize: 12 }}
+          />
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#6B7280", marginTop: 4 }}>
+            <span>Bila terisi, pembacaan otomatis link YouTube dan centang Cari referensi web dilewati.{referenceText.length > 12000 ? " Hanya 12.000 karakter pertama dipakai." : ""}</span>
+            <button type="button" onClick={() => { setReferenceText && setReferenceText(""); setRefMsg(""); }} disabled={!referenceText}
+              style={{ border: "none", background: "none", color: referenceText ? "#B91C1C" : "#9CA3AF", fontSize: 11, fontWeight: 700 }}>Kosongkan</button>
+          </div>
+        </div>
         <Field label="Format naskah" hint="Gaya draft AI; mengisi Konsep Video">
           <Select
             value={scriptFormat}

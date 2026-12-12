@@ -388,6 +388,7 @@ def _draft_story(p, pd, progress_cb=None):
             sentences_per_scene=p.get("sentences_per_scene") or None,
             script_format=p.get("script_format") or None,
             web_search=bool(p.get("web_search")),
+            reference_text=p.get("reference_text") or None,
             web_sources_out=p.setdefault("web_sources", []))
     except Exception as e:  # noqa: BLE001
         raise RuntimeError(f"Gagal generate cerita AI: {e}") from e
@@ -2506,6 +2507,40 @@ def api_style_presets_apply():
                     "settings": _clean_video_settings(style_presets.video_settings(pid, cat))})
 
 
+@app.route("/api/reference/youtube", methods=["POST"])
+def api_reference_youtube():
+    """Ambil transkrip video YouTube (cadangan: Gemini menonton videonya) untuk disunting sebelum jadi bahan draft."""
+    from storyvid import youtube
+    url = youtube.find_url((request.get_json(silent=True) or {}).get("url"))
+    if not url:
+        return jsonify({"ok": False, "error": "Link YouTube tidak dikenali"}), 400
+    story_gen._load_env()
+    try:
+        text, src = youtube.fetch_text(url, os.environ.get("GEMINI_API_KEY"), story_gen.GEMINI_DEFAULT_MODEL)
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"ok": False, "error": str(e)}), 502
+    return jsonify({"ok": True, "text": text, "source": src, "url": url})
+
+
+@app.route("/api/reference/web", methods=["POST"])
+def api_reference_web():
+    """Cari di web (Tavily) dan kembalikan teks yang bisa disunting sebelum jadi bahan draft."""
+    from storyvid import websearch
+    data = request.get_json(silent=True) or {}
+    query = " ".join(str(data.get("query") or "").split())
+    if not query:
+        return jsonify({"ok": False, "error": "Isi kata kunci pencarian dulu"}), 400
+    story_gen._load_env()
+    try:
+        found = websearch.tavily_search(query, topic="news" if data.get("news") is True else "general")
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"ok": False, "error": str(e)}), 502
+    text = websearch.editable_text(found)
+    if not text:
+        return jsonify({"ok": False, "error": "Tidak ada hasil. Coba kata kunci lain"}), 404
+    return jsonify({"ok": True, "text": text, "sources": websearch.sources_of(found)})
+
+
 @app.route("/api/story-draft", methods=["POST"])
 def api_story_draft():
     """Buat draft scene dengan AI (tanpa render). Hasilnya diedit di tab Scene lalu dirender apa adanya."""
@@ -2530,6 +2565,7 @@ def api_story_draft():
     params["ai_style"] = params["ai_style"] or bool(params["style_preset"])
     params["script_format"] = script_formats.clean_id(data.get("script_format"))      # format naskah (cerita/edukasi/drama/vlog/...); "" = otomatis
     params["web_search"] = data.get("web_search") is True       # referensi web (Tavily); hanya bila diminta eksplisit
+    params["reference_text"] = str(data.get("reference_text") or "").strip()[:12000]       # bahan referensi hasil suntingan pengguna
     # Batas kalimat per scene untuk narasi AI (story_gen.SENT_LIMIT_RANGE); kosong = bawaan story_gen.
     params["sentences_per_scene"] = _num(data, "sentences_per_scene", story_gen.SENT_LIMIT_DEFAULT, int,
                                          story_gen.SENT_LIMIT_RANGE[0], story_gen.SENT_LIMIT_RANGE[1])
