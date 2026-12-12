@@ -192,6 +192,45 @@ def build_system_prompt(bg_names=(), base=None, style_catalog=None, sentences_pe
     return "\n\n".join(parts)
 
 
+def _repair_quotes(t):
+    """Perbaiki JSON dari model yang tidak meng-escape tanda kutip ganda di dalam teks narasi (mis. dialog "..." atau
+    baris baru mentah). Kutip dianggap penutup string hanya bila diikuti : } ] atau koma + token JSON berikutnya."""
+    out, i, n, in_str = [], 0, len(t), False
+    while i < n:
+        ch = t[i]
+        if not in_str:
+            out.append(ch)
+            in_str = ch == '"'
+            i += 1
+            continue
+        if ch == "\\":
+            out.append(t[i:i + 2])
+            i += 2
+            continue
+        if ch in "\n\r\t":
+            out.append({"\n": "\\n", "\r": "\\r", "\t": "\\t"}[ch])
+            i += 1
+            continue
+        if ch == '"':
+            j = i + 1
+            while j < n and t[j] in " \t\r\n":
+                j += 1
+            nxt = t[j] if j < n else ""
+            ok = nxt in (":", "}", "]", "")
+            if nxt == ",":
+                k = j + 1
+                while k < n and t[k] in " \t\r\n":
+                    k += 1
+                ok = k >= n or t[k] in '"{['
+            out.append('"' if ok else '\\"')
+            in_str = not ok
+            i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def _extract_json(content):
     """Ambil objek JSON dari respons model (toleran terhadap ```json, teks pembuka/penutup)."""
     content = (content or "").strip()
@@ -205,6 +244,14 @@ def _extract_json(content):
     if s != -1 and e > s:
         try:
             return json.loads(content[s:e + 1])
+        except json.JSONDecodeError:
+            pass
+    fixed = _repair_quotes(content)
+    for cand in (fixed, fixed[fixed.find("{"):fixed.rfind("}") + 1]):
+        try:
+            out = json.loads(cand)
+            print("[json] JSON diperbaiki (tanda kutip di dalam narasi di-escape)", flush=True)
+            return out
         except json.JSONDecodeError:
             pass
     raise ValueError("Respons AI bukan JSON valid (kemungkinan terpotong). Coba generate lagi.")
@@ -482,9 +529,12 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
         if not _key:
             print(f"[ai] {_name} kosong -> penyedia itu dilewati", flush=True)
 
+    _why = []        # alasan gagal tiap penyedia pada panggilan terakhir (untuk peringatan ke pengguna)
+
     def _ask(user_msg, temp, max_tok):
         """Coba tiap penyedia berurutan sampai ada JSON valid. Melempar error terakhir bila semuanya gagal."""
         last_err = None
+        _why.clear()
         for idx, (name, cl, mdl) in enumerate(providers):
             try:
                 r = cl.chat.completions.create(
@@ -495,10 +545,11 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
                 if idx > 0:
                     print(f"[ai] fallback {name} ({mdl}) berhasil", flush=True)
                     if warn_cb:
-                        warn_cb(f"{providers[0][0]} gagal/kena limit, draft dibuat lewat {name} ({mdl}).")
+                        warn_cb(f"{providers[0][0]} gagal ({'; '.join(_why)[:160]}), draft dibuat lewat {name} ({mdl}).")
                 return st
             except Exception as e:  # noqa: BLE001
                 last_err = e
+                _why.append(str(e).strip().replace("\n", " ")[:90])
                 nxt = providers[idx + 1][0] if idx + 1 < len(providers) else None
                 print(f"[ai] {name} gagal ({str(e)[:200]})" + (f" -> fallback {nxt}" if nxt else ""), flush=True)
         raise last_err
@@ -518,7 +569,7 @@ def generate_story(prompt, api_key=None, base_url=None, model=DEFAULT_MODEL, tem
             raise RuntimeError(f"Semua penyedia AI gagal/kena limit: {_ai_err}") from _ai_err
         print(f"[ai] semua penyedia AI gagal ({_ai_err}) -> fallback cerita manual", flush=True)
         if warn_cb:
-            warn_cb("Semua penyedia AI gagal/kena limit, draft dibuat dengan cerita manual (bukan hasil AI).")
+            warn_cb(f"Semua penyedia AI gagal ({'; '.join(_why)[:200] or str(_ai_err)[:120]}), draft dibuat dengan cerita manual (bukan hasil AI).")
         story = _build_manual_story(
             prompt or "Cerita",
             scene_hints or [],
