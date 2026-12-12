@@ -40,10 +40,10 @@ export default function CeritaTab({
   const [refBusy, setRefBusy] = useState("");
   const [refMsg, setRefMsg] = useState("");
 
-  // Hasil transkrip/web ditambahkan ke kolom referensi (bukan menimpa) supaya bisa digabung lalu disunting sebelum draft.
+  // Hasil transkrip/web MENGGANTIKAN isi kolom referensi (bukan menumpuk), lalu disunting sebelum draft.
   const addRef = (head, body) => {
     if (!setReferenceText) return;
-    setReferenceText((referenceText ? referenceText.trimEnd() + "\n\n" : "") + head + "\n" + body);
+    setReferenceText(head + "\n" + body);
   };
   const fetchYoutube = async () => {
     if (!ytUrl.trim() || refBusy) return;
@@ -52,7 +52,7 @@ export default function CeritaTab({
       const d = await api("/api/reference/youtube", { method: "POST", json: { url: ytUrl.trim() } });
       addRef(`### Video YouTube (${d.source === "transkrip" ? "transkrip" : "catatan Gemini"})`, d.text);
       setYtUrl("");
-      setRefMsg(d.source === "transkrip" ? "Transkrip ditambahkan. Sunting lalu buat draft." : "Transkrip diblokir, isi video dibaca Gemini. Sunting lalu buat draft.");
+      setRefMsg(d.source === "transkrip" ? "Transkrip menggantikan isi kolom. Sunting lalu buat draft." : "Transkrip diblokir, isi video dibaca Gemini. Sunting lalu buat draft.");
     } catch (err) {
       setRefMsg("Gagal: " + err.message);
     } finally { setRefBusy(""); }
@@ -64,7 +64,7 @@ export default function CeritaTab({
     try {
       const d = await api("/api/reference/web", { method: "POST", json: { query: q } });
       addRef(`### Web: ${q}`, d.text);
-      setRefMsg("Hasil web ditambahkan. Hapus bagian yang tidak perlu lalu buat draft.");
+      setRefMsg("Hasil web menggantikan isi kolom. Hapus bagian yang tidak perlu lalu buat draft.");
     } catch (err) {
       setRefMsg("Gagal: " + err.message);
     } finally { setRefBusy(""); }
